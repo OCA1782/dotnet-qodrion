@@ -1,0 +1,6 @@
+@Qodrion.Api_HostAddress = http://localhost:5013
+
+GET {{Qodrion.Api_HostAddress}}/health
+Accept: application/json
+
+###

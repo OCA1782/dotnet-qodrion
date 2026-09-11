@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Qodrion.Api/Qodrion.Api.csproj" />
+    <Project Path="src/Qodrion.Worker/Qodrion.Worker.csproj" />
+  </Folder>
+</Solution>

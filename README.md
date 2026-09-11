@@ -14,10 +14,50 @@ repoda tutulur:
 
 ## Durum
 
-Bu repo şu an iskelet aşamasındadır; uygulama kodu henüz yazılmamıştır.
-Sonraki adım, dokümantasyondaki v6.1 sprint planına göre Sprint 0
-(proje altyapısı: solution yapısı, Docker Compose, PostgreSQL, RabbitMQ,
-CI) kapsamının hazırlanmasıdır.
+**Sprint 0 (proje altyapısı) tamamlandı.** Bkz. `QODR-0002` görev/session
+kayıtları (dokümantasyon reposunda) doğrulanan/doğrulanamayan kontroller
+için.
+
+## Klasör yapısı
+
+```
+.
+├── Qodrion.slnx
+├── src/
+│   ├── Qodrion.Api/       (ASP.NET Core, /health endpoint, .NET 10)
+│   └── Qodrion.Worker/    (.NET Worker Service iskeleti)
+├── web/                   (Next.js + TypeScript, App Router)
+├── docker-compose.yml     (postgres, rabbitmq, api, worker, web)
+├── .env.example
+└── .github/workflows/ci.yml
+```
+
+## Yerel geliştirme
+
+### .NET tarafı (bu ortamda doğrulandı)
+```
+dotnet build
+dotnet run --project src/Qodrion.Api   # GET /health -> 200
+```
+
+### Web (Next.js) — Node.js gerektirir
+```
+cd web
+npm install
+npm run dev
+```
+
+### Tüm stack (Docker gerektirir)
+```
+cp .env.example .env
+docker compose up --build
+```
+
+> Not: Bu iskelet, Node.js ve Docker'ın kurulu olmadığı bir geliştirme
+> ortamında hazırlanmıştır. `web/` ve `docker-compose.yml` dosyaları
+> standart Next.js/Docker pratiklerine göre elle yazılmış olup bu ortamda
+> çalıştırılıp doğrulanamamıştır — ilk kullanımda yukarıdaki komutlarla
+> doğrulanması önerilir.
 
 ## Hedef teknik mimari (özet)
 
