@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Users;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,7 +38,8 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(nameof(UserRole.Admin)));
 
 var app = builder.Build();
 
@@ -60,6 +63,7 @@ app.MapGet("/health", () => Results.Ok(new
 .WithName("Health");
 
 app.MapAuthEndpoints();
+app.MapUserEndpoints();
 
 app.Run();
 
