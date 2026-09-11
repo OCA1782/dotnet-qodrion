@@ -1,0 +1,99 @@
+import { getToken } from "./auth";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
+
+export type SetupStatusResponse = { setupRequired: boolean };
+export type LoginResponse = { token: string; username: string; role: string };
+export type MeResponse = {
+  id: string;
+  tenantId: string;
+  displayName: string;
+  username: string;
+  role: string;
+  status: string;
+};
+export type ProjectResponse = {
+  id: string;
+  name: string;
+  domain: string;
+  criticality: string;
+  techStackJson: string | null;
+  createdAtUtc: string;
+};
+
+export type ApiResult<T> = { ok: boolean; status: number; data: T | null; message?: string };
+
+async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<ApiResult<T>> {
+  const token = getToken();
+  const headers: HeadersInit = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers ?? {}),
+  };
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  } catch {
+    return { ok: false, status: 0, data: null, message: "Qodrion API'ye ulaşılamadı." };
+  }
+
+  let data: T | null = null;
+  let message: string | undefined;
+  try {
+    const json = await response.json();
+    data = json as T;
+    if (!response.ok && json && typeof json === "object" && "message" in json) {
+      message = String((json as { message?: unknown }).message ?? "");
+    }
+  } catch {
+    data = null;
+  }
+
+  return { ok: response.ok, status: response.status, data, message };
+}
+
+export function getAuthStatus() {
+  return apiFetch<SetupStatusResponse>("/api/auth/status");
+}
+
+export function firstAdminSetup(input: {
+  tenantName: string;
+  displayName: string;
+  username: string;
+  password: string;
+}) {
+  return apiFetch<MeResponse>("/api/setup/first-admin", {
+    method: "POST",
+    body: JSON.stringify({
+      tenantName: input.tenantName,
+      displayName: input.displayName,
+      username: input.username,
+      password: input.password,
+    }),
+  });
+}
+
+export function login(username: string, password: string) {
+  return apiFetch<LoginResponse>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function listProjects() {
+  return apiFetch<ProjectResponse[]>("/api/projects");
+}
+
+export function createProject(input: {
+  name: string;
+  path: string;
+  domain: string;
+  criticality: string;
+  ignoreRules: string[];
+}) {
+  return apiFetch<ProjectResponse>("/api/projects", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
