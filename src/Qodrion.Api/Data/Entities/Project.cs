@@ -17,5 +17,8 @@ public class Project
     /// <summary>ProjectFingerprintJob tarafından doldurulur; import anında null'dur.</summary>
     public string? TechStackJson { get; set; }
 
+    /// <summary>JSON string dizisi (ör. ["bin","obj",".git"]). Analyzer/fingerprint tarama kapsamını daraltır.</summary>
+    public string? IgnoreRulesJson { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

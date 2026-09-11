@@ -4,4 +4,5 @@ public static class Policies
 {
     public const string AdminOnly = "AdminOnly";
     public const string AdminOrApprover = "AdminOrApprover";
+    public const string AdminOrReviewer = "AdminOrReviewer";
 }

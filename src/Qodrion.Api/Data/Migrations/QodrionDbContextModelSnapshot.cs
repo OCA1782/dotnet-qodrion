@@ -79,6 +79,9 @@ namespace Qodrion.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("IgnoreRulesJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("LocalPathHash")
                         .IsRequired()
                         .HasMaxLength(128)
