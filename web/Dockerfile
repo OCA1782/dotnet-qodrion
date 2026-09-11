@@ -1,12 +1,30 @@
+# Not: build context repo kokudur (bkz. docker-compose.yml), yollar buna gore.
+
 FROM node:20-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json* ./
+
+# Opsiyonel kurumsal TLS proxy kok sertifikasi (bkz. infra/certs/README.md).
+# Klasor bossa (varsayilan) bu adim no-op'tur.
+COPY infra/certs/ /usr/local/share/ca-certificates/extra/
+# ca-certificates paketi henuz kurulu olmadigindan (kok sertifika
+# eksikligi nedeniyle) apk'nin kendi HTTPS mirror'i de basarisiz olabilir;
+# bootstrap icin gecici olarak HTTP mirror kullanilir (apk paket
+# butunlugunu TLS'den bagimsiz kendi imza mekanizmasiyla dogrular).
+RUN sed -i 's/https:/http:/' /etc/apk/repositories \
+    && apk add --no-cache ca-certificates \
+    && sed -i 's/http:/https:/' /etc/apk/repositories \
+    && (if ls /usr/local/share/ca-certificates/extra/*.crt >/dev/null 2>&1 || ls /usr/local/share/ca-certificates/extra/*.pem >/dev/null 2>&1; then \
+      cp /usr/local/share/ca-certificates/extra/*.crt /usr/local/share/ca-certificates/extra/*.pem /usr/local/share/ca-certificates/ 2>/dev/null; \
+      update-ca-certificates; \
+    fi)
+
+COPY web/package.json web/package-lock.json* ./
 RUN npm install
 
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY web/ .
 RUN npm run build
 
 FROM node:20-alpine AS runtime

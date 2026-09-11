@@ -16,18 +16,25 @@ services:
       retries: 10
 
   rabbitmq:
-    image: rabbitmq:3-management-alpine
+    # NOT (bkz. QODR-0021): "rabbitmq-diagnostics -q ping" healthcheck'i
+    # (Docker HEALTHCHECK/Podman --health-cmd, start_period ile de) bu
+    # ortamda ayri bir Erlang node'u olarak ana surecin .erlang.cookie
+    # kurulumuyla yaris durumuna girip ".erlang.cookie: eacces" hatasina
+    # yol aciyordu - hem Alpine hem Debian imajinda reprodüklendi,
+    # start_period bile sorunu gidermedi. Healthcheck tamamen kaldirildi;
+    # Api/Worker zaten RabbitMQ baglantisinda kendi retry/backoff
+    # mantigina sahip (bkz. QODR-0008), bu yuzden health-gate'e ihtiyac
+    # yok - basit baslama sirasi (depends_on, health kosulu olmadan)
+    # yeterli.
+    image: rabbitmq:3-management
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-qodrion}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-changeme}
     ports:
       - "${RABBITMQ_PORT:-5672}:5672"
       - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+    volumes:
+      - qodrion_rabbitmq_data:/var/lib/rabbitmq
 
   api:
     build:
@@ -48,7 +55,7 @@ services:
       postgres:
         condition: service_healthy
       rabbitmq:
-        condition: service_healthy
+        condition: service_started
 
   worker:
     build:
@@ -64,12 +71,12 @@ services:
       postgres:
         condition: service_healthy
       rabbitmq:
-        condition: service_healthy
+        condition: service_started
 
   web:
     build:
-      context: ./web
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: web/Dockerfile
     environment:
       NEXT_PUBLIC_API_BASE_URL: http://localhost:${API_PORT:-8080}
     ports:
@@ -79,3 +86,4 @@ services:
 
 volumes:
   qodrion_postgres_data:
+  qodrion_rabbitmq_data:

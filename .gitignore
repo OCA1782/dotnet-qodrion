@@ -19,6 +19,11 @@ yarn-error.log*
 .env.*
 !.env.example
 
+# Kurumsal/yerel TLS proxy kok sertifikalari (bkz. infra/certs/README.md)
+infra/certs/*.crt
+infra/certs/*.pem
+!infra/certs/.gitkeep
+
 # OS
 .DS_Store
 Thumbs.db
