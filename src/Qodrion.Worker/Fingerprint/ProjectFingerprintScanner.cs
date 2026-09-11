@@ -1,3 +1,5 @@
+using Qodrion.Worker.Common;
+
 namespace Qodrion.Worker.Fingerprint;
 
 /// <summary>
@@ -7,9 +9,6 @@ namespace Qodrion.Worker.Fingerprint;
 /// </summary>
 public static class ProjectFingerprintScanner
 {
-    private static readonly string[] DefaultIgnoredDirectories =
-        ["bin", "obj", ".git", "node_modules", "dist", ".vs", "generated"];
-
     public static FingerprintScanResult Scan(string rootPath, IEnumerable<string>? ignoreRules = null)
     {
         if (!Directory.Exists(rootPath))
@@ -17,16 +16,8 @@ public static class ProjectFingerprintScanner
             return new FingerprintScanResult(false, "PathNotFound", null);
         }
 
-        var ignored = new HashSet<string>(DefaultIgnoredDirectories, StringComparer.OrdinalIgnoreCase);
-        if (ignoreRules is not null)
-        {
-            foreach (var rule in ignoreRules)
-            {
-                ignored.Add(rule);
-            }
-        }
-
-        var files = EnumerateFiles(rootPath, ignored).ToList();
+        var ignored = FileSystemWalker.BuildIgnoreSet(ignoreRules);
+        var files = FileSystemWalker.EnumerateFiles(rootPath, ignored).ToList();
 
         var hasSolutionFile = files.Any(f => f.EndsWith(".sln", StringComparison.OrdinalIgnoreCase)
             || f.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase));
@@ -48,42 +39,5 @@ public static class ProjectFingerprintScanner
             hasSolutionFile, hasCsProj, hasWebConfig, hasPackagesConfig, hasDockerfile, projectType);
 
         return new FingerprintScanResult(true, null, techStack);
-    }
-
-    private static IEnumerable<string> EnumerateFiles(string root, HashSet<string> ignoredDirectories)
-    {
-        var stack = new Stack<string>();
-        stack.Push(root);
-
-        while (stack.Count > 0)
-        {
-            var current = stack.Pop();
-
-            IEnumerable<string> subDirectories;
-            IEnumerable<string> filesHere;
-            try
-            {
-                subDirectories = Directory.EnumerateDirectories(current);
-                filesHere = Directory.EnumerateFiles(current);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            foreach (var file in filesHere)
-            {
-                yield return file;
-            }
-
-            foreach (var dir in subDirectories)
-            {
-                var name = Path.GetFileName(dir);
-                if (!ignoredDirectories.Contains(name))
-                {
-                    stack.Push(dir);
-                }
-            }
-        }
     }
 }
