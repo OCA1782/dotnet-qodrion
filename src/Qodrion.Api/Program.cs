@@ -6,6 +6,7 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Messaging;
 using Qodrion.Api.Projects;
 using Qodrion.Api.Users;
 
@@ -46,6 +47,10 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.AdminOrReviewer, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer)));
 
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();
+
+builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
+builder.Services.AddSingleton<IProjectFingerprintPublisher, RabbitMqProjectFingerprintPublisher>();
+builder.Services.AddHostedService<ProjectFingerprintResultConsumer>();
 
 var app = builder.Build();
 

@@ -7,6 +7,7 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Messaging;
 
 namespace Qodrion.Api.Projects;
 
@@ -38,7 +39,7 @@ public static class ProjectEndpoints
                 project.TechStackJson, project.CreatedAtUtc));
         });
 
-        group.MapPost("", async (CreateProjectRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+        group.MapPost("", async (CreateProjectRequest request, QodrionDbContext db, IAuditLogger audit, IProjectFingerprintPublisher fingerprintPublisher, ClaimsPrincipal principal) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Path))
             {
@@ -78,6 +79,10 @@ public static class ProjectEndpoints
 
             await audit.LogAsync(tenant.Id, "ProjectCreated", nameof(Project), project.Id.ToString(),
                 principal.GetUserId(), metadata: new { project.Name, Domain = domain.ToString(), Criticality = criticality.ToString() });
+
+            // Gerçek path yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
+            await fingerprintPublisher.PublishAsync(new ProjectFingerprintRequested(
+                project.Id, request.Path, request.IgnoreRules?.ToArray() ?? []));
 
             return Results.Created($"/api/projects/{project.Id}", new ProjectResponse(
                 project.Id, project.Name, project.Domain.ToString(), project.Criticality.ToString(),
