@@ -1,0 +1,160 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Qodrion.Worker.Common;
+using Qodrion.Worker.Fingerprint;
+
+namespace Qodrion.Worker.Analyzers;
+
+/// <summary>
+/// QD-LEGACY-EOL-001/002, QD-LEGACY-PATTERN-001/002 — v6.1 bölüm 6
+/// (.NET sürüm matrisi) esas alınarak lifecycle sınıflandırması + WCF/
+/// WebForms desen tespiti. Lifecycle registry bilinçli olarak statik bir
+/// tablo olarak tutuldu (bkz. Ek B/v6.1: "güncellenebilir lifecycle
+/// registry olarak tasarlanmalı" notu — bu, Sprint 2 kapsamında basit
+/// tutuldu, ileride konfigüre edilebilir hale getirilebilir).
+/// </summary>
+public partial class LegacyDotNetAnalyzer : IAnalyzer
+{
+    public string Name => "LegacyDotNetAnalyzer";
+    public string Version => "1.0.0";
+
+    /// <summary>.NET Framework 4.0/4.5/4.5.1 ve 4.5.2/4.6/4.6.1 — destek dışı (v6.1 bölüm 6).</summary>
+    private static readonly HashSet<string> EolClassicFrameworkVersions =
+        new(StringComparer.OrdinalIgnoreCase) { "v4.0", "v4.5", "v4.5.1", "v4.5.2", "v4.6", "v4.6.1" };
+
+    /// <summary>.NET Core 2.x/3.1 ve .NET 5/6/7 — destek dışı (v6.1 bölüm 6, bu doküman tarihi itibarıyla).</summary>
+    private static readonly HashSet<int> EolModernMajorVersions = [2, 3, 5, 6, 7];
+
+    /// <summary>.NET 8/9 — 12 ay içinde destek dışı kalacak (v6.1: 10 Kasım 2026).</summary>
+    private static readonly HashSet<int> NearEolModernMajorVersions = [8, 9];
+
+    public bool CanAnalyze(ProjectTechStack techStack) => true;
+
+    public Task<IReadOnlyList<Finding>> AnalyzeAsync(AnalyzerContext context, CancellationToken cancellationToken)
+    {
+        var findings = new List<Finding>();
+        var ignored = FileSystemWalker.BuildIgnoreSet(context.IgnoreRules);
+
+        foreach (var file in FileSystemWalker.EnumerateFiles(context.RootPath, ignored))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var fileName = Path.GetFileName(file);
+            var extension = Path.GetExtension(file);
+
+            if (extension.Equals(".csproj", StringComparison.OrdinalIgnoreCase))
+            {
+                AnalyzeCsproj(file, findings);
+            }
+            else if (extension.Equals(".svc", StringComparison.OrdinalIgnoreCase))
+            {
+                findings.Add(CreateFinding("QD-LEGACY-PATTERN-001", Severity.Medium, file,
+                    "WCF endpoint (.svc) tespit edildi; modern alternatif değerlendirmesi önerilir."));
+            }
+            else if (extension.Equals(".aspx", StringComparison.OrdinalIgnoreCase))
+            {
+                findings.Add(CreateFinding("QD-LEGACY-PATTERN-002", Severity.High, file,
+                    "WebForms (.aspx) sayfa deseni tespit edildi; migration blocker olarak işaretlendi."));
+            }
+        }
+
+        return Task.FromResult<IReadOnlyList<Finding>>(findings);
+    }
+
+    private void AnalyzeCsproj(string file, List<Finding> findings)
+    {
+        XDocument doc;
+        try
+        {
+            doc = XDocument.Load(file);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+
+        var classicVersion = doc.Descendants("TargetFrameworkVersion").FirstOrDefault()?.Value;
+        if (!string.IsNullOrWhiteSpace(classicVersion) && EolClassicFrameworkVersions.Contains(classicVersion))
+        {
+            findings.Add(CreateFinding("QD-LEGACY-EOL-001", Severity.Critical, file,
+                $"Proje, desteği sona ermiş .NET Framework {classicVersion} sürümünü hedefliyor."));
+        }
+
+        var sdkStyleTargets = doc.Descendants("TargetFramework").Select(e => e.Value)
+            .Concat(doc.Descendants("TargetFrameworks").Select(e => e.Value))
+            .SelectMany(v => v.Split(';'))
+            .Select(v => v.Trim())
+            .Where(v => v.Length > 0)
+            .Distinct();
+
+        foreach (var target in sdkStyleTargets)
+        {
+            EvaluateSdkStyleTarget(target, file, findings);
+        }
+
+        var hasWcfReference = doc.Descendants("PackageReference").Any(e =>
+                ((string?)e.Attribute("Include"))?.Contains("ServiceModel", StringComparison.OrdinalIgnoreCase) == true)
+            || doc.Descendants("Reference").Any(e =>
+                ((string?)e.Attribute("Include"))?.Contains("System.ServiceModel", StringComparison.OrdinalIgnoreCase) == true);
+
+        if (hasWcfReference)
+        {
+            findings.Add(CreateFinding("QD-LEGACY-PATTERN-001", Severity.Medium, file,
+                "System.ServiceModel (WCF) referansı tespit edildi; modern alternatif değerlendirmesi önerilir."));
+        }
+    }
+
+    private void EvaluateSdkStyleTarget(string target, string file, List<Finding> findings)
+    {
+        var netMatch = NetVersionPattern().Match(target);
+        var coreAppMatch = NetCoreAppVersionPattern().Match(target);
+
+        int major;
+        string label;
+        if (netMatch.Success)
+        {
+            major = int.Parse(netMatch.Groups["major"].Value);
+            label = target;
+        }
+        else if (coreAppMatch.Success)
+        {
+            major = int.Parse(coreAppMatch.Groups["major"].Value);
+            label = target;
+        }
+        else
+        {
+            return;
+        }
+
+        if (EolModernMajorVersions.Contains(major))
+        {
+            findings.Add(CreateFinding("QD-LEGACY-EOL-001", Severity.Critical, file,
+                $"Proje, desteği sona ermiş {label} sürümünü hedefliyor."));
+        }
+        else if (NearEolModernMajorVersions.Contains(major))
+        {
+            findings.Add(CreateFinding("QD-LEGACY-EOL-002", Severity.Medium, file,
+                $"Proje, desteği yakında (12 ay içinde) sona erecek {label} sürümünü hedefliyor."));
+        }
+    }
+
+    private Finding CreateFinding(string ruleId, Severity severity, string filePath, string title) => new(
+        RuleId: ruleId,
+        Title: title,
+        Category: FindingCategory.Legacy,
+        Severity: severity,
+        Confidence: Confidence.High,
+        FilePath: filePath,
+        LineStart: null,
+        LineEnd: null,
+        EvidenceType: "config",
+        EvidenceHash: null,
+        AnalyzerName: Name,
+        AnalyzerVersion: Version,
+        RemediationHint: "Legacy Obsolescence Index ve modernizasyon roadmap'ine dahil edin.");
+
+    [GeneratedRegex(@"^net(?<major>\d+)\.\d+$")]
+    private static partial Regex NetVersionPattern();
+
+    [GeneratedRegex(@"^netcoreapp(?<major>\d+)\.\d+$")]
+    private static partial Regex NetCoreAppVersionPattern();
+}
