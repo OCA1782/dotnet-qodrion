@@ -3,4 +3,7 @@
     <Project Path="src/Qodrion.Api/Qodrion.Api.csproj" />
     <Project Path="src/Qodrion.Worker/Qodrion.Worker.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Qodrion.Api.Tests/Qodrion.Api.Tests.csproj" />
+  </Folder>
 </Solution>

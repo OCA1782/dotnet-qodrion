@@ -39,6 +39,9 @@ services:
       RabbitMq__Host: rabbitmq
       RabbitMq__Username: ${RABBITMQ_DEFAULT_USER:-qodrion}
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-changeme}
+      Jwt__Issuer: ${JWT_ISSUER:-qodrion}
+      Jwt__Secret: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+      Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-60}
     ports:
       - "${API_PORT:-8080}:8080"
     depends_on:
