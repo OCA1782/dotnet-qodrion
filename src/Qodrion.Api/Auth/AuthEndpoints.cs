@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Qodrion.Api.Audit;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 
@@ -18,7 +19,7 @@ public static class AuthEndpoints
             return Results.Ok(new SetupStatusResponse(setupRequired));
         });
 
-        group.MapPost("/setup/first-admin", async (FirstAdminSetupRequest request, QodrionDbContext db) =>
+        group.MapPost("/setup/first-admin", async (FirstAdminSetupRequest request, QodrionDbContext db, IAuditLogger audit) =>
         {
             if (await db.Users.AnyAsync())
             {
@@ -49,6 +50,9 @@ public static class AuthEndpoints
             db.Users.Add(admin);
             await db.SaveChangesAsync();
 
+            await audit.LogAsync(tenant.Id, "UserCreated", nameof(User), admin.Id.ToString(), actorId: null,
+                metadata: new { admin.Username, Role = admin.Role.ToString(), Source = "first-admin-setup" });
+
             return Results.Created($"/api/users/{admin.Id}", new MeResponse(
                 admin.Id, admin.TenantId, admin.DisplayName, admin.Username,
                 admin.Role.ToString(), admin.Status.ToString()));
@@ -78,9 +82,8 @@ public static class AuthEndpoints
 
         group.MapGet("/me", async (ClaimsPrincipal principal, QodrionDbContext db) =>
         {
-            var userId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)
-                ?? principal.FindFirstValue("sub")!);
-            var user = await db.Users.FindAsync(userId);
+            var userId = principal.GetUserId();
+            var user = userId is null ? null : await db.Users.FindAsync(userId);
             if (user is null)
             {
                 return Results.Unauthorized();
