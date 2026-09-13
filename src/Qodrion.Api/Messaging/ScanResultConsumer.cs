@@ -1,0 +1,166 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
+using RabbitMQ.Client;
+using RabbitMQ.Client.Events;
+
+namespace Qodrion.Api.Messaging;
+
+/// <summary>
+/// Worker'ın ürettiği scan sonucunu (project.scan.completed kuyruğu)
+/// tüketip ScanRun.Status'u ve Finding kayıtlarını günceller. Tasarım
+/// ProjectFingerprintResultConsumer ile simetriktir (bkz. o sınıf).
+/// </summary>
+public class ScanResultConsumer(
+    IOptions<RabbitMqOptions> options,
+    IServiceScopeFactory scopeFactory,
+    ILogger<ScanResultConsumer> logger) : BackgroundService
+{
+    private readonly RabbitMqOptions _options = options.Value;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await ConsumeAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "RabbitMQ bağlantısı kurulamadı/koptu; 10 saniye sonra tekrar denenecek.");
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+        }
+    }
+
+    private async Task ConsumeAsync(CancellationToken stoppingToken)
+    {
+        var factory = new ConnectionFactory
+        {
+            HostName = _options.Host,
+            Port = _options.Port,
+            UserName = _options.Username,
+            Password = _options.Password,
+        };
+
+        await using var connection = await factory.CreateConnectionAsync(stoppingToken);
+        await using var channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
+
+        await channel.QueueDeclareAsync(
+            queue: RabbitMqOptions.ScanCompletedQueue,
+            durable: true,
+            exclusive: false,
+            autoDelete: false,
+            cancellationToken: stoppingToken);
+
+        var consumer = new AsyncEventingBasicConsumer(channel);
+        consumer.ReceivedAsync += async (_, ea) =>
+        {
+            try
+            {
+                var json = Encoding.UTF8.GetString(ea.Body.ToArray());
+                var message = JsonSerializer.Deserialize<ScanCompleted>(json);
+                if (message is not null)
+                {
+                    await HandleAsync(message, stoppingToken);
+                }
+
+                await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, stoppingToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "ScanCompleted mesajı işlenemedi.");
+                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+            }
+        };
+
+        await channel.BasicConsumeAsync(
+            queue: RabbitMqOptions.ScanCompletedQueue,
+            autoAck: false,
+            consumer: consumer,
+            cancellationToken: stoppingToken);
+
+        await Task.Delay(Timeout.Infinite, stoppingToken);
+    }
+
+    private async Task HandleAsync(ScanCompleted message, CancellationToken cancellationToken)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var scanRun = await db.ScanRuns.FindAsync([message.ScanRunId], cancellationToken);
+        if (scanRun is null)
+        {
+            logger.LogWarning("ScanCompleted: ScanRun bulunamadı (ScanRunId={ScanRunId}).", message.ScanRunId);
+            return;
+        }
+
+        if (!Enum.TryParse<ScanStatus>(message.Status, ignoreCase: true, out var status))
+        {
+            logger.LogWarning("ScanCompleted: bilinmeyen Status={Status} (ScanRunId={ScanRunId}).", message.Status, message.ScanRunId);
+            status = ScanStatus.Failed;
+        }
+
+        scanRun.Status = status;
+        scanRun.FinishedAtUtc = DateTime.UtcNow;
+
+        foreach (var f in message.Findings)
+        {
+            db.Findings.Add(new Finding
+            {
+                Id = Guid.NewGuid(),
+                ScanRunId = scanRun.Id,
+                RuleId = f.RuleId,
+                Title = f.Title,
+                Category = Enum.Parse<FindingCategory>(f.Category, ignoreCase: true),
+                Severity = Enum.Parse<FindingSeverity>(f.Severity, ignoreCase: true),
+                Confidence = Enum.Parse<FindingConfidence>(f.Confidence, ignoreCase: true),
+                FilePath = f.FilePath,
+                LineStart = f.LineStart,
+                LineEnd = f.LineEnd,
+                EvidenceType = f.EvidenceType,
+                EvidenceHash = f.EvidenceHash,
+                AnalyzerName = f.AnalyzerName,
+                AnalyzerVersion = f.AnalyzerVersion,
+                RemediationHint = f.RemediationHint,
+            });
+        }
+
+        scanRun.ScoreSummaryJson = JsonSerializer.Serialize(new
+        {
+            findingCount = message.Findings.Count,
+            bySeverity = message.Findings
+                .GroupBy(f => f.Severity)
+                .ToDictionary(g => g.Key, g => g.Count()),
+            reason = message.Reason,
+        });
+
+        if (message.TechStackJson is not null)
+        {
+            var project = await db.Projects.FindAsync([message.ProjectId], cancellationToken);
+            if (project is not null)
+            {
+                project.TechStackJson = message.TechStackJson;
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+}

@@ -11,4 +11,7 @@ public class RabbitMqOptions
 
     public const string ProjectFingerprintQueue = "project.fingerprint";
     public const string ProjectFingerprintCompletedQueue = "project.fingerprint.completed";
+
+    public const string ScanRequestedQueue = "project.scan.requested";
+    public const string ScanCompletedQueue = "project.scan.completed";
 }

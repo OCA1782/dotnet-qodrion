@@ -8,6 +8,7 @@ using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Messaging;
 using Qodrion.Api.Projects;
+using Qodrion.Api.Scans;
 using Qodrion.Api.Users;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -51,6 +52,8 @@ builder.Services.AddScoped<IAuditLogger, AuditLogger>();
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
 builder.Services.AddSingleton<IProjectFingerprintPublisher, RabbitMqProjectFingerprintPublisher>();
 builder.Services.AddHostedService<ProjectFingerprintResultConsumer>();
+builder.Services.AddSingleton<IScanRequestPublisher, RabbitMqScanRequestPublisher>();
+builder.Services.AddHostedService<ScanResultConsumer>();
 
 var app = builder.Build();
 
@@ -77,6 +80,7 @@ app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapAuditEndpoints();
 app.MapProjectEndpoints();
+app.MapScanEndpoints();
 
 app.Run();
 

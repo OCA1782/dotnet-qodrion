@@ -1,0 +1,70 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Qodrion.Api.Auth;
+using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Messaging;
+
+namespace Qodrion.Api.Scans;
+
+public static class ScanEndpoints
+{
+    public static void MapScanEndpoints(this WebApplication app)
+    {
+        app.MapPost("/api/projects/{projectId:guid}/scans", async (
+            Guid projectId, StartScanRequest request, QodrionDbContext db, IScanRequestPublisher publisher) =>
+        {
+            var project = await db.Projects.FindAsync(projectId);
+            if (project is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (string.IsNullOrWhiteSpace(request.Path))
+            {
+                return Results.BadRequest(new { message = "Path is required." });
+            }
+
+            if (!Directory.Exists(request.Path))
+            {
+                return Results.BadRequest(new { message = "Path not found or inaccessible." });
+            }
+
+            var scanRun = new ScanRun
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = project.Id,
+                Status = ScanStatus.Queued,
+                Profile = "Full",
+            };
+
+            db.ScanRuns.Add(scanRun);
+            await db.SaveChangesAsync();
+
+            var ignoreRules = project.IgnoreRulesJson is not null
+                ? JsonSerializer.Deserialize<string[]>(project.IgnoreRulesJson) ?? []
+                : [];
+
+            // Gerçek path yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
+            await publisher.PublishAsync(new ScanRequested(scanRun.Id, project.Id, request.Path, ignoreRules));
+
+            return Results.Created($"/api/scans/{scanRun.Id}", ToResponse(scanRun));
+        }).RequireAuthorization(Policies.AdminOrReviewer);
+
+        app.MapGet("/api/scans/{scanId:guid}", async (Guid scanId, QodrionDbContext db) =>
+        {
+            var scanRun = await db.ScanRuns.FindAsync(scanId);
+            return scanRun is null ? Results.NotFound() : Results.Ok(ToResponse(scanRun));
+        }).RequireAuthorization();
+    }
+
+    private static ScanRunResponse ToResponse(ScanRun scanRun) => new(
+        scanRun.Id,
+        scanRun.ProjectId,
+        scanRun.Status.ToString(),
+        scanRun.Profile,
+        scanRun.StartedAtUtc,
+        scanRun.FinishedAtUtc,
+        scanRun.ScoreSummaryJson,
+        scanRun.CreatedAtUtc);
+}
