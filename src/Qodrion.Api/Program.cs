@@ -9,6 +9,7 @@ using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Findings;
 using Qodrion.Api.Messaging;
 using Qodrion.Api.Projects;
+using Qodrion.Api.Risk;
 using Qodrion.Api.Scans;
 using Qodrion.Api.Users;
 
@@ -83,6 +84,7 @@ app.MapAuditEndpoints();
 app.MapProjectEndpoints();
 app.MapScanEndpoints();
 app.MapFindingEndpoints();
+app.MapRiskEndpoints();
 
 app.Run();
 

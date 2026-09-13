@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Risk;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -121,9 +122,10 @@ public class ScanResultConsumer(
         scanRun.Status = status;
         scanRun.FinishedAtUtc = DateTime.UtcNow;
 
+        var newFindings = new List<Finding>();
         foreach (var f in message.Findings)
         {
-            db.Findings.Add(new Finding
+            var finding = new Finding
             {
                 Id = Guid.NewGuid(),
                 ScanRunId = scanRun.Id,
@@ -140,7 +142,9 @@ public class ScanResultConsumer(
                 AnalyzerName = f.AnalyzerName,
                 AnalyzerVersion = f.AnalyzerVersion,
                 RemediationHint = f.RemediationHint,
-            });
+            };
+            newFindings.Add(finding);
+            db.Findings.Add(finding);
         }
 
         scanRun.ScoreSummaryJson = JsonSerializer.Serialize(new
@@ -152,13 +156,25 @@ public class ScanResultConsumer(
             reason = message.Reason,
         });
 
-        if (message.TechStackJson is not null)
+        var project = await db.Projects.FindAsync([message.ProjectId], cancellationToken);
+        if (project is not null && message.TechStackJson is not null)
         {
-            var project = await db.Projects.FindAsync([message.ProjectId], cancellationToken);
-            if (project is not null)
+            project.TechStackJson = message.TechStackJson;
+        }
+
+        if (project is not null && status is ScanStatus.Completed or ScanStatus.PartialCompleted)
+        {
+            var riskResult = RiskScoreCalculator.Calculate(newFindings, project.Criticality);
+            var gateResult = GateEvaluator.Evaluate(riskResult.OverallScore, newFindings);
+
+            db.RiskScores.Add(new RiskScore
             {
-                project.TechStackJson = message.TechStackJson;
-            }
+                Id = Guid.NewGuid(),
+                ScanRunId = scanRun.Id,
+                OverallScore = riskResult.OverallScore,
+                FactorsJson = JsonSerializer.Serialize(riskResult.Factors),
+                GateResult = gateResult,
+            });
         }
 
         await db.SaveChangesAsync(cancellationToken);
