@@ -9,4 +9,6 @@ public record RiskScoreResponse(
     int BlastRadiusFactor,
     int TestCoverageRiskFactor,
     int ConfidenceFactor,
+    int LegacyObsolescenceIndex,
+    string LegacyObsolescenceCategory,
     DateTime CreatedAtUtc);

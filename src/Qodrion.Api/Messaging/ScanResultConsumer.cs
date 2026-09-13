@@ -166,13 +166,15 @@ public class ScanResultConsumer(
         {
             var riskResult = RiskScoreCalculator.Calculate(newFindings, project.Criticality);
             var gateResult = GateEvaluator.Evaluate(riskResult.OverallScore, newFindings);
+            var legacyIndex = LegacyObsolescenceIndexCalculator.Calculate(newFindings);
+            var factors = riskResult.Factors with { LegacyObsolescenceIndex = legacyIndex };
 
             db.RiskScores.Add(new RiskScore
             {
                 Id = Guid.NewGuid(),
                 ScanRunId = scanRun.Id,
                 OverallScore = riskResult.OverallScore,
-                FactorsJson = JsonSerializer.Serialize(riskResult.Factors),
+                FactorsJson = JsonSerializer.Serialize(factors),
                 GateResult = gateResult,
             });
         }

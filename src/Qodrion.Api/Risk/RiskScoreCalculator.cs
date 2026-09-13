@@ -7,7 +7,8 @@ public record RiskFactorBreakdown(
     int BusinessCriticalityFactor,
     int BlastRadiusFactor,
     int TestCoverageRiskFactor,
-    int ConfidenceFactor);
+    int ConfidenceFactor,
+    int LegacyObsolescenceIndex = 0);
 
 public record RiskScoreResult(int OverallScore, RiskFactorBreakdown Factors);
 

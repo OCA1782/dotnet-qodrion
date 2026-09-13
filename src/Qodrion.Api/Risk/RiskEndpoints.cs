@@ -20,6 +20,8 @@ public static class RiskEndpoints
                 ? JsonSerializer.Deserialize<RiskFactorBreakdown>(riskScore.FactorsJson)
                 : null;
 
+            var legacyIndex = factors?.LegacyObsolescenceIndex ?? 0;
+
             return Results.Ok(new RiskScoreResponse(
                 riskScore.ScanRunId,
                 riskScore.OverallScore,
@@ -29,6 +31,8 @@ public static class RiskEndpoints
                 factors?.BlastRadiusFactor ?? 0,
                 factors?.TestCoverageRiskFactor ?? 0,
                 factors?.ConfidenceFactor ?? 0,
+                legacyIndex,
+                LegacyObsolescenceIndexCalculator.Categorize(legacyIndex),
                 riskScore.CreatedAtUtc));
         }).RequireAuthorization();
     }
