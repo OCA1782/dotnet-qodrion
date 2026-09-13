@@ -62,6 +62,85 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("AuditLogs");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.Finding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AnalyzerName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("AnalyzerVersion")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Confidence")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EvidenceHash")
+                        .HasColumnType("text");
+
+                    b.Property<string>("EvidenceType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("FilePath")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("LifecycleStatus")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("LineEnd")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LineStart")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RemediationHint")
+                        .HasColumnType("text");
+
+                    b.Property<string>("RuleId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("ScanRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ScanRunId", "LifecycleStatus");
+
+                    b.HasIndex("ScanRunId", "Severity");
+
+                    b.ToTable("Findings");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Project", b =>
                 {
                     b.Property<Guid>("Id")
@@ -103,6 +182,73 @@ namespace Qodrion.Api.Data.Migrations
                     b.HasIndex("TenantId");
 
                     b.ToTable("Projects");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.RiskScore", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FactorsJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("GateResult")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("OverallScore")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ScanRunId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ScanRunId")
+                        .IsUnique();
+
+                    b.ToTable("RiskScores");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.ScanRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FinishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Profile")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ScoreSummaryJson")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "CreatedAtUtc");
+
+                    b.ToTable("ScanRuns");
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Tenant", b =>
@@ -169,6 +315,17 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.Finding", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.ScanRun", "ScanRun")
+                        .WithMany("Findings")
+                        .HasForeignKey("ScanRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ScanRun");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Project", b =>
                 {
                     b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
@@ -180,6 +337,28 @@ namespace Qodrion.Api.Data.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.RiskScore", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.ScanRun", "ScanRun")
+                        .WithOne("RiskScore")
+                        .HasForeignKey("Qodrion.Api.Data.Entities.RiskScore", "ScanRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ScanRun");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.ScanRun", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.Project", "Project")
+                        .WithMany("ScanRuns")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.User", b =>
                 {
                     b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
@@ -189,6 +368,18 @@ namespace Qodrion.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.Project", b =>
+                {
+                    b.Navigation("ScanRuns");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.ScanRun", b =>
+                {
+                    b.Navigation("Findings");
+
+                    b.Navigation("RiskScore");
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Tenant", b =>

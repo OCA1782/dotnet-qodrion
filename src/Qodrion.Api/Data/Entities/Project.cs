@@ -21,4 +21,6 @@ public class Project
     public string? IgnoreRulesJson { get; set; }
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    public ICollection<ScanRun> ScanRuns { get; set; } = new List<ScanRun>();
 }

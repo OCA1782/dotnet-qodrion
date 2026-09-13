@@ -10,6 +10,9 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<User> Users => Set<User>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ScanRun> ScanRuns => Set<ScanRun>();
+    public DbSet<Finding> Findings => Set<Finding>();
+    public DbSet<RiskScore> RiskScores => Set<RiskScore>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -55,6 +58,53 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
             entity.Property(a => a.EntityType).IsRequired().HasMaxLength(100);
             entity.Property(a => a.EntityId).IsRequired().HasMaxLength(100);
             entity.HasIndex(a => new { a.TenantId, a.TimestampUtc });
+        });
+
+        modelBuilder.Entity<ScanRun>(entity =>
+        {
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.Status).HasConversion<string>();
+            entity.Property(s => s.Profile).IsRequired().HasMaxLength(50);
+            entity
+                .HasOne(s => s.Project)
+                .WithMany(p => p.ScanRuns)
+                .HasForeignKey(s => s.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => new { s.ProjectId, s.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<Finding>(entity =>
+        {
+            entity.HasKey(f => f.Id);
+            entity.Property(f => f.RuleId).IsRequired().HasMaxLength(100);
+            entity.Property(f => f.Title).IsRequired().HasMaxLength(500);
+            entity.Property(f => f.Category).HasConversion<string>();
+            entity.Property(f => f.Severity).HasConversion<string>();
+            entity.Property(f => f.Confidence).HasConversion<string>();
+            entity.Property(f => f.FilePath).IsRequired().HasMaxLength(1000);
+            entity.Property(f => f.EvidenceType).IsRequired().HasMaxLength(50);
+            entity.Property(f => f.AnalyzerName).IsRequired().HasMaxLength(100);
+            entity.Property(f => f.AnalyzerVersion).IsRequired().HasMaxLength(50);
+            entity.Property(f => f.LifecycleStatus).HasConversion<string>();
+            entity
+                .HasOne(f => f.ScanRun)
+                .WithMany(s => s.Findings)
+                .HasForeignKey(f => f.ScanRunId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(f => new { f.ScanRunId, f.Severity });
+            entity.HasIndex(f => new { f.ScanRunId, f.LifecycleStatus });
+        });
+
+        modelBuilder.Entity<RiskScore>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.GateResult).HasConversion<string>();
+            entity
+                .HasOne(r => r.ScanRun)
+                .WithOne(s => s.RiskScore)
+                .HasForeignKey<RiskScore>(r => r.ScanRunId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(r => r.ScanRunId).IsUnique();
         });
     }
 
