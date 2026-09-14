@@ -71,6 +71,7 @@ builder.Services.AddHostedService<ReportGenerationWorker>();
 builder.Services.AddHostedService<ReportRetentionJob>();
 
 builder.Services.AddSingleton<IAiProvider, StubAiProvider>();
+builder.Services.AddHostedService<PromptRunRetentionJob>();
 
 var app = builder.Build();
 
