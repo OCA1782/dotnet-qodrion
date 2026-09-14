@@ -9,9 +9,13 @@ using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Findings;
 using Qodrion.Api.Messaging;
 using Qodrion.Api.Projects;
+using Qodrion.Api.Reports;
 using Qodrion.Api.Risk;
 using Qodrion.Api.Scans;
 using Qodrion.Api.Users;
+using QuestPDF.Infrastructure;
+
+QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -59,6 +63,10 @@ builder.Services.AddSingleton<IScanRequestPublisher, RabbitMqScanRequestPublishe
 builder.Services.AddHostedService<ScanResultConsumer>();
 builder.Services.AddHostedService<SuppressionExpiryJob>();
 
+builder.Services.Configure<ReportsOptions>(builder.Configuration.GetSection(ReportsOptions.SectionName));
+builder.Services.AddSingleton<ReportGenerationQueue>();
+builder.Services.AddHostedService<ReportGenerationWorker>();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -87,6 +95,7 @@ app.MapProjectEndpoints();
 app.MapScanEndpoints();
 app.MapFindingEndpoints();
 app.MapRiskEndpoints();
+app.MapReportEndpoints();
 
 app.Run();
 
