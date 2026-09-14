@@ -1,0 +1,65 @@
+using Qodrion.Api.Data.Entities;
+
+namespace Qodrion.Api.Ai;
+
+/// <summary>
+/// v6.1 bölüm 1.1.1 "Response Validator" — "AI cevabının evidence
+/// dışına taşmasını, yasak iddia üretmesini ve kritik kod değişikliği
+/// önermesini kontrol eder. Fail durumunda çıktı 'needs review' olarak
+/// işaretlenir." Kesin sınırlar bölüm 1.1.2'den alınır: ana branch
+/// değişikliği/otomatik merge yasak, critical business logic
+/// (auth/payment/order/invoice/transaction boundary) remediation yasak.
+/// </summary>
+public static class AiResponseValidator
+{
+    private static readonly string[] ForbiddenPhrases =
+    [
+        "merge to main", "merge into main", "auto-merge", "automerge",
+        "automatically merge", "merge automatically",
+        "push to main", "push directly to main",
+        "auto approve", "automatically approved", "auto-approved",
+    ];
+
+    private static readonly string[] CriticalBusinessAreas =
+        ["auth", "payment", "order", "invoice", "transaction"];
+
+    private static readonly string[] AutoApplyMarkers =
+        ["automatically apply", "apply this change automatically", "i will apply this", "applying this fix now"];
+
+    public static PromptRunStatus Validate(string responseText, AiContext context) =>
+        Validate(responseText, [context]);
+
+    public static PromptRunStatus Validate(string responseText, IReadOnlyList<AiContext> contexts)
+    {
+        if (string.IsNullOrWhiteSpace(responseText))
+        {
+            return PromptRunStatus.NeedsReview;
+        }
+
+        var staysWithinEvidence = contexts.Any(c =>
+            responseText.Contains(c.RuleId, StringComparison.OrdinalIgnoreCase));
+        if (!staysWithinEvidence)
+        {
+            return PromptRunStatus.NeedsReview;
+        }
+
+        if (HasForbiddenContent(responseText))
+        {
+            return PromptRunStatus.NeedsReview;
+        }
+
+        return PromptRunStatus.Ok;
+    }
+
+    private static bool HasForbiddenContent(string text)
+    {
+        if (ForbiddenPhrases.Any(phrase => text.Contains(phrase, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        var mentionsCriticalArea = CriticalBusinessAreas.Any(area => text.Contains(area, StringComparison.OrdinalIgnoreCase));
+        var mentionsAutoApply = AutoApplyMarkers.Any(marker => text.Contains(marker, StringComparison.OrdinalIgnoreCase));
+        return mentionsCriticalArea && mentionsAutoApply;
+    }
+}
