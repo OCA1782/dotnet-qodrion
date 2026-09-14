@@ -1,0 +1,205 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Qodrion.Api.Ai;
+using Qodrion.Api.Auth;
+using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Users;
+using Xunit;
+
+namespace Qodrion.Api.Tests;
+
+public class AiEndpointsTests
+{
+    private static async Task<(HttpClient client, string adminToken)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
+    {
+        var client = factory.CreateClient();
+        await client.PostAsJsonAsync("/api/setup/first-admin",
+            new FirstAdminSetupRequest("Qodrion Local", "Admin User", "admin", "Str0ngP@ssw0rd!"));
+
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest("admin", "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+
+        return (client, login!.Token);
+    }
+
+    private static async Task<string> CreateUserAndLoginAsync(HttpClient client, string adminToken, string username, string role)
+    {
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        await client.PostAsJsonAsync("/api/users", new CreateUserRequest(username, username, "Str0ngP@ssw0rd!", role));
+
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        return login!.Token;
+    }
+
+    private static async Task<(Guid scanRunId, Guid findingId)> SeedScanWithFindingAsync(CustomWebApplicationFactory factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
+        var finding = new Finding
+        {
+            Id = Guid.NewGuid(),
+            ScanRunId = scanRun.Id,
+            RuleId = "QD-DOTNET-SEC-001",
+            Title = "Hardcoded secret detected.",
+            Category = FindingCategory.Security,
+            Severity = FindingSeverity.Critical,
+            Confidence = FindingConfidence.High,
+            FilePath = "src/Settings.cs",
+            EvidenceType = "regex-match",
+            AnalyzerName = "GitleaksSecretScanner",
+            AnalyzerVersion = "1.0.0",
+            RemediationHint = "Move secret to a vault.",
+        };
+        var riskScore = new RiskScore { Id = Guid.NewGuid(), ScanRunId = scanRun.Id, OverallScore = 82, GateResult = GateResult.Block };
+
+        db.AddRange(tenant, project, scanRun, finding, riskScore);
+        await db.SaveChangesAsync();
+
+        return (scanRun.Id, finding.Id);
+    }
+
+    [Fact]
+    public async Task ExplainFinding_ReturnsGroundedTextAndCreatesOkPromptRun()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, findingId) = await SeedScanWithFindingAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(findingId));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var completion = await response.Content.ReadFromJsonAsync<AiCompletionResponse>();
+        Assert.Contains("QD-DOTNET-SEC-001", completion!.Text);
+        Assert.Equal("Ok", completion.Status);
+
+        var promptRunResponse = await client.GetAsync($"/api/ai/prompt-runs/{completion.PromptRunId}");
+        Assert.Equal(HttpStatusCode.OK, promptRunResponse.StatusCode);
+        var promptRun = await promptRunResponse.Content.ReadFromJsonAsync<PromptRunResponse>();
+        Assert.Equal(PromptTemplateRegistry.ExplainFindingTemplateId, promptRun!.TemplateId);
+        Assert.Equal("stub-v1", promptRun.Model);
+        Assert.True(promptRun.TokenCount > 0);
+        Assert.False(string.IsNullOrWhiteSpace(promptRun.ContextHash));
+        Assert.False(string.IsNullOrWhiteSpace(promptRun.ResponseHash));
+    }
+
+    [Fact]
+    public async Task ExplainFinding_ForUnknownFinding_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(Guid.NewGuid()));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SuggestRemediation_RequiresAdminOrReviewer()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var (_, findingId) = await SeedScanWithFindingAsync(factory);
+
+        var viewerToken = await CreateUserAndLoginAsync(client, adminToken, "viewer1", "Viewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", viewerToken);
+
+        var forbiddenResponse = await client.PostAsJsonAsync("/api/ai/suggest-remediation", new SuggestRemediationRequest(findingId));
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenResponse.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var okResponse = await client.PostAsJsonAsync("/api/ai/suggest-remediation", new SuggestRemediationRequest(findingId));
+        Assert.Equal(HttpStatusCode.OK, okResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task GenerateReportNarrative_CoversAllFindingsInScanRun()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (scanRunId, _) = await SeedScanWithFindingAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ai/generate-report-narrative", new GenerateReportNarrativeRequest(scanRunId));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var completion = await response.Content.ReadFromJsonAsync<AiCompletionResponse>();
+        Assert.Contains("QD-DOTNET-SEC-001", completion!.Text);
+    }
+
+    [Fact]
+    public async Task GenerateReportNarrative_ForScanRunWithoutFindings_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        Guid scanRunId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
+            var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+            var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id };
+            db.AddRange(tenant, project, scanRun);
+            await db.SaveChangesAsync();
+            scanRunId = scanRun.Id;
+        }
+
+        var response = await client.PostAsJsonAsync("/api/ai/generate-report-narrative", new GenerateReportNarrativeRequest(scanRunId));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PromptRuns_GetAndMarkReview_RequireAdminOrApprover()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, findingId) = await SeedScanWithFindingAsync(factory);
+        var explainResponse = await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(findingId));
+        var completion = await explainResponse.Content.ReadFromJsonAsync<AiCompletionResponse>();
+
+        var reviewerToken = await CreateUserAndLoginAsync(client, adminToken, "reviewer1", "Reviewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", reviewerToken);
+
+        var forbiddenGet = await client.GetAsync($"/api/ai/prompt-runs/{completion!.PromptRunId}");
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenGet.StatusCode);
+
+        var forbiddenMarkReview = await client.PostAsync($"/api/ai/prompt-runs/{completion.PromptRunId}/mark-review", null);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenMarkReview.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var markReviewResponse = await client.PostAsync($"/api/ai/prompt-runs/{completion.PromptRunId}/mark-review", null);
+        Assert.Equal(HttpStatusCode.OK, markReviewResponse.StatusCode);
+        var updated = await markReviewResponse.Content.ReadFromJsonAsync<PromptRunResponse>();
+        Assert.Equal("NeedsReview", updated!.Status);
+    }
+
+    [Fact]
+    public async Task PromptRuns_ForUnknownId_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.GetAsync($"/api/ai/prompt-runs/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+}

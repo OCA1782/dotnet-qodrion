@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Qodrion.Api.Ai;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
@@ -69,6 +70,8 @@ builder.Services.AddSingleton<ReportGenerationQueue>();
 builder.Services.AddHostedService<ReportGenerationWorker>();
 builder.Services.AddHostedService<ReportRetentionJob>();
 
+builder.Services.AddSingleton<IAiProvider, StubAiProvider>();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -99,6 +102,7 @@ app.MapFindingEndpoints();
 app.MapRiskEndpoints();
 app.MapReportEndpoints();
 app.MapPolicyEndpoints();
+app.MapAiEndpoints();
 
 app.Run();
 
