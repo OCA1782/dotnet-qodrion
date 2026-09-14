@@ -17,6 +17,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<PolicyPack> PolicyPacks => Set<PolicyPack>();
     public DbSet<PolicyRule> PolicyRules => Set<PolicyRule>();
+    public DbSet<PromptRun> PromptRuns => Set<PromptRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -161,6 +162,24 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(r => r.PolicyPackId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(r => new { r.PolicyPackId, r.RuleId }).IsUnique();
+        });
+
+        modelBuilder.Entity<PromptRun>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.FindingIdsJson).IsRequired();
+            entity.Property(p => p.TemplateId).IsRequired().HasMaxLength(100);
+            entity.Property(p => p.TemplateVersion).IsRequired().HasMaxLength(20);
+            entity.Property(p => p.Model).IsRequired().HasMaxLength(100);
+            entity.Property(p => p.ContextHash).IsRequired().HasMaxLength(128);
+            entity.Property(p => p.ResponseHash).IsRequired().HasMaxLength(128);
+            entity.Property(p => p.Status).HasConversion<string>();
+            entity
+                .HasOne(p => p.Tenant)
+                .WithMany()
+                .HasForeignKey(p => p.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(p => new { p.TenantId, p.CreatedAtUtc });
         });
     }
 
