@@ -141,6 +141,39 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("Findings");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.PatchRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DiffRef")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("RemediationPlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ValidationDiagnostics")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RemediationPlanId", "Status");
+
+                    b.ToTable("PatchRuns");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyPack", b =>
                 {
                     b.Property<Guid>("Id")
@@ -316,6 +349,48 @@ namespace Qodrion.Api.Data.Migrations
                     b.HasIndex("TenantId", "CreatedAtUtc");
 
                     b.ToTable("PromptRuns");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.RemediationPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FindingIdsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Strategy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Status");
+
+                    b.ToTable("RemediationPlans");
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Report", b =>
@@ -535,6 +610,17 @@ namespace Qodrion.Api.Data.Migrations
                     b.Navigation("ScanRun");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.PatchRun", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.RemediationPlan", "RemediationPlan")
+                        .WithMany("PatchRuns")
+                        .HasForeignKey("RemediationPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("RemediationPlan");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyPack", b =>
                 {
                     b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
@@ -569,6 +655,17 @@ namespace Qodrion.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.PromptRun", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.RemediationPlan", b =>
                 {
                     b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
                         .WithMany()
@@ -642,6 +739,11 @@ namespace Qodrion.Api.Data.Migrations
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Project", b =>
                 {
                     b.Navigation("ScanRuns");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.RemediationPlan", b =>
+                {
+                    b.Navigation("PatchRuns");
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.ScanRun", b =>

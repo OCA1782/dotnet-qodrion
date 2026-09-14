@@ -18,6 +18,8 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<PolicyPack> PolicyPacks => Set<PolicyPack>();
     public DbSet<PolicyRule> PolicyRules => Set<PolicyRule>();
     public DbSet<PromptRun> PromptRuns => Set<PromptRun>();
+    public DbSet<RemediationPlan> RemediationPlans => Set<RemediationPlan>();
+    public DbSet<PatchRun> PatchRuns => Set<PatchRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -180,6 +182,34 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(p => p.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(p => new { p.TenantId, p.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<RemediationPlan>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.FindingIdsJson).IsRequired();
+            entity.Property(p => p.Strategy).IsRequired().HasMaxLength(100);
+            entity.Property(p => p.Status).HasConversion<string>();
+            entity.Property(p => p.RejectionReason).HasMaxLength(1000);
+            entity
+                .HasOne(p => p.Tenant)
+                .WithMany()
+                .HasForeignKey(p => p.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(p => new { p.TenantId, p.Status });
+        });
+
+        modelBuilder.Entity<PatchRun>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Status).HasConversion<string>();
+            entity.Property(p => p.DiffRef).HasMaxLength(1000);
+            entity
+                .HasOne(p => p.RemediationPlan)
+                .WithMany(p => p.PatchRuns)
+                .HasForeignKey(p => p.RemediationPlanId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(p => new { p.RemediationPlanId, p.Status });
         });
     }
 
