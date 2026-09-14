@@ -109,6 +109,17 @@ public class ScanResultConsumer(
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
         var audit = scope.ServiceProvider.GetRequiredService<IAuditLogger>();
 
+        await HandleMessageAsync(db, audit, logger, message, cancellationToken);
+    }
+
+    /// <summary>
+    /// Asıl işleme mantığı — RabbitMQ/DI'dan bağımsız, doğrudan test
+    /// edilebilir statik metot (`SuppressionExpiryJob.RunOnceAsync` ile
+    /// aynı desen).
+    /// </summary>
+    public static async Task HandleMessageAsync(
+        QodrionDbContext db, IAuditLogger audit, ILogger logger, ScanCompleted message, CancellationToken cancellationToken)
+    {
         var scanRun = await db.ScanRuns.FindAsync([message.ScanRunId], cancellationToken);
         if (scanRun is null)
         {
@@ -125,9 +136,27 @@ public class ScanResultConsumer(
         scanRun.Status = status;
         scanRun.FinishedAtUtc = DateTime.UtcNow;
 
+        // v6.1 bölüm 10 — Policy Lite: aktif pack'te disable edilmiş bir
+        // kuralın bulguları DB'ye yazılmaz ve risk skoruna dahil edilmez.
+        // Yalnızca bu andan sonra tamamlanan scan'leri etkiler; geçmiş
+        // scan'lerdeki bulgular geriye dönük değiştirilmez (bilinçli MVP
+        // kararı, bkz. QODR-0039).
+        var disabledRuleIds = await db.PolicyRules
+            .Where(r => r.PolicyPack!.IsActive && !r.IsEnabled)
+            .Select(r => r.RuleId)
+            .ToListAsync(cancellationToken);
+        var disabledRuleIdSet = disabledRuleIds.ToHashSet();
+
         var newFindings = new List<Finding>();
+        var filteredByPolicyCount = 0;
         foreach (var f in message.Findings)
         {
+            if (disabledRuleIdSet.Contains(f.RuleId))
+            {
+                filteredByPolicyCount++;
+                continue;
+            }
+
             var finding = new Finding
             {
                 Id = Guid.NewGuid(),
@@ -152,10 +181,11 @@ public class ScanResultConsumer(
 
         scanRun.ScoreSummaryJson = JsonSerializer.Serialize(new
         {
-            findingCount = message.Findings.Count,
-            bySeverity = message.Findings
-                .GroupBy(f => f.Severity)
+            findingCount = newFindings.Count,
+            bySeverity = newFindings
+                .GroupBy(f => f.Severity.ToString())
                 .ToDictionary(g => g.Key, g => g.Count()),
+            filteredByPolicyCount,
             reason = message.Reason,
         });
 
