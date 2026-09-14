@@ -141,6 +141,82 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("Findings");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyPack", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentYaml")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("PolicyPacks");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DisabledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DisabledByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DisabledReason")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("PolicyPackId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RuleId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("RuleJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PolicyPackId", "RuleId")
+                        .IsUnique();
+
+                    b.ToTable("PolicyRules");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Project", b =>
                 {
                     b.Property<Guid>("Id")
@@ -401,6 +477,28 @@ namespace Qodrion.Api.Data.Migrations
                     b.Navigation("ScanRun");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyPack", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
+                        .WithMany("PolicyPacks")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyRule", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.PolicyPack", "PolicyPack")
+                        .WithMany("Rules")
+                        .HasForeignKey("PolicyPackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PolicyPack");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Project", b =>
                 {
                     b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
@@ -467,6 +565,11 @@ namespace Qodrion.Api.Data.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyPack", b =>
+                {
+                    b.Navigation("Rules");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Project", b =>
                 {
                     b.Navigation("ScanRuns");
@@ -483,6 +586,8 @@ namespace Qodrion.Api.Data.Migrations
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Tenant", b =>
                 {
+                    b.Navigation("PolicyPacks");
+
                     b.Navigation("Projects");
 
                     b.Navigation("Users");

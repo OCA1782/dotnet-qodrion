@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.PolicyLite;
 
 namespace Qodrion.Api.Auth;
 
@@ -48,6 +49,7 @@ public static class AuthEndpoints
 
             db.Tenants.Add(tenant);
             db.Users.Add(admin);
+            PolicyPackSeeder.SeedBuiltInPack(db, tenant.Id);
             await db.SaveChangesAsync();
 
             await audit.LogAsync(tenant.Id, "UserCreated", nameof(User), admin.Id.ToString(), actorId: null,

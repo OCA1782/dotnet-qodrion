@@ -10,4 +10,5 @@ public class Tenant
 
     public ICollection<User> Users { get; set; } = new List<User>();
     public ICollection<Project> Projects { get; set; } = new List<Project>();
+    public ICollection<PolicyPack> PolicyPacks { get; set; } = new List<PolicyPack>();
 }
