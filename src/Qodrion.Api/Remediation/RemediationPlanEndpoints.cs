@@ -1,0 +1,134 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Qodrion.Api.Audit;
+using Qodrion.Api.Auth;
+using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
+
+namespace Qodrion.Api.Remediation;
+
+/// <summary>
+/// v6.1 bölüm 11 — "Kontrollü remediation": Plan → Approve/Reject
+/// aşamaları. Dry-run/patch üretimi QODR-0051'in kapsamındadır.
+/// </summary>
+public static class RemediationPlanEndpoints
+{
+    public static void MapRemediationPlanEndpoints(this WebApplication app)
+    {
+        app.MapPost("/api/remediation-plans", async (
+            CreateRemediationPlanRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+        {
+            if (request.FindingIds.Count == 0)
+            {
+                return Results.BadRequest(new { message = "At least one finding is required." });
+            }
+
+            var findings = await db.Findings.Where(f => request.FindingIds.Contains(f.Id)).ToListAsync();
+            if (findings.Count != request.FindingIds.Distinct().Count())
+            {
+                return Results.NotFound(new { message = "One or more findings were not found." });
+            }
+
+            var ineligibleRuleIds = findings
+                .Where(f => !RemediationRuleCatalog.IsRemediationAllowed(f.RuleId))
+                .Select(f => f.RuleId)
+                .Distinct()
+                .ToList();
+            if (ineligibleRuleIds.Count > 0)
+            {
+                return Results.BadRequest(new
+                {
+                    message = $"The following rules are not eligible for automated remediation: {string.Join(", ", ineligibleRuleIds)}",
+                });
+            }
+
+            var tenant = await db.Tenants.FirstAsync();
+            var plan = new RemediationPlan
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenant.Id,
+                FindingIdsJson = JsonSerializer.Serialize(request.FindingIds),
+                Strategy = string.IsNullOrWhiteSpace(request.Strategy) ? "AutoTemplate" : request.Strategy,
+            };
+
+            db.RemediationPlans.Add(plan);
+            await db.SaveChangesAsync();
+
+            await audit.LogAsync(tenant.Id, "RemediationPlanCreated", nameof(RemediationPlan), plan.Id.ToString(),
+                principal.GetUserId(), metadata: new { request.FindingIds, plan.Strategy });
+
+            return Results.Created($"/api/remediation-plans/{plan.Id}", ToResponse(plan));
+        }).RequireAuthorization(Policies.AdminOrReviewer);
+
+        app.MapGet("/api/remediation-plans/{id:guid}", async (Guid id, QodrionDbContext db) =>
+        {
+            var plan = await db.RemediationPlans.FindAsync(id);
+            return plan is null ? Results.NotFound() : Results.Ok(ToResponse(plan));
+        }).RequireAuthorization();
+
+        app.MapPost("/api/remediation-plans/{id:guid}/approve", async (
+            Guid id, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+        {
+            var plan = await db.RemediationPlans.FindAsync(id);
+            if (plan is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (plan.Status != RemediationPlanStatus.PendingApproval)
+            {
+                return Results.Conflict(new { message = $"Plan is not pending approval (status: {plan.Status})." });
+            }
+
+            var actorId = principal.GetUserId();
+            plan.Status = RemediationPlanStatus.Approved;
+            plan.ApprovedByUserId = actorId;
+            plan.ApprovedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+
+            await audit.LogAsync(plan.TenantId, "RemediationApproved", nameof(RemediationPlan), plan.Id.ToString(), actorId);
+
+            return Results.Ok(ToResponse(plan));
+        }).RequireAuthorization(Policies.AdminOrApprover);
+
+        app.MapPost("/api/remediation-plans/{id:guid}/reject", async (
+            Guid id, RejectRemediationPlanRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+        {
+            var plan = await db.RemediationPlans.FindAsync(id);
+            if (plan is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (plan.Status != RemediationPlanStatus.PendingApproval)
+            {
+                return Results.Conflict(new { message = $"Plan is not pending approval (status: {plan.Status})." });
+            }
+
+            if (string.IsNullOrWhiteSpace(request.Reason))
+            {
+                return Results.BadRequest(new { message = "Reason is required to reject a plan." });
+            }
+
+            plan.Status = RemediationPlanStatus.Rejected;
+            plan.RejectionReason = request.Reason;
+            await db.SaveChangesAsync();
+
+            await audit.LogAsync(plan.TenantId, "RemediationRejected", nameof(RemediationPlan), plan.Id.ToString(),
+                principal.GetUserId(), metadata: new { request.Reason });
+
+            return Results.Ok(ToResponse(plan));
+        }).RequireAuthorization(Policies.AdminOrApprover);
+    }
+
+    private static RemediationPlanResponse ToResponse(RemediationPlan plan) => new(
+        plan.Id,
+        JsonSerializer.Deserialize<List<Guid>>(plan.FindingIdsJson) ?? [],
+        plan.Strategy,
+        plan.Status.ToString(),
+        plan.RejectionReason,
+        plan.ApprovedByUserId,
+        plan.ApprovedAtUtc,
+        plan.CreatedAtUtc);
+}

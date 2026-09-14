@@ -11,6 +11,7 @@ using Qodrion.Api.Findings;
 using Qodrion.Api.Messaging;
 using Qodrion.Api.PolicyLite;
 using Qodrion.Api.Projects;
+using Qodrion.Api.Remediation;
 using Qodrion.Api.Reports;
 using Qodrion.Api.Risk;
 using Qodrion.Api.Scans;
@@ -104,6 +105,7 @@ app.MapRiskEndpoints();
 app.MapReportEndpoints();
 app.MapPolicyEndpoints();
 app.MapAiEndpoints();
+app.MapRemediationPlanEndpoints();
 
 app.Run();
 
