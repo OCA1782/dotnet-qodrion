@@ -66,6 +66,7 @@ builder.Services.AddHostedService<SuppressionExpiryJob>();
 builder.Services.Configure<ReportsOptions>(builder.Configuration.GetSection(ReportsOptions.SectionName));
 builder.Services.AddSingleton<ReportGenerationQueue>();
 builder.Services.AddHostedService<ReportGenerationWorker>();
+builder.Services.AddHostedService<ReportRetentionJob>();
 
 var app = builder.Build();
 
