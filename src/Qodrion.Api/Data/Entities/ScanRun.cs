@@ -21,4 +21,5 @@ public class ScanRun
 
     public ICollection<Finding> Findings { get; set; } = new List<Finding>();
     public RiskScore? RiskScore { get; set; }
+    public ICollection<Report> Reports { get; set; } = new List<Report>();
 }

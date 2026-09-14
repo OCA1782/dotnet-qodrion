@@ -14,6 +14,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<Finding> Findings => Set<Finding>();
     public DbSet<RiskScore> RiskScores => Set<RiskScore>();
     public DbSet<Suppression> Suppressions => Set<Suppression>();
+    public DbSet<Report> Reports => Set<Report>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -118,6 +119,21 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(s => s.FindingId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(s => new { s.FindingId, s.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<Report>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Format).HasConversion<string>();
+            entity.Property(r => r.Status).HasConversion<string>();
+            entity.Property(r => r.TemplateVersion).IsRequired().HasMaxLength(20);
+            entity.Property(r => r.FilePath).HasMaxLength(1000);
+            entity
+                .HasOne(r => r.ScanRun)
+                .WithMany(s => s.Reports)
+                .HasForeignKey(r => r.ScanRunId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(r => new { r.ScanRunId, r.Status });
         });
     }
 
