@@ -47,7 +47,8 @@ builder.Services
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(nameof(UserRole.Admin)))
     .AddPolicy(Policies.AdminOrApprover, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Approver)))
-    .AddPolicy(Policies.AdminOrReviewer, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer)));
+    .AddPolicy(Policies.AdminOrReviewer, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer)))
+    .AddPolicy(Policies.AdminOrReviewerOrApprover, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer), nameof(UserRole.Approver)));
 
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();
 
@@ -56,6 +57,7 @@ builder.Services.AddSingleton<IProjectFingerprintPublisher, RabbitMqProjectFinge
 builder.Services.AddHostedService<ProjectFingerprintResultConsumer>();
 builder.Services.AddSingleton<IScanRequestPublisher, RabbitMqScanRequestPublisher>();
 builder.Services.AddHostedService<ScanResultConsumer>();
+builder.Services.AddHostedService<SuppressionExpiryJob>();
 
 var app = builder.Build();
 

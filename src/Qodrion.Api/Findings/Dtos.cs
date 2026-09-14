@@ -18,3 +18,9 @@ public record FindingResponse(
     string? RemediationHint,
     string LifecycleStatus,
     DateTime CreatedAtUtc);
+
+/// <summary>
+/// `AcceptedRisk`/`Suppressed` hedefleri için `Reason` ve `ExpiresAt`
+/// zorunludur (bkz. v6.1 bölüm 8.5 geçiş kuralları).
+/// </summary>
+public record UpdateFindingStatusRequest(string Status, string? Reason, DateTime? ExpiresAt);

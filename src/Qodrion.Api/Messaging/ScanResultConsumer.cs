@@ -4,6 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
+using Qodrion.Api.Audit;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Risk;
@@ -105,6 +107,7 @@ public class ScanResultConsumer(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+        var audit = scope.ServiceProvider.GetRequiredService<IAuditLogger>();
 
         var scanRun = await db.ScanRuns.FindAsync([message.ScanRunId], cancellationToken);
         if (scanRun is null)
@@ -160,6 +163,30 @@ public class ScanResultConsumer(
         if (project is not null && message.TechStackJson is not null)
         {
             project.TechStackJson = message.TechStackJson;
+        }
+
+        if (project is not null && newFindings.Count > 0)
+        {
+            // v6.1 bölüm 8.5: Fixed olarak işaretlenmiş bir bulgu, aynı
+            // rule_id+file_path ile bu projenin sonraki bir scan'inde
+            // tekrar tespit edilirse Reopened'a döner.
+            var ruleFilePairs = newFindings.Select(f => (f.RuleId, f.FilePath)).Distinct().ToList();
+            var previouslyFixed = await db.Findings
+                .Include(f => f.ScanRun)
+                .Where(f => f.LifecycleStatus == FindingLifecycleStatus.Fixed && f.ScanRun!.ProjectId == project.Id)
+                .ToListAsync(cancellationToken);
+
+            foreach (var oldFinding in previouslyFixed)
+            {
+                if (!ruleFilePairs.Contains((oldFinding.RuleId, oldFinding.FilePath)))
+                {
+                    continue;
+                }
+
+                oldFinding.LifecycleStatus = FindingLifecycleStatus.Reopened;
+                await audit.LogAsync(project.TenantId, "FindingStatusChanged", nameof(Finding), oldFinding.Id.ToString(),
+                    actorId: null, metadata: new { From = "Fixed", To = "Reopened", Reason = "ReappearedInScan", ScanRunId = scanRun.Id });
+            }
         }
 
         if (project is not null && status is ScanStatus.Completed or ScanStatus.PartialCompleted)

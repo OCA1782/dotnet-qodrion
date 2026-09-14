@@ -251,6 +251,39 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("ScanRuns");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.Suppression", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApproverId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FindingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("NotifySentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FindingId", "CreatedAtUtc");
+
+                    b.ToTable("Suppressions");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -357,6 +390,17 @@ namespace Qodrion.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.Suppression", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.Finding", "Finding")
+                        .WithMany()
+                        .HasForeignKey("FindingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Finding");
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.User", b =>

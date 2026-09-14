@@ -1,4 +1,7 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Qodrion.Api.Audit;
+using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 
@@ -66,6 +69,108 @@ public static class FindingEndpoints
             var finding = await db.Findings.FindAsync(findingId);
             return finding is null ? Results.NotFound() : Results.Ok(ToResponse(finding));
         }).RequireAuthorization();
+
+        app.MapPatch("/api/findings/{findingId:guid}/status", async (
+            Guid findingId,
+            UpdateFindingStatusRequest request,
+            QodrionDbContext db,
+            IAuditLogger audit,
+            ClaimsPrincipal principal) =>
+        {
+            var finding = await db.Findings
+                .Include(f => f.ScanRun)
+                .ThenInclude(s => s!.Project)
+                .FirstOrDefaultAsync(f => f.Id == findingId);
+            if (finding is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (!Enum.TryParse<FindingLifecycleStatus>(request.Status, ignoreCase: true, out var newStatus))
+            {
+                return Results.BadRequest(new { message = $"Invalid status: {request.Status}" });
+            }
+
+            var isApprover = principal.IsInRole(nameof(UserRole.Admin)) || principal.IsInRole(nameof(UserRole.Approver));
+
+            switch (newStatus)
+            {
+                case FindingLifecycleStatus.InReview:
+                    if (finding.LifecycleStatus != FindingLifecycleStatus.Open)
+                    {
+                        return Results.BadRequest(new { message = "Only Open findings can move to InReview." });
+                    }
+                    break;
+
+                case FindingLifecycleStatus.AcceptedRisk:
+                    if (finding.LifecycleStatus != FindingLifecycleStatus.InReview)
+                    {
+                        return Results.BadRequest(new { message = "Only InReview findings can move to AcceptedRisk." });
+                    }
+                    if (!isApprover)
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+                    if (string.IsNullOrWhiteSpace(request.Reason) || request.ExpiresAt is null)
+                    {
+                        return Results.BadRequest(new { message = "Reason and expiresAt are required for AcceptedRisk." });
+                    }
+                    break;
+
+                case FindingLifecycleStatus.Suppressed:
+                    if (finding.LifecycleStatus != FindingLifecycleStatus.InReview)
+                    {
+                        return Results.BadRequest(new { message = "Only InReview findings can be Suppressed." });
+                    }
+                    if (!isApprover)
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+                    if (string.IsNullOrWhiteSpace(request.Reason) || request.ExpiresAt is null)
+                    {
+                        return Results.BadRequest(new { message = "Reason and expiresAt are required for Suppressed." });
+                    }
+                    if (request.ExpiresAt.Value <= DateTime.UtcNow)
+                    {
+                        return Results.BadRequest(new { message = "expiresAt must be in the future." });
+                    }
+                    if (request.ExpiresAt.Value > DateTime.UtcNow.AddDays(90))
+                    {
+                        return Results.BadRequest(new { message = "Suppression cannot exceed 90 days." });
+                    }
+                    break;
+
+                case FindingLifecycleStatus.FalsePositive:
+                    // v6.1: herhangi bir durumdan FalsePositive'e geçilebilir.
+                    break;
+
+                default:
+                    return Results.BadRequest(new { message = $"Status {newStatus} cannot be set directly via this endpoint." });
+            }
+
+            var previousStatus = finding.LifecycleStatus;
+            finding.LifecycleStatus = newStatus;
+
+            if (newStatus is FindingLifecycleStatus.AcceptedRisk or FindingLifecycleStatus.Suppressed)
+            {
+                db.Suppressions.Add(new Suppression
+                {
+                    Id = Guid.NewGuid(),
+                    FindingId = finding.Id,
+                    Reason = request.Reason!,
+                    ExpiresAt = request.ExpiresAt!.Value,
+                    ApproverId = principal.GetUserId() ?? Guid.Empty,
+                });
+            }
+
+            await db.SaveChangesAsync();
+
+            var tenantId = finding.ScanRun?.Project?.TenantId ?? Guid.Empty;
+            await audit.LogAsync(tenantId, "FindingStatusChanged", nameof(Finding), finding.Id.ToString(),
+                principal.GetUserId(), metadata: new { From = previousStatus.ToString(), To = newStatus.ToString(), request.Reason });
+
+            return Results.Ok(ToResponse(finding));
+        }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
     }
 
     private static FindingResponse ToResponse(Finding f) => new(
