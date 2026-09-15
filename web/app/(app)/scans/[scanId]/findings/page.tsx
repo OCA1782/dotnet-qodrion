@@ -1,17 +1,21 @@
 "use client";
 
 import { use, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FindingDetailDialog } from "@/components/findings/finding-detail-dialog";
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
+import { canManageProjects } from "@/lib/roles";
+import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useScanFindings } from "@/lib/queries/use-findings";
+import { useCreateRemediationPlan } from "@/lib/queries/use-remediation";
 
 const SEVERITY_OPTIONS = ["Low", "Medium", "High", "Critical"];
 const CATEGORY_OPTIONS = [
@@ -38,13 +42,18 @@ const ALL = "all";
 
 export default function FindingListPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = use(params);
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const currentUser = useCurrentUser();
+  const createPlan = useCreateRemediationPlan();
 
   const [severity, setSeverity] = useState(searchParams.get("severity") ?? ALL);
   const [category, setCategory] = useState(ALL);
   const [status, setStatus] = useState(ALL);
   const [skip, setSkip] = useState(0);
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
+  const [selectedForPlan, setSelectedForPlan] = useState<Set<string>>(new Set());
+  const [planError, setPlanError] = useState<string | null>(null);
 
   const findingsQuery = useScanFindings(scanId, {
     severity: severity === ALL ? undefined : severity,
@@ -59,6 +68,29 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
     setSkip(0);
   }
 
+  function toggleSelected(findingId: string, checked: boolean) {
+    setSelectedForPlan((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.add(findingId);
+      } else {
+        next.delete(findingId);
+      }
+      return next;
+    });
+  }
+
+  async function handleCreatePlan() {
+    setPlanError(null);
+    const result = await createPlan.mutateAsync(Array.from(selectedForPlan));
+    if (!result.ok || !result.data) {
+      setPlanError(result.message ?? "Remediation planı oluşturulamadı.");
+      return;
+    }
+    router.push(`/remediation-plans/${result.data.id}`);
+  }
+
+  const canManage = Boolean(currentUser.data?.ok && canManageProjects(currentUser.data.data?.role));
   const findings = findingsQuery.data?.ok ? (findingsQuery.data.data ?? []) : [];
 
   return (
@@ -114,6 +146,7 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
             <Table>
               <TableHeader>
                 <TableRow>
+                  {canManage && <TableHead className="w-8" />}
                   <TableHead>Rule</TableHead>
                   <TableHead>Title</TableHead>
                   <TableHead>Category</TableHead>
@@ -130,6 +163,14 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
                     className="cursor-pointer"
                     onClick={() => setSelectedFindingId(finding.id)}
                   >
+                    {canManage && (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedForPlan.has(finding.id)}
+                          onCheckedChange={(checked) => toggleSelected(finding.id, checked === true)}
+                        />
+                      </TableCell>
+                    )}
                     <TableCell className="font-mono text-xs">{finding.ruleId}</TableCell>
                     <TableCell className="font-medium">{finding.title}</TableCell>
                     <TableCell>{finding.category}</TableCell>
@@ -151,19 +192,36 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
         </Card>
       )}
 
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="outline" size="sm" disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}>
-          Önceki
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={findings.length < PAGE_SIZE}
-          onClick={() => setSkip(skip + PAGE_SIZE)}
-        >
-          Sonraki
-        </Button>
+      <div className="mt-4 flex items-center justify-between gap-2">
+        {canManage && (
+          <div className="flex items-center gap-2">
+            <Button size="sm" disabled={selectedForPlan.size === 0 || createPlan.isPending} onClick={handleCreatePlan}>
+              {createPlan.isPending
+                ? "Oluşturuluyor..."
+                : `Remediation Planı Oluştur (${selectedForPlan.size})`}
+            </Button>
+          </div>
+        )}
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}>
+            Önceki
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={findings.length < PAGE_SIZE}
+            onClick={() => setSkip(skip + PAGE_SIZE)}
+          >
+            Sonraki
+          </Button>
+        </div>
       </div>
+
+      {planError && (
+        <Alert variant="destructive" className="mt-4">
+          <AlertDescription>{planError}</AlertDescription>
+        </Alert>
+      )}
 
       <FindingDetailDialog
         findingId={selectedFindingId}

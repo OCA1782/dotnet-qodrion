@@ -1,0 +1,278 @@
+"use client";
+
+import { use, useState } from "react";
+import type { FormEvent } from "react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SeverityBadge } from "@/components/findings/severity-badge";
+import { canApproveFindings, canManageProjects } from "@/lib/roles";
+import { useCurrentUser } from "@/lib/queries/use-current-user";
+import {
+  useApproveRemediationPlan,
+  useLatestValidationResult,
+  usePatchRun,
+  usePlanFindings,
+  useRejectRemediationPlan,
+  useRemediationPlan,
+  useTriggerDryRun,
+} from "@/lib/queries/use-remediation";
+
+const PATCH_RUN_IN_PROGRESS = new Set(["Queued", "DryRunning"]);
+const PATCH_RUN_FAILED_STATUSES = new Set(["DryRunFailed", "Failed"]);
+
+export default function RemediationPlanDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const planQuery = useRemediationPlan(id);
+  const currentUser = useCurrentUser();
+  const approvePlan = useApproveRemediationPlan(id);
+  const rejectPlan = useRejectRemediationPlan(id);
+  const triggerDryRun = useTriggerDryRun(id);
+  const latestValidation = useLatestValidationResult(id);
+
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [dryRunPath, setDryRunPath] = useState("");
+  const [activePatchRunId, setActivePatchRunId] = useState<string | null>(null);
+
+  const patchRunId = activePatchRunId ?? (latestValidation.data?.ok ? (latestValidation.data.data?.id ?? null) : null);
+
+  const role = currentUser.data?.ok ? currentUser.data.data?.role : undefined;
+  // Policies.AdminOrApprover — remediation onay/red aynı kuralı kullanır (bkz. RemediationPlanEndpoints).
+  const canApprove = canApproveFindings(role);
+  // Policies.AdminOrReviewer — plan oluşturma/dry-run tetikleme.
+  const canManage = canManageProjects(role);
+
+  const plan = planQuery.data?.ok ? planQuery.data.data : null;
+  const findingIds = plan?.findingIds ?? [];
+  const findingsQuery = usePlanFindings(findingIds);
+
+  async function handleApprove() {
+    setActionError(null);
+    const result = await approvePlan.mutateAsync();
+    if (!result.ok) {
+      setActionError(result.message ?? "Plan onaylanamadı.");
+    }
+  }
+
+  async function handleReject() {
+    setActionError(null);
+    if (!rejectReason.trim()) {
+      setActionError("Reddetmek için bir gerekçe (Reason) gereklidir.");
+      return;
+    }
+    const result = await rejectPlan.mutateAsync(rejectReason.trim());
+    if (!result.ok) {
+      setActionError(result.message ?? "Plan reddedilemedi.");
+      return;
+    }
+    setRejecting(false);
+    setRejectReason("");
+  }
+
+  async function handleTriggerDryRun(e: FormEvent) {
+    e.preventDefault();
+    setActionError(null);
+    const result = await triggerDryRun.mutateAsync(dryRunPath);
+    if (!result.ok || !result.data) {
+      setActionError(result.message ?? "Dry-run başlatılamadı.");
+      return;
+    }
+    setActivePatchRunId(result.data.id);
+  }
+
+  if (planQuery.isLoading) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <Skeleton className="h-8 w-64" />
+      </div>
+    );
+  }
+
+  if (!plan) {
+    return (
+      <div className="mx-auto max-w-3xl">
+        <Alert variant="destructive">
+          <AlertDescription>{planQuery.data?.message ?? "Plan bulunamadı."}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">Remediation Planı</h1>
+        <Badge
+          variant={plan.status === "Rejected" ? "destructive" : plan.status === "Approved" ? "outline" : "secondary"}
+        >
+          {plan.status}
+        </Badge>
+      </div>
+
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>Bulgular ({findingIds.length})</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {findingsQuery.isLoading && <Skeleton className="h-10 w-full" />}
+          {findingsQuery.data?.map((result, index) =>
+            result.ok && result.data ? (
+              <div key={result.data.id} className="flex items-center gap-2 text-sm">
+                <span className="font-mono text-xs text-muted-foreground">{result.data.ruleId}</span>
+                <span>{result.data.title}</span>
+                <SeverityBadge severity={result.data.severity} />
+              </div>
+            ) : (
+              <div key={findingIds[index]} className="text-sm text-muted-foreground">
+                {findingIds[index]} (yüklenemedi)
+              </div>
+            ),
+          )}
+        </CardContent>
+      </Card>
+
+      {plan.status === "Rejected" && plan.rejectionReason && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertDescription>Reddedildi: {plan.rejectionReason}</AlertDescription>
+        </Alert>
+      )}
+
+      {actionError && (
+        <Alert variant="destructive" className="mb-4">
+          <AlertDescription>{actionError}</AlertDescription>
+        </Alert>
+      )}
+
+      {plan.status === "PendingApproval" && canApprove && (
+        <Card className="mb-4">
+          <CardHeader>
+            <CardTitle>Onay</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {!rejecting ? (
+              <div className="flex gap-2">
+                <Button size="sm" onClick={handleApprove} disabled={approvePlan.isPending}>
+                  Onayla
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
+                  Reddet
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <label className="flex flex-col gap-1 text-sm">
+                  Reddetme gerekçesi
+                  <Input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} required />
+                </label>
+                <div className="flex justify-end gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setRejecting(false)}>
+                    Vazgeç
+                  </Button>
+                  <Button size="sm" variant="destructive" onClick={handleReject} disabled={rejectPlan.isPending}>
+                    Reddi Onayla
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {plan.status === "Approved" && canManage && (
+        <Card className="mb-4">
+          <CardHeader>
+            <CardTitle>Dry-Run Tetikle</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleTriggerDryRun} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-sm">
+                Local klasör yolu
+                <Input
+                  value={dryRunPath}
+                  onChange={(e) => setDryRunPath(e.target.value)}
+                  placeholder="C:\Projeler\OrnekProje"
+                  required
+                />
+              </label>
+              <Button type="submit" size="sm" className="w-fit" disabled={triggerDryRun.isPending}>
+                {triggerDryRun.isPending ? "Başlatılıyor..." : "Dry-Run Başlat"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {patchRunId && <PatchRunViewer patchRunId={patchRunId} />}
+    </div>
+  );
+}
+
+function PatchRunViewer({ patchRunId }: { patchRunId: string }) {
+  const patchRunQuery = usePatchRun(patchRunId);
+
+  if (patchRunQuery.isLoading) {
+    return <Skeleton className="h-40 w-full" />;
+  }
+
+  if (!patchRunQuery.data?.ok || !patchRunQuery.data.data) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{patchRunQuery.data?.message ?? "Patch run yüklenemedi."}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  const patchRun = patchRunQuery.data.data;
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle>Dry-Run Sonucu</CardTitle>
+          <Badge
+            variant={
+              PATCH_RUN_FAILED_STATUSES.has(patchRun.status)
+                ? "destructive"
+                : patchRun.status === "DryRunSucceeded"
+                  ? "outline"
+                  : "secondary"
+            }
+          >
+            {patchRun.status}
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {PATCH_RUN_IN_PROGRESS.has(patchRun.status) && (
+          <p className="text-sm text-muted-foreground">
+            Dry-run çalışıyor, bu bölüm 2 saniyede bir otomatik güncellenir.
+          </p>
+        )}
+
+        {PATCH_RUN_FAILED_STATUSES.has(patchRun.status) && (
+          <Alert variant="destructive">
+            <AlertDescription>{patchRun.validationDiagnostics ?? "Dry-run başarısız oldu."}</AlertDescription>
+          </Alert>
+        )}
+
+        {patchRun.status === "DryRunSucceeded" && patchRun.diffText && (
+          <>
+            <pre className="max-h-96 overflow-auto rounded-md border bg-muted/30 p-4 text-xs whitespace-pre-wrap">
+              {patchRun.diffText}
+            </pre>
+            <p className="text-xs text-muted-foreground">
+              Geri almak için: değişiklikleri uyguladığınız çalışma kopyasında{" "}
+              <code className="font-mono">git apply -R &lt;diff-dosyası&gt;</code> komutunu kullanabilirsiniz.
+            </p>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

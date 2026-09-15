@@ -283,3 +283,63 @@ export async function downloadReport(
 
   return { ok: true };
 }
+
+export type RemediationPlanResponse = {
+  id: string;
+  findingIds: string[];
+  strategy: string;
+  status: string;
+  rejectionReason: string | null;
+  approvedByUserId: string | null;
+  approvedAtUtc: string | null;
+  createdAtUtc: string;
+};
+
+export function createRemediationPlan(findingIds: string[], strategy?: string) {
+  return apiFetch<RemediationPlanResponse>("/api/remediation-plans", {
+    method: "POST",
+    body: JSON.stringify({ findingIds, strategy: strategy ?? null }),
+  });
+}
+
+export function getRemediationPlan(id: string) {
+  return apiFetch<RemediationPlanResponse>(`/api/remediation-plans/${id}`);
+}
+
+export function approveRemediationPlan(id: string) {
+  return apiFetch<RemediationPlanResponse>(`/api/remediation-plans/${id}/approve`, {
+    method: "POST",
+  });
+}
+
+export function rejectRemediationPlan(id: string, reason: string) {
+  return apiFetch<RemediationPlanResponse>(`/api/remediation-plans/${id}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export type PatchRunResponse = {
+  id: string;
+  remediationPlanId: string;
+  status: string;
+  diffText: string | null;
+  validationDiagnostics: string | null;
+  createdAtUtc: string;
+  completedAtUtc: string | null;
+};
+
+export function triggerDryRun(planId: string, path: string) {
+  return apiFetch<PatchRunResponse>(`/api/remediation-plans/${planId}/dry-run`, {
+    method: "POST",
+    body: JSON.stringify({ path }),
+  });
+}
+
+export function getPatchRun(id: string) {
+  return apiFetch<PatchRunResponse>(`/api/patch-runs/${id}`);
+}
+
+export function getRemediationValidationResult(planId: string) {
+  return apiFetch<PatchRunResponse>(`/api/remediation-plans/${planId}/validation-result`);
+}
