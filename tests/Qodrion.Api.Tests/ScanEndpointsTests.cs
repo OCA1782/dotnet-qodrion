@@ -140,4 +140,75 @@ public class ScanEndpointsTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task ListProjectScans_ReturnsRunsInDescendingCreatedOrder()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var first = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans", new StartScanRequest(tempDir.FullName));
+            var firstScan = await first.Content.ReadFromJsonAsync<ScanRunResponse>();
+
+            var second = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans", new StartScanRequest(tempDir.FullName));
+            var secondScan = await second.Content.ReadFromJsonAsync<ScanRunResponse>();
+
+            var response = await client.GetAsync($"/api/projects/{project.Id}/scans");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            var scans = await response.Content.ReadFromJsonAsync<List<ScanRunResponse>>();
+            Assert.Equal(2, scans!.Count);
+            // En son başlatılan scan ilk sırada (azalan CreatedAtUtc).
+            Assert.Equal(secondScan!.Id, scans[0].Id);
+            Assert.Equal(firstScan!.Id, scans[1].Id);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task ListProjectScans_ForProjectWithNoScans_ReturnsEmptyList()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.GetAsync($"/api/projects/{project.Id}/scans");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            var scans = await response.Content.ReadFromJsonAsync<List<ScanRunResponse>>();
+            Assert.Empty(scans!);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task ListProjectScans_ForUnknownProject_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.GetAsync($"/api/projects/{Guid.NewGuid()}/scans");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

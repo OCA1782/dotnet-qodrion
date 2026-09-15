@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createProject } from "@/lib/api";
@@ -29,6 +30,7 @@ export default function NewProjectPage() {
   const [domain, setDomain] = useState(DOMAIN_OPTIONS[0].value);
   const [criticality, setCriticality] = useState("Normal");
   const [ignoreRulesText, setIgnoreRulesText] = useState("bin, obj, .git, node_modules, dist");
+  const [privacyConsent, setPrivacyConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -38,6 +40,11 @@ export default function NewProjectPage() {
 
     if (!getToken()) {
       router.replace("/login");
+      return;
+    }
+
+    if (!privacyConsent) {
+      setError("Devam etmek için gizlilik bildirimini onaylamanız gerekir.");
       return;
     }
 
@@ -132,13 +139,25 @@ export default function NewProjectPage() {
               <Input value={ignoreRulesText} onChange={(e) => setIgnoreRulesText(e.target.value)} />
             </label>
 
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox
+                checked={privacyConsent}
+                onCheckedChange={(checked) => setPrivacyConsent(checked === true)}
+                className="mt-0.5"
+              />
+              <span>
+                Kaynak kodun yalnızca bu makinede işleneceğini ve dışarı çıkmayacağını okudum, kabul
+                ediyorum.
+              </span>
+            </label>
+
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
 
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" disabled={submitting || !privacyConsent}>
               {submitting ? "Oluşturuluyor..." : "Projeyi Oluştur"}
             </Button>
           </form>

@@ -56,6 +56,25 @@ public static class ScanEndpoints
             var scanRun = await db.ScanRuns.FindAsync(scanId);
             return scanRun is null ? Results.NotFound() : Results.Ok(ToResponse(scanRun));
         }).RequireAuthorization();
+
+        // QODR-0062 — Web Console Dashboard'ın "son scan durumu" sütunu
+        // için eklendi (bkz. GET /api/scans/{scanId}/reports deseniyle
+        // tutarlı, bir kaynağın alt-koleksiyonu).
+        app.MapGet("/api/projects/{projectId:guid}/scans", async (Guid projectId, QodrionDbContext db) =>
+        {
+            var projectExists = await db.Projects.AnyAsync(p => p.Id == projectId);
+            if (!projectExists)
+            {
+                return Results.NotFound();
+            }
+
+            var scanRuns = await db.ScanRuns
+                .Where(s => s.ProjectId == projectId)
+                .OrderByDescending(s => s.CreatedAtUtc)
+                .ToListAsync();
+
+            return Results.Ok(scanRuns.Select(ToResponse));
+        }).RequireAuthorization();
     }
 
     private static ScanRunResponse ToResponse(ScanRun scanRun) => new(

@@ -1,57 +1,70 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { listProjects, type ProjectResponse } from "@/lib/api";
+import { LastScanCell } from "@/components/projects/last-scan-cell";
 import { clearToken } from "@/lib/auth";
+import { useCurrentUser } from "@/lib/queries/use-current-user";
+import { useProjects } from "@/lib/queries/use-projects";
+
+const CAN_CREATE_PROJECT_ROLES = new Set(["Admin", "Reviewer"]);
 
 export default function ProjectListPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [projects, setProjects] = useState<ProjectResponse[]>([]);
+  const [search, setSearch] = useState("");
+  const projectsQuery = useProjects();
+  const currentUser = useCurrentUser();
 
-  useEffect(() => {
-    let cancelled = false;
-    listProjects().then((result) => {
-      if (cancelled) return;
+  const projects = projectsQuery.data?.ok ? (projectsQuery.data.data ?? []) : [];
+  const filteredProjects = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return projects;
+    return projects.filter(
+      (project) =>
+        project.name.toLowerCase().includes(term) || project.domain.toLowerCase().includes(term),
+    );
+  }, [projects, search]);
 
-      if (result.status === 401) {
-        clearToken();
-        router.replace("/login");
-        return;
-      }
+  if (projectsQuery.data?.status === 401) {
+    clearToken();
+    router.replace("/login");
+  }
 
-      if (result.ok && result.data) {
-        setProjects(result.data);
-      } else {
-        setError(result.message ?? "Projeler yüklenemedi.");
-      }
-      setLoading(false);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
+  const canCreateProject = currentUser.data?.ok
+    ? CAN_CREATE_PROJECT_ROLES.has(currentUser.data.data?.role ?? "")
+    : false;
 
   return (
     <div className="mx-auto max-w-4xl">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Projeler</h1>
-        <Button asChild>
-          <Link href="/projects/new">+ Yeni Proje</Link>
-        </Button>
+        {canCreateProject && (
+          <Button asChild>
+            <Link href="/projects/new">+ Yeni Proje</Link>
+          </Button>
+        )}
       </div>
 
-      {loading && (
+      {projects.length > 0 && (
+        <div className="mb-4">
+          <Input
+            placeholder="Proje adı veya domain'e göre ara..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="max-w-sm"
+          />
+        </div>
+      )}
+
+      {projectsQuery.isLoading && (
         <div className="flex flex-col gap-2">
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />
@@ -59,27 +72,29 @@ export default function ProjectListPage() {
         </div>
       )}
 
-      {error && (
+      {projectsQuery.data && !projectsQuery.data.ok && projectsQuery.data.status !== 401 && (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{projectsQuery.data.message ?? "Projeler yüklenemedi."}</AlertDescription>
         </Alert>
       )}
 
-      {!loading && !error && projects.length === 0 && (
+      {!projectsQuery.isLoading && projectsQuery.data?.ok && projects.length === 0 && (
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
             <p>Henüz proje eklenmedi.</p>
             <p className="text-sm text-muted-foreground">
               Qodrion local-first çalışır: kaynak kodunuz bu makineden dışarı çıkmaz.
             </p>
-            <Button asChild variant="link">
-              <Link href="/projects/new">İlk projenizi ekleyin →</Link>
-            </Button>
+            {canCreateProject && (
+              <Button asChild variant="link">
+                <Link href="/projects/new">İlk projenizi ekleyin →</Link>
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
 
-      {!loading && !error && projects.length > 0 && (
+      {!projectsQuery.isLoading && projectsQuery.data?.ok && projects.length > 0 && (
         <Card>
           <CardContent className="px-0">
             <Table>
@@ -89,17 +104,29 @@ export default function ProjectListPage() {
                   <TableHead>Domain</TableHead>
                   <TableHead>Kritiklik</TableHead>
                   <TableHead>Tech Stack</TableHead>
+                  <TableHead>Son Scan</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {projects.map((project) => (
-                  <TableRow key={project.id}>
-                    <TableCell className="font-medium">{project.name}</TableCell>
-                    <TableCell>{project.domain}</TableCell>
-                    <TableCell>{project.criticality}</TableCell>
-                    <TableCell>{project.techStackJson ? "Hazır" : "İşleniyor..."}</TableCell>
+                {filteredProjects.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
+                      Aramayla eşleşen proje yok.
+                    </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  filteredProjects.map((project) => (
+                    <TableRow key={project.id}>
+                      <TableCell className="font-medium">{project.name}</TableCell>
+                      <TableCell>{project.domain}</TableCell>
+                      <TableCell>{project.criticality}</TableCell>
+                      <TableCell>{project.techStackJson ? "Hazır" : "İşleniyor..."}</TableCell>
+                      <TableCell>
+                        <LastScanCell projectId={project.id} />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </CardContent>

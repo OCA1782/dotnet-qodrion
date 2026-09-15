@@ -101,3 +101,36 @@ export function createProject(input: {
     body: JSON.stringify(input),
   });
 }
+
+export type ScanRunResponse = {
+  id: string;
+  projectId: string;
+  status: string;
+  profile: string;
+  startedAtUtc: string | null;
+  finishedAtUtc: string | null;
+  scoreSummaryJson: string | null;
+  createdAtUtc: string;
+};
+
+export function listProjectScans(projectId: string) {
+  return apiFetch<ScanRunResponse[]>(`/api/projects/${projectId}/scans`);
+}
+
+export type RiskScoreResponse = {
+  scanRunId: string;
+  overallScore: number;
+  gateResult: string;
+  severityFactor: number;
+  businessCriticalityFactor: number;
+  blastRadiusFactor: number;
+  testCoverageRiskFactor: number;
+  confidenceFactor: number;
+  legacyObsolescenceIndex: number;
+  legacyObsolescenceCategory: string;
+  createdAtUtc: string;
+};
+
+export function getScanRiskScore(scanId: string) {
+  return apiFetch<RiskScoreResponse>(`/api/scans/${scanId}/risk-score`);
+}
