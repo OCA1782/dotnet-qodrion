@@ -8,17 +8,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GateBadge } from "@/components/scans/gate-badge";
+import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
 import { useScanRiskScore } from "@/lib/queries/use-project-scans";
 import { useScan } from "@/lib/queries/use-scan";
 
 const IN_PROGRESS_STATUSES = new Set(["Queued", "DiscoveryRunning", "AnalyzerRunning", "RiskScoring"]);
 const SCORED_STATUSES = new Set(["Completed", "PartialCompleted"]);
-
-const GATE_BADGE_CLASSNAME: Record<string, string> = {
-  Pass: "bg-green-100 text-green-800 border-green-200 dark:bg-green-950 dark:text-green-300 dark:border-green-900",
-  Warn: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-900",
-  Block: "",
-};
 
 function parseFailureReason(scoreSummaryJson: string | null): string | null {
   if (!scoreSummaryJson) return null;
@@ -116,45 +112,21 @@ function RiskScoreOverview({ scanId }: { scanId: string }) {
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Risk Skoru</CardTitle>
-          <Badge
-            variant={score.gateResult === "Block" ? "destructive" : "outline"}
-            className={GATE_BADGE_CLASSNAME[score.gateResult] ?? ""}
-          >
-            {score.gateResult} ({score.overallScore})
-          </Badge>
+          <GateBadge gateResult={score.gateResult} overallScore={score.overallScore} />
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-          <Factor label="Severity" value={score.severityFactor} />
-          <Factor label="Business Criticality" value={score.businessCriticalityFactor} />
-          <Factor label="Blast Radius" value={score.blastRadiusFactor} />
-          <Factor label="Test Coverage Risk" value={score.testCoverageRiskFactor} />
-          <Factor label="Confidence" value={score.confidenceFactor} />
-        </dl>
-
-        <div className="border-t pt-4 text-sm">
-          <span className="text-muted-foreground">Legacy Obsolescence Index: </span>
-          <span className="font-medium">
-            {score.legacyObsolescenceIndex} ({score.legacyObsolescenceCategory})
-          </span>
-        </div>
+        <RiskFactorGrid score={score} />
 
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">
             <Link href={`/scans/${scanId}/findings?severity=Critical`}>Top Critical Findings</Link>
           </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/scans/${scanId}/risk-dashboard`}>Risk Dashboard</Link>
+          </Button>
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-function Factor({ label, value }: { label: string; value: number }) {
-  return (
-    <div>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium">{value}</dd>
-    </div>
   );
 }

@@ -1,0 +1,18 @@
+import { Badge } from "@/components/ui/badge";
+
+const GATE_BADGE_CLASSNAME: Record<string, string> = {
+  Pass: "bg-green-100 text-green-800 border-green-200 dark:bg-green-950 dark:text-green-300 dark:border-green-900",
+  Warn: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-900",
+  Block: "",
+};
+
+export function GateBadge({ gateResult, overallScore }: { gateResult: string; overallScore: number }) {
+  return (
+    <Badge
+      variant={gateResult === "Block" ? "destructive" : "outline"}
+      className={GATE_BADGE_CLASSNAME[gateResult] ?? ""}
+    >
+      {gateResult} ({overallScore})
+    </Badge>
+  );
+}

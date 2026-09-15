@@ -149,3 +149,60 @@ export type RiskScoreResponse = {
 export function getScanRiskScore(scanId: string) {
   return apiFetch<RiskScoreResponse>(`/api/scans/${scanId}/risk-score`);
 }
+
+export type FindingResponse = {
+  id: string;
+  scanRunId: string;
+  ruleId: string;
+  title: string;
+  category: string;
+  severity: string;
+  confidence: string;
+  filePath: string;
+  lineStart: number | null;
+  lineEnd: number | null;
+  evidenceType: string;
+  evidenceHash: string | null;
+  analyzerName: string;
+  analyzerVersion: string;
+  remediationHint: string | null;
+  lifecycleStatus: string;
+  createdAtUtc: string;
+};
+
+export type FindingFilters = {
+  severity?: string;
+  category?: string;
+  status?: string;
+  skip?: number;
+  take?: number;
+};
+
+export function listScanFindings(scanId: string, filters: FindingFilters = {}) {
+  const params = new URLSearchParams();
+  if (filters.severity) params.set("severity", filters.severity);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.skip !== undefined) params.set("skip", String(filters.skip));
+  if (filters.take !== undefined) params.set("take", String(filters.take));
+  const qs = params.toString();
+  return apiFetch<FindingResponse[]>(`/api/scans/${scanId}/findings${qs ? `?${qs}` : ""}`);
+}
+
+export function getFinding(findingId: string) {
+  return apiFetch<FindingResponse>(`/api/findings/${findingId}`);
+}
+
+export function updateFindingStatus(
+  findingId: string,
+  input: { status: string; reason?: string; expiresAt?: string },
+) {
+  return apiFetch<FindingResponse>(`/api/findings/${findingId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      status: input.status,
+      reason: input.reason ?? null,
+      expiresAt: input.expiresAt ?? null,
+    }),
+  });
+}
