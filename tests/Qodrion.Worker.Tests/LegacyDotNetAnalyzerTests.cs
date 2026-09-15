@@ -151,4 +151,72 @@ public class LegacyDotNetAnalyzerTests
         var context = new AnalyzerContext(rootPath, AnyTechStack, []);
         return await analyzer.AnalyzeAsync(context, CancellationToken.None);
     }
+
+    [Fact]
+    public void HasSupportedButLegacyFramework_V462Project_ReturnsTrue()
+    {
+        var dir = Directory.CreateTempSubdirectory("qodrion-legacy-tier-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "Legacy.csproj"), """
+                <Project ToolsVersion="12.0">
+                  <PropertyGroup>
+                    <TargetFrameworkVersion>v4.6.2</TargetFrameworkVersion>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            Assert.True(LegacyDotNetAnalyzer.HasSupportedButLegacyFramework(dir.FullName));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HasSupportedButLegacyFramework_ModernProject_ReturnsFalse()
+    {
+        var dir = Directory.CreateTempSubdirectory("qodrion-legacy-tier-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "Modern.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            Assert.False(LegacyDotNetAnalyzer.HasSupportedButLegacyFramework(dir.FullName));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HasSupportedButLegacyFramework_EolFramework40_ReturnsFalse()
+    {
+        // v4.0 EOL kategorisindedir, "Supported-but-legacy" değildir —
+        // Windows Agent yalnızca 4.6.2-4.8.1 için tetiklenir.
+        var dir = Directory.CreateTempSubdirectory("qodrion-legacy-tier-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "VeryLegacy.csproj"), """
+                <Project ToolsVersion="12.0">
+                  <PropertyGroup>
+                    <TargetFrameworkVersion>v4.0</TargetFrameworkVersion>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            Assert.False(LegacyDotNetAnalyzer.HasSupportedButLegacyFramework(dir.FullName));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
 }

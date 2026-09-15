@@ -2,9 +2,11 @@
   <Folder Name="/src/">
     <Project Path="src/Qodrion.Api/Qodrion.Api.csproj" />
     <Project Path="src/Qodrion.Worker/Qodrion.Worker.csproj" />
+    <Project Path="src/Qodrion.WindowsAgent/Qodrion.WindowsAgent.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Qodrion.Api.Tests/Qodrion.Api.Tests.csproj" />
     <Project Path="tests/Qodrion.Worker.Tests/Qodrion.Worker.Tests.csproj" />
+    <Project Path="tests/Qodrion.WindowsAgent.Tests/Qodrion.WindowsAgent.Tests.csproj" />
   </Folder>
 </Solution>

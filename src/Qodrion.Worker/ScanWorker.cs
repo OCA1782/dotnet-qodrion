@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using Qodrion.Worker.Analyzers;
 using Qodrion.Worker.Messaging;
 using Qodrion.Worker.Orchestration;
 using RabbitMQ.Client;
@@ -14,8 +15,16 @@ namespace Qodrion.Worker;
 /// Qodrion.Worker (fingerprint) ve Qodrion.Api.Messaging.ScanResultConsumer
 /// ile simetrik tasarım: RabbitMQ erişilemiyorsa süresiz backoff ile
 /// tekrar dener, process çökmez.
+///
+/// QODR-0057: .NET Framework 4.6.2-4.8.1 ("Supported-but-legacy")
+/// tespit edilirse, Windows Agent'a best-effort bir build talebi
+/// yayınlar (Agent bağlı değilse/yanıt vermezse bu ana scan akışını
+/// hiçbir şekilde etkilemez/bloklamaz — "varsa denenir" ilkesi).
 /// </summary>
-public class ScanWorker(IOptions<RabbitMqOptions> options, ILogger<ScanWorker> logger) : BackgroundService
+public class ScanWorker(
+    IOptions<RabbitMqOptions> options,
+    IWindowsAgentBuildPublisher windowsAgentBuildPublisher,
+    ILogger<ScanWorker> logger) : BackgroundService
 {
     private readonly RabbitMqOptions _options = options.Value;
 
@@ -108,6 +117,8 @@ public class ScanWorker(IOptions<RabbitMqOptions> options, ILogger<ScanWorker> l
                     logger.LogInformation(
                         "Scan tamamlandı: ScanRunId={ScanRunId} Status={Status} FindingCount={FindingCount}",
                         request.ScanRunId, status, findings.Count);
+
+                    await TryTriggerWindowsAgentAsync(request, stoppingToken);
                 }
 
                 await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, stoppingToken);
@@ -140,4 +151,29 @@ public class ScanWorker(IOptions<RabbitMqOptions> options, ILogger<ScanWorker> l
             : result.HasPartialFailure
                 ? "PartialCompleted"
                 : "Completed";
+
+    /// <summary>
+    /// QODR-0057 — eligibility kontrolü + yayın best-effort'tur: burada
+    /// atılan HERHANGİ bir exception (bozuk .csproj, dosya sistemi hatası,
+    /// RabbitMQ erişilemezliği vb.) yutulur ve loglanır — ana scan akışı
+    /// (yukarıdaki ScanCompleted yayını) bu noktadan önce zaten tamamlanmış
+    /// olduğundan hiçbir şekilde etkilenmez.
+    /// </summary>
+    private async Task TryTriggerWindowsAgentAsync(ScanRequested request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (LegacyDotNetAnalyzer.HasSupportedButLegacyFramework(request.Path, request.IgnoreRules))
+            {
+                await windowsAgentBuildPublisher.PublishAsync(
+                    new WindowsAgentBuildRequested(request.ScanRunId, request.Path), cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex,
+                "Windows Agent build talebi değerlendirilirken/yayınlanırken hata oluştu (ScanRunId={ScanRunId}); " +
+                "ana scan akışı etkilenmedi.", request.ScanRunId);
+        }
+    }
 }

@@ -17,4 +17,7 @@ public class RabbitMqOptions
 
     public const string RemediationDryRunRequestedQueue = "remediation.dryrun.requested";
     public const string RemediationDryRunCompletedQueue = "remediation.dryrun.completed";
+
+    public const string WindowsAgentBuildRequestedQueue = "windowsagent.build.requested";
+    public const string WindowsAgentBuildCompletedQueue = "windowsagent.build.completed";
 }
