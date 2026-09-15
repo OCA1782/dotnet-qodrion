@@ -66,6 +66,10 @@ builder.Services.AddSingleton<IScanRequestPublisher, RabbitMqScanRequestPublishe
 builder.Services.AddHostedService<ScanResultConsumer>();
 builder.Services.AddHostedService<SuppressionExpiryJob>();
 
+builder.Services.Configure<RemediationOptions>(builder.Configuration.GetSection(RemediationOptions.SectionName));
+builder.Services.AddSingleton<IRemediationDryRunPublisher, RabbitMqRemediationDryRunPublisher>();
+builder.Services.AddHostedService<RemediationResultConsumer>();
+
 builder.Services.Configure<ReportsOptions>(builder.Configuration.GetSection(ReportsOptions.SectionName));
 builder.Services.AddSingleton<ReportGenerationQueue>();
 builder.Services.AddHostedService<ReportGenerationWorker>();
@@ -106,6 +110,7 @@ app.MapReportEndpoints();
 app.MapPolicyEndpoints();
 app.MapAiEndpoints();
 app.MapRemediationPlanEndpoints();
+app.MapPatchRunEndpoints();
 
 app.Run();
 

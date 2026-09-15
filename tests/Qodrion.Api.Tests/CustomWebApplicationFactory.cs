@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Qodrion.Api.Data;
+using Qodrion.Api.Remediation;
 using Qodrion.Api.Reports;
 
 namespace Qodrion.Api.Tests;
@@ -13,6 +14,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 {
     private readonly string _databaseName = Guid.NewGuid().ToString();
     private readonly string _reportsStorageRoot = Path.Combine(Path.GetTempPath(), "qodrion-tests-reports-" + Guid.NewGuid());
+    private readonly string _remediationStorageRoot = Path.Combine(Path.GetTempPath(), "qodrion-tests-remediation-" + Guid.NewGuid());
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -25,17 +27,24 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 options.UseInMemoryDatabase(_databaseName));
 
             services.PostConfigure<ReportsOptions>(options => options.StorageRoot = _reportsStorageRoot);
+            services.PostConfigure<RemediationOptions>(options => options.StorageRoot = _remediationStorageRoot);
         });
     }
 
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (Directory.Exists(_reportsStorageRoot))
+        DeleteBestEffort(_reportsStorageRoot);
+        DeleteBestEffort(_remediationStorageRoot);
+    }
+
+    private static void DeleteBestEffort(string path)
+    {
+        if (Directory.Exists(path))
         {
             try
             {
-                Directory.Delete(_reportsStorageRoot, recursive: true);
+                Directory.Delete(path, recursive: true);
             }
             catch (IOException)
             {

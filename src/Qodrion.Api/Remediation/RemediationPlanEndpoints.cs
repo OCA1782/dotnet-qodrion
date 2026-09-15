@@ -5,12 +5,14 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Messaging;
 
 namespace Qodrion.Api.Remediation;
 
 /// <summary>
-/// v6.1 bölüm 11 — "Kontrollü remediation": Plan → Approve/Reject
-/// aşamaları. Dry-run/patch üretimi QODR-0051'in kapsamındadır.
+/// v6.1 bölüm 11 — "Kontrollü remediation": Plan → Approve/Reject →
+/// Dry-run aşamaları. Dry-run sonucu tüketimi `RemediationResultConsumer`
+/// ve `PatchRun` görüntüleme `PatchRunEndpoints`'tedir.
 /// </summary>
 public static class RemediationPlanEndpoints
 {
@@ -120,6 +122,40 @@ public static class RemediationPlanEndpoints
 
             return Results.Ok(ToResponse(plan));
         }).RequireAuthorization(Policies.AdminOrApprover);
+
+        app.MapPost("/api/remediation-plans/{id:guid}/dry-run", async (
+            Guid id, TriggerDryRunRequest request, QodrionDbContext db, IAuditLogger audit,
+            IRemediationDryRunPublisher publisher, ClaimsPrincipal principal) =>
+        {
+            var plan = await db.RemediationPlans.FindAsync(id);
+            if (plan is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (plan.Status != RemediationPlanStatus.Approved)
+            {
+                return Results.Conflict(new { message = $"Plan is not approved (status: {plan.Status})." });
+            }
+
+            var findingIds = JsonSerializer.Deserialize<List<Guid>>(plan.FindingIdsJson) ?? [];
+            var findings = await db.Findings.Where(f => findingIds.Contains(f.Id)).ToListAsync();
+
+            var patchRun = new PatchRun { Id = Guid.NewGuid(), RemediationPlanId = plan.Id };
+            db.PatchRuns.Add(patchRun);
+            await db.SaveChangesAsync();
+
+            await audit.LogAsync(plan.TenantId, "DryRunStarted", nameof(PatchRun), patchRun.Id.ToString(), principal.GetUserId());
+
+            var findingInfos = findings
+                .Select(f => new RemediationFindingInfo(
+                    f.Id, f.RuleId, RemediationRuleCatalog.GetTemplateKey(f.RuleId)!, f.FilePath, f.LineStart, f.LineEnd))
+                .ToList();
+
+            await publisher.PublishAsync(new RemediationDryRunRequested(patchRun.Id, request.Path, findingInfos));
+
+            return Results.Created($"/api/patch-runs/{patchRun.Id}", await PatchRunEndpoints.ToResponseAsync(patchRun));
+        }).RequireAuthorization(Policies.AdminOrReviewer);
     }
 
     private static RemediationPlanResponse ToResponse(RemediationPlan plan) => new(

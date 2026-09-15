@@ -1,0 +1,223 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Qodrion.Api.Audit;
+using Qodrion.Api.Auth;
+using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Remediation;
+using Qodrion.Api.Users;
+using Xunit;
+
+namespace Qodrion.Api.Tests;
+
+public class PatchRunEndpointsTests
+{
+    private static async Task<(HttpClient client, string adminToken)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
+    {
+        var client = factory.CreateClient();
+        await client.PostAsJsonAsync("/api/setup/first-admin",
+            new FirstAdminSetupRequest("Qodrion Local", "Admin User", "admin", "Str0ngP@ssw0rd!"));
+
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest("admin", "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+
+        return (client, login!.Token);
+    }
+
+    private static async Task<Guid> SeedEligibleFindingAsync(CustomWebApplicationFactory factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
+        var finding = new Finding
+        {
+            Id = Guid.NewGuid(),
+            ScanRunId = scanRun.Id,
+            RuleId = "QD-DOTNET-SEC-001",
+            Title = "Hardcoded secret detected.",
+            Category = FindingCategory.Security,
+            Severity = FindingSeverity.Critical,
+            Confidence = FindingConfidence.High,
+            FilePath = "src/Settings.cs",
+            LineStart = 5,
+            EvidenceType = "regex-match",
+            AnalyzerName = "GitleaksSecretScanner",
+            AnalyzerVersion = "1.0.0",
+        };
+
+        db.AddRange(tenant, project, scanRun, finding);
+        await db.SaveChangesAsync();
+
+        return finding.Id;
+    }
+
+    private static async Task<RemediationPlanResponse> CreateAndApprovePlanAsync(HttpClient client, string adminToken, Guid findingId)
+    {
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var createResponse = await client.PostAsJsonAsync("/api/remediation-plans", new CreateRemediationPlanRequest([findingId], null));
+        var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        var approveResponse = await client.PostAsync($"/api/remediation-plans/{plan!.Id}/approve", null);
+        return (await approveResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>())!;
+    }
+
+    [Fact]
+    public async Task DryRun_OnApprovedPlan_CreatesQueuedPatchRun_AndAuditLogsDryRunStarted()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var findingId = await SeedEligibleFindingAsync(factory);
+        var plan = await CreateAndApprovePlanAsync(client, adminToken, findingId);
+
+        var dryRunResponse = await client.PostAsJsonAsync(
+            $"/api/remediation-plans/{plan.Id}/dry-run", new TriggerDryRunRequest("C:/fake/repo"));
+
+        Assert.Equal(HttpStatusCode.Created, dryRunResponse.StatusCode);
+        var patchRun = await dryRunResponse.Content.ReadFromJsonAsync<PatchRunResponse>();
+        Assert.Equal("Queued", patchRun!.Status);
+        Assert.Equal(plan.Id, patchRun.RemediationPlanId);
+
+        var logsResponse = await client.GetAsync("/api/audit-logs?action=DryRunStarted");
+        var logs = await logsResponse.Content.ReadFromJsonAsync<List<AuditLogResponse>>();
+        Assert.Contains(logs!, l => l.EntityId == patchRun.Id.ToString());
+    }
+
+    [Fact]
+    public async Task DryRun_OnPendingApprovalPlan_ReturnsConflict()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var findingId = await SeedEligibleFindingAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var createResponse = await client.PostAsJsonAsync("/api/remediation-plans", new CreateRemediationPlanRequest([findingId], null));
+        var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        var dryRunResponse = await client.PostAsJsonAsync(
+            $"/api/remediation-plans/{plan!.Id}/dry-run", new TriggerDryRunRequest("C:/fake/repo"));
+
+        Assert.Equal(HttpStatusCode.Conflict, dryRunResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task DryRun_OnRejectedPlan_ReturnsConflict()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var findingId = await SeedEligibleFindingAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var createResponse = await client.PostAsJsonAsync("/api/remediation-plans", new CreateRemediationPlanRequest([findingId], null));
+        var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        await client.PostAsJsonAsync($"/api/remediation-plans/{plan!.Id}/reject", new RejectRemediationPlanRequest("Not needed"));
+
+        var dryRunResponse = await client.PostAsJsonAsync(
+            $"/api/remediation-plans/{plan.Id}/dry-run", new TriggerDryRunRequest("C:/fake/repo"));
+
+        Assert.Equal(HttpStatusCode.Conflict, dryRunResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task DryRun_ForUnknownPlan_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.PostAsJsonAsync(
+            $"/api/remediation-plans/{Guid.NewGuid()}/dry-run", new TriggerDryRunRequest("C:/fake/repo"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetPatchRun_ReturnsDiffTextReadFromDiskViaDiffRef()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var findingId = await SeedEligibleFindingAsync(factory);
+        var plan = await CreateAndApprovePlanAsync(client, adminToken, findingId);
+
+        Guid patchRunId;
+        string diffPath = Path.Combine(Path.GetTempPath(), "qodrion-tests-remediation-diff-" + Guid.NewGuid() + ".diff");
+        await File.WriteAllTextAsync(diffPath, "--- a/src/Settings.cs\n+++ b/src/Settings.cs\n");
+        try
+        {
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+                var patchRun = new PatchRun
+                {
+                    Id = Guid.NewGuid(),
+                    RemediationPlanId = plan.Id,
+                    Status = PatchRunStatus.DryRunSucceeded,
+                    DiffRef = diffPath,
+                    CompletedAtUtc = DateTime.UtcNow,
+                };
+                db.PatchRuns.Add(patchRun);
+                await db.SaveChangesAsync();
+                patchRunId = patchRun.Id;
+            }
+
+            var response = await client.GetAsync($"/api/patch-runs/{patchRunId}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var body = await response.Content.ReadFromJsonAsync<PatchRunResponse>();
+            Assert.Equal("DryRunSucceeded", body!.Status);
+            Assert.Equal("--- a/src/Settings.cs\n+++ b/src/Settings.cs\n", body.DiffText);
+
+            var validationResponse = await client.GetAsync($"/api/remediation-plans/{plan.Id}/validation-result");
+            Assert.Equal(HttpStatusCode.OK, validationResponse.StatusCode);
+            var validationBody = await validationResponse.Content.ReadFromJsonAsync<PatchRunResponse>();
+            Assert.Equal(patchRunId, validationBody!.Id);
+        }
+        finally
+        {
+            File.Delete(diffPath);
+        }
+    }
+
+    [Fact]
+    public async Task GetPatchRun_ForUnknownId_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.GetAsync($"/api/patch-runs/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ValidationResult_ForPlanWithoutPatchRun_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var findingId = await SeedEligibleFindingAsync(factory);
+        var plan = await CreateAndApprovePlanAsync(client, adminToken, findingId);
+
+        var response = await client.GetAsync($"/api/remediation-plans/{plan.Id}/validation-result");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ValidationResult_ForUnknownPlan_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.GetAsync($"/api/remediation-plans/{Guid.NewGuid()}/validation-result");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+}

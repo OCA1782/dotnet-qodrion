@@ -14,3 +14,18 @@ public record RemediationPlanResponse(
     Guid? ApprovedByUserId,
     DateTime? ApprovedAtUtc,
     DateTime CreatedAtUtc);
+
+/// <summary>
+/// `Path`, gerçek proje kök dizinidir — yalnızca istekte taşınır, DB'ye
+/// yazılmaz (QODR-0007 ilkesi).
+/// </summary>
+public record TriggerDryRunRequest(string Path);
+
+public record PatchRunResponse(
+    Guid Id,
+    Guid RemediationPlanId,
+    string Status,
+    string? DiffText,
+    string? ValidationDiagnostics,
+    DateTime CreatedAtUtc,
+    DateTime? CompletedAtUtc);
