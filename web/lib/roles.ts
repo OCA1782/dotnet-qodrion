@@ -1,6 +1,6 @@
 const CAN_MANAGE_PROJECTS_ROLES = new Set(["Admin", "Reviewer"]);
 const CAN_REVIEW_FINDINGS_ROLES = new Set(["Admin", "Reviewer", "Approver"]);
-const CAN_APPROVE_FINDINGS_ROLES = new Set(["Admin", "Approver"]);
+const ADMIN_OR_APPROVER_ROLES = new Set(["Admin", "Approver"]);
 
 /**
  * Backend'in `Policies.AdminOrReviewer`'ıyla eşleşen UI görünürlük kuralı
@@ -20,10 +20,12 @@ export function canReviewFindings(role: string | undefined): boolean {
 }
 
 /**
- * `InReview → AcceptedRisk`/`Suppressed` geçişleri için — backend'de
- * yalnızca Admin/Approver (`isApprover` kontrolü, Reviewer YETERLİ
- * DEĞİL — bkz. `FindingEndpoints.MapFindingEndpoints`).
+ * Backend'in `Policies.AdminOrApprover`'ıyla (ve `FindingEndpoints`'in
+ * inline `isApprover` kontrolüyle — Reviewer YETERLİ DEĞİL) birebir
+ * eşleşen genel kural. Kullanım yerleri: bulgu `InReview →
+ * AcceptedRisk`/`Suppressed` geçişleri, remediation planı onay/red,
+ * Audit Log ekranı görünürlüğü.
  */
-export function canApproveFindings(role: string | undefined): boolean {
-  return role !== undefined && CAN_APPROVE_FINDINGS_ROLES.has(role);
+export function isAdminOrApprover(role: string | undefined): boolean {
+  return role !== undefined && ADMIN_OR_APPROVER_ROLES.has(role);
 }

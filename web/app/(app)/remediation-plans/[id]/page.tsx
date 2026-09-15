@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SeverityBadge } from "@/components/findings/severity-badge";
-import { canApproveFindings, canManageProjects } from "@/lib/roles";
+import { canManageProjects, isAdminOrApprover } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import {
   useApproveRemediationPlan,
@@ -44,7 +44,7 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
 
   const role = currentUser.data?.ok ? currentUser.data.data?.role : undefined;
   // Policies.AdminOrApprover — remediation onay/red aynı kuralı kullanır (bkz. RemediationPlanEndpoints).
-  const canApprove = canApproveFindings(role);
+  const canApprove = isAdminOrApprover(role);
   // Policies.AdminOrReviewer — plan oluşturma/dry-run tetikleme.
   const canManage = canManageProjects(role);
 

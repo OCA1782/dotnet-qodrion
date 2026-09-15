@@ -343,3 +343,34 @@ export function getPatchRun(id: string) {
 export function getRemediationValidationResult(planId: string) {
   return apiFetch<PatchRunResponse>(`/api/remediation-plans/${planId}/validation-result`);
 }
+
+export type AuditLogResponse = {
+  id: string;
+  actorId: string | null;
+  action: string;
+  entityType: string;
+  entityId: string;
+  metadataJson: string | null;
+  timestampUtc: string;
+};
+
+export type AuditLogFilters = {
+  action?: string;
+  entityType?: string;
+  from?: string;
+  to?: string;
+  skip?: number;
+  take?: number;
+};
+
+export function listAuditLogs(filters: AuditLogFilters = {}) {
+  const params = new URLSearchParams();
+  if (filters.action) params.set("action", filters.action);
+  if (filters.entityType) params.set("entityType", filters.entityType);
+  if (filters.from) params.set("from", filters.from);
+  if (filters.to) params.set("to", filters.to);
+  if (filters.skip !== undefined) params.set("skip", String(filters.skip));
+  if (filters.take !== undefined) params.set("take", String(filters.take));
+  const qs = params.toString();
+  return apiFetch<AuditLogResponse[]>(`/api/audit-logs${qs ? `?${qs}` : ""}`);
+}

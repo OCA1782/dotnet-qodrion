@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clearToken, getToken } from "@/lib/auth";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
+import { isAdminOrApprover } from "@/lib/roles";
 
 /**
  * QODR-0061 — auth guard: JWT `localStorage`'da tutulduğundan (bkz.
@@ -44,6 +45,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   const user = currentUser.data?.ok ? currentUser.data.data : null;
+  const canViewAuditLogs = isAdminOrApprover(user?.role);
 
   return (
     <div className="flex min-h-screen">
@@ -56,6 +58,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           >
             Projeler
           </Link>
+          {canViewAuditLogs && (
+            <Link
+              href="/audit-logs"
+              className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+            >
+              Audit Log
+            </Link>
+          )}
         </nav>
       </aside>
 

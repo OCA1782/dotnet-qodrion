@@ -15,7 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
-import { canApproveFindings, canReviewFindings } from "@/lib/roles";
+import { canReviewFindings, isAdminOrApprover } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useFinding, useUpdateFindingStatus } from "@/lib/queries/use-findings";
 
@@ -89,7 +89,7 @@ export function FindingDetailDialog({
 
   const role = currentUser.data?.ok ? currentUser.data.data?.role : undefined;
   const canReview = canReviewFindings(role);
-  const canApprove = canApproveFindings(role);
+  const canApprove = isAdminOrApprover(role);
 
   const finding = findingQuery.data?.ok ? findingQuery.data.data : null;
 
