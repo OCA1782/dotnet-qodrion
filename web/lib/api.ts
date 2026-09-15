@@ -89,6 +89,10 @@ export function listProjects() {
   return apiFetch<ProjectResponse[]>("/api/projects");
 }
 
+export function getProject(id: string) {
+  return apiFetch<ProjectResponse>(`/api/projects/${id}`);
+}
+
 export function createProject(input: {
   name: string;
   path: string;
@@ -115,6 +119,17 @@ export type ScanRunResponse = {
 
 export function listProjectScans(projectId: string) {
   return apiFetch<ScanRunResponse[]>(`/api/projects/${projectId}/scans`);
+}
+
+export function getScan(scanId: string) {
+  return apiFetch<ScanRunResponse>(`/api/scans/${scanId}`);
+}
+
+export function startScan(projectId: string, path: string) {
+  return apiFetch<ScanRunResponse>(`/api/projects/${projectId}/scans`, {
+    method: "POST",
+    body: JSON.stringify({ path }),
+  });
 }
 
 export type RiskScoreResponse = {

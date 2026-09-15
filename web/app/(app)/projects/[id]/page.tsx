@@ -1,0 +1,108 @@
+"use client";
+
+import Link from "next/link";
+import { use } from "react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ScanStatusBadge } from "@/components/scans/scan-status-badge";
+import { canManageProjects } from "@/lib/roles";
+import { useCurrentUser } from "@/lib/queries/use-current-user";
+import { useProjectScans } from "@/lib/queries/use-project-scans";
+import { useProject } from "@/lib/queries/use-projects";
+
+export default function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const projectQuery = useProject(id);
+  const scansQuery = useProjectScans(id);
+  const currentUser = useCurrentUser();
+
+  const canStartScan = currentUser.data?.ok && canManageProjects(currentUser.data.data?.role);
+
+  if (projectQuery.isLoading) {
+    return (
+      <div className="mx-auto max-w-4xl">
+        <Skeleton className="h-8 w-64" />
+      </div>
+    );
+  }
+
+  if (!projectQuery.data?.ok || !projectQuery.data.data) {
+    return (
+      <div className="mx-auto max-w-4xl">
+        <Alert variant="destructive">
+          <AlertDescription>{projectQuery.data?.message ?? "Proje bulunamadı."}</AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
+
+  const project = projectQuery.data.data;
+  const scans = scansQuery.data?.ok ? (scansQuery.data.data ?? []) : [];
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">{project.name}</h1>
+          <p className="text-sm text-muted-foreground">
+            {project.domain} · {project.criticality}
+          </p>
+        </div>
+        {canStartScan && (
+          <Button asChild>
+            <Link href={`/projects/${id}/scan/new`}>Yeni Scan Başlat</Link>
+          </Button>
+        )}
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Scan Geçmişi</CardTitle>
+        </CardHeader>
+        <CardContent className="px-0">
+          {scansQuery.isLoading && (
+            <div className="flex flex-col gap-2 px-6">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+            </div>
+          )}
+
+          {!scansQuery.isLoading && scans.length === 0 && (
+            <p className="px-6 text-sm text-muted-foreground">Henüz taranmadı.</p>
+          )}
+
+          {!scansQuery.isLoading && scans.length > 0 && (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Başlatıldı</TableHead>
+                  <TableHead>Profil</TableHead>
+                  <TableHead>Durum</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {scans.map((scan) => (
+                  <TableRow key={scan.id}>
+                    <TableCell>
+                      <Link href={`/scans/${scan.id}`} className="hover:underline">
+                        {new Date(scan.createdAtUtc).toLocaleString("tr-TR")}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{scan.profile}</TableCell>
+                    <TableCell>
+                      <ScanStatusBadge scanId={scan.id} status={scan.status} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

@@ -12,10 +12,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LastScanCell } from "@/components/projects/last-scan-cell";
 import { clearToken } from "@/lib/auth";
+import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useProjects } from "@/lib/queries/use-projects";
-
-const CAN_CREATE_PROJECT_ROLES = new Set(["Admin", "Reviewer"]);
 
 export default function ProjectListPage() {
   const router = useRouter();
@@ -38,9 +37,7 @@ export default function ProjectListPage() {
     router.replace("/login");
   }
 
-  const canCreateProject = currentUser.data?.ok
-    ? CAN_CREATE_PROJECT_ROLES.has(currentUser.data.data?.role ?? "")
-    : false;
+  const canCreateProject = currentUser.data?.ok && canManageProjects(currentUser.data.data?.role);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -117,7 +114,11 @@ export default function ProjectListPage() {
                 ) : (
                   filteredProjects.map((project) => (
                     <TableRow key={project.id}>
-                      <TableCell className="font-medium">{project.name}</TableCell>
+                      <TableCell className="font-medium">
+                        <Link href={`/projects/${project.id}`} className="hover:underline">
+                          {project.name}
+                        </Link>
+                      </TableCell>
                       <TableCell>{project.domain}</TableCell>
                       <TableCell>{project.criticality}</TableCell>
                       <TableCell>{project.techStackJson ? "Hazır" : "İşleniyor..."}</TableCell>
