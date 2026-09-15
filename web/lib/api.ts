@@ -81,6 +81,10 @@ export function login(username: string, password: string) {
   });
 }
 
+export function getMe() {
+  return apiFetch<MeResponse>("/api/me");
+}
+
 export function listProjects() {
   return apiFetch<ProjectResponse[]>("/api/projects");
 }

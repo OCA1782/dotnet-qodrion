@@ -51,6 +51,19 @@ builder.Services
         };
     });
 
+// QODR-0061 — Web Console UI (Faz 2), farklı bir origin'den (ör.
+// http://localhost:3000) tarayıcı tabanlı fetch çağrıları için CORS
+// gereklidir; bugüne kadar hiçbir gerçek tarayıcıdan test edilmediğinden
+// (yalnızca curl/gh api/sunucu-sunucu çağrıları) bu boşluk fark
+// edilmemişti — tarayıcı OPTIONS preflight'ı olmadan 405 dönüyordu.
+var corsAllowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:3000"];
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("WebConsole", policy =>
+        policy.WithOrigins(corsAllowedOrigins).AllowAnyHeader().AllowAnyMethod());
+});
+
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(nameof(UserRole.Admin)))
     .AddPolicy(Policies.AdminOrApprover, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Approver)))
@@ -88,6 +101,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseCors("WebConsole");
 
 app.UseAuthentication();
 app.UseAuthorization();

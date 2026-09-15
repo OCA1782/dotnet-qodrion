@@ -1,0 +1,149 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { createProject } from "@/lib/api";
+import { getToken } from "@/lib/auth";
+
+const DOMAIN_OPTIONS: { value: string; label: string }[] = [
+  { value: "ECommerce", label: "E-commerce" },
+  { value: "Fintech", label: "Fintech" },
+  { value: "InternalTool", label: "Internal Tool" },
+  { value: "PublicApi", label: "Public API" },
+  { value: "Backoffice", label: "Backoffice" },
+  { value: "Other", label: "Other" },
+];
+
+const CRITICALITY_OPTIONS = ["Low", "Normal", "High", "Critical"];
+
+export default function NewProjectPage() {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [path, setPath] = useState("");
+  const [domain, setDomain] = useState(DOMAIN_OPTIONS[0].value);
+  const [criticality, setCriticality] = useState("Normal");
+  const [ignoreRulesText, setIgnoreRulesText] = useState("bin, obj, .git, node_modules, dist");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    if (!getToken()) {
+      router.replace("/login");
+      return;
+    }
+
+    setSubmitting(true);
+    const ignoreRules = ignoreRulesText
+      .split(",")
+      .map((rule) => rule.trim())
+      .filter((rule) => rule.length > 0);
+
+    const result = await createProject({ name, path, domain, criticality, ignoreRules });
+    setSubmitting(false);
+
+    if (result.status === 401) {
+      router.replace("/login");
+      return;
+    }
+
+    if (result.status === 403) {
+      setError("Bu işlem için yetkiniz yok (yalnızca Admin/Reviewer proje ekleyebilir).");
+      return;
+    }
+
+    if (!result.ok) {
+      setError(result.message ?? "Proje oluşturulamadı.");
+      return;
+    }
+
+    router.push("/");
+  }
+
+  return (
+    <div className="mx-auto max-w-lg">
+      <Card>
+        <CardHeader>
+          <CardTitle>Yeni Proje</CardTitle>
+          <CardDescription>
+            Yalnızca local klasör veya local Git working copy yolu desteklenir. Kaynak kodunuz bu
+            makineden dışarı çıkmaz.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <label className="flex flex-col gap-1 text-sm">
+              Proje adı
+              <Input value={name} onChange={(e) => setName(e.target.value)} required />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm">
+              Local klasör yolu
+              <Input
+                value={path}
+                onChange={(e) => setPath(e.target.value)}
+                placeholder="C:\Projeler\OrnekProje"
+                required
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm">
+              Domain
+              <Select value={domain} onValueChange={setDomain}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DOMAIN_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm">
+              Kritiklik
+              <Select value={criticality} onValueChange={setCriticality}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CRITICALITY_OPTIONS.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm">
+              Ignore rules (virgülle ayrılmış)
+              <Input value={ignoreRulesText} onChange={(e) => setIgnoreRulesText(e.target.value)} />
+            </label>
+
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+
+            <Button type="submit" disabled={submitting}>
+              {submitting ? "Oluşturuluyor..." : "Projeyi Oluştur"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
