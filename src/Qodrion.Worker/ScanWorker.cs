@@ -83,12 +83,7 @@ public class ScanWorker(IOptions<RabbitMqOptions> options, ILogger<ScanWorker> l
                 if (request is not null)
                 {
                     var result = await ScanOrchestrator.RunAsync(request.Path, request.IgnoreRules, cancellationToken: stoppingToken);
-
-                    var status = !result.Supported
-                        ? "Failed"
-                        : result.HasPartialFailure
-                            ? "PartialCompleted"
-                            : "Completed";
+                    var status = DetermineStatus(result);
 
                     var findings = result.Findings.Select(f => new ScanFindingMessage(
                         f.RuleId, f.Title, f.Category.ToString(), f.Severity.ToString(), f.Confidence.ToString(),
@@ -132,4 +127,17 @@ public class ScanWorker(IOptions<RabbitMqOptions> options, ILogger<ScanWorker> l
 
         await Task.Delay(Timeout.Infinite, stoppingToken);
     }
+
+    /// <summary>
+    /// QODR-0056 — RabbitMQ/DI'dan bağımsız, doğrudan test edilebilir statik
+    /// metot: bir analyzer başarısız olduğunda (ama en az biri hayatta
+    /// kaldığında) `PartialCompleted`, hiçbiri desteklenmediğinde `Failed`,
+    /// aksi halde `Completed` döner.
+    /// </summary>
+    public static string DetermineStatus(ScanOrchestrationResult result) =>
+        !result.Supported
+            ? "Failed"
+            : result.HasPartialFailure
+                ? "PartialCompleted"
+                : "Completed";
 }
