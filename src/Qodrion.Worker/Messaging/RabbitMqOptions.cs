@@ -14,4 +14,7 @@ public class RabbitMqOptions
 
     public const string ScanRequestedQueue = "project.scan.requested";
     public const string ScanCompletedQueue = "project.scan.completed";
+
+    public const string RemediationDryRunRequestedQueue = "remediation.dryrun.requested";
+    public const string RemediationDryRunCompletedQueue = "remediation.dryrun.completed";
 }

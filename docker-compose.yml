@@ -44,6 +44,7 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-qodrion};Username=${POSTGRES_USER:-qodrion};Password=${POSTGRES_PASSWORD:-changeme}
       RabbitMq__Host: rabbitmq
+      RabbitMq__Port: 5672
       RabbitMq__Username: ${RABBITMQ_DEFAULT_USER:-qodrion}
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-changeme}
       Jwt__Issuer: ${JWT_ISSUER:-qodrion}
@@ -65,6 +66,7 @@ services:
       DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-qodrion};Username=${POSTGRES_USER:-qodrion};Password=${POSTGRES_PASSWORD:-changeme}
       RabbitMq__Host: rabbitmq
+      RabbitMq__Port: 5672
       RabbitMq__Username: ${RABBITMQ_DEFAULT_USER:-qodrion}
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-changeme}
     depends_on:

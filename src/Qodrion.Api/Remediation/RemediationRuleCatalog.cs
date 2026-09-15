@@ -6,6 +6,15 @@ namespace Qodrion.Api.Remediation;
 /// tutulur — o, policy enable/disable'ı ilgilendirir; bu, remediation
 /// şablon eşlemesini. Kapsam daraltması (QODR-0047): 5 "izinli"
 /// kategoriden yalnızca belirli bir `RuleId`'ye bağlanabilen 3'ü.
+///
+/// Not (QODR-0050'de netleşen ek daraltma): `QD-DOTNET-TEST-001`
+/// ("proje genelinde test projesi bulunamadı" — proje-seviyesi bir
+/// bulgu, `FilePath` belirli bir servis dosyasına değil proje köküne
+/// işaret eder) `TestSkeleton` şablonuna dahil edilmedi; bu şablon tek
+/// bir sınıf için tek bir test iskeleti üretecek şekilde tasarlandı ve
+/// yalnızca `QD-DOTNET-TEST-002` (belirli bir servis için eksik test)
+/// ile anlamlı bir eşleşme kuruyor. Bir test PROJESİ iskeleti üretmek
+/// "Lite" kapsamının dışında bırakıldı.
 /// </summary>
 public static class RemediationRuleCatalog
 {
@@ -17,7 +26,6 @@ public static class RemediationRuleCatalog
     {
         ["QD-DOTNET-SEC-001"] = SecretPlaceholderTemplate,
         ["QD-DOCKER-SEC-001"] = DockerfileUserTemplate,
-        ["QD-DOTNET-TEST-001"] = TestSkeletonTemplate,
         ["QD-DOTNET-TEST-002"] = TestSkeletonTemplate,
     };
 
