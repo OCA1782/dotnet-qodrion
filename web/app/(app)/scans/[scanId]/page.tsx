@@ -10,6 +10,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GateBadge } from "@/components/scans/gate-badge";
 import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
+import { GenerateReportControl } from "@/components/reports/generate-report-control";
+import { canManageProjects } from "@/lib/roles";
+import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useScanRiskScore } from "@/lib/queries/use-project-scans";
 import { useScan } from "@/lib/queries/use-scan";
 
@@ -86,7 +89,27 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
       )}
 
       {SCORED_STATUSES.has(scan.status) && <RiskScoreOverview scanId={scanId} />}
+      {SCORED_STATUSES.has(scan.status) && <ReportSection scanId={scanId} />}
     </div>
+  );
+}
+
+function ReportSection({ scanId }: { scanId: string }) {
+  const currentUser = useCurrentUser();
+  const canManage = Boolean(currentUser.data?.ok && canManageProjects(currentUser.data.data?.role));
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle>Rapor</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {canManage && <GenerateReportControl scanId={scanId} />}
+        <Button asChild variant="outline" size="sm" className="w-fit">
+          <Link href={`/scans/${scanId}/reports`}>Rapor Merkezi</Link>
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 

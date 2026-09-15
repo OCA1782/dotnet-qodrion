@@ -206,3 +206,80 @@ export function updateFindingStatus(
     }),
   });
 }
+
+export type ReportResponse = {
+  id: string;
+  scanRunId: string;
+  format: string;
+  status: string;
+  failureReason: string | null;
+  generatedAtUtc: string | null;
+  templateVersion: string;
+  createdAtUtc: string;
+};
+
+export function listScanReports(scanId: string) {
+  return apiFetch<ReportResponse[]>(`/api/scans/${scanId}/reports`);
+}
+
+export function createReport(scanRunId: string, format: string) {
+  return apiFetch<ReportResponse>("/api/reports", {
+    method: "POST",
+    body: JSON.stringify({ scanRunId, format }),
+  });
+}
+
+export function retryReport(reportId: string) {
+  return apiFetch<ReportResponse>(`/api/reports/${reportId}/retry`, {
+    method: "POST",
+  });
+}
+
+const REPORT_FORMAT_EXTENSIONS: Record<string, string> = {
+  Markdown: "md",
+  Docx: "docx",
+  Pdf: "pdf",
+};
+
+/**
+ * `Content-Disposition` cross-origin fetch'te CORS `exposeHeaders`
+ * yapılandırılmadığından okunamayabilir; bu yüzden dosya adı format'a
+ * göre client-side üretilir (backend değişikliği gerektirmez).
+ */
+export async function downloadReport(
+  report: Pick<ReportResponse, "id" | "format">,
+): Promise<{ ok: boolean; message?: string }> {
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/reports/${report.id}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    return { ok: false, message: "Qodrion API'ye ulaşılamadı." };
+  }
+
+  if (!response.ok) {
+    let message: string | undefined;
+    try {
+      const json = await response.json();
+      message = typeof json?.message === "string" ? json.message : undefined;
+    } catch {
+      message = undefined;
+    }
+    return { ok: false, message: message ?? "Rapor indirilemedi." };
+  }
+
+  const extension = REPORT_FORMAT_EXTENSIONS[report.format] ?? "bin";
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `report-${report.id}.${extension}`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+
+  return { ok: true };
+}
