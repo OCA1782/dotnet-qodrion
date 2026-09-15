@@ -80,7 +80,7 @@ public class MarkdownReportRenderer : IReportRenderer
         sb.AppendLine("|---|---|---|");
         foreach (var cell in s.Cells)
         {
-            sb.AppendLine($"| {cell.Category} | {cell.Severity} | {cell.Count} |");
+            sb.AppendLine($"| {EscapeTableCell(cell.Category)} | {EscapeTableCell(cell.Severity)} | {cell.Count} |");
         }
         sb.AppendLine();
     }
@@ -111,7 +111,18 @@ public class MarkdownReportRenderer : IReportRenderer
         sb.AppendLine("|---|---|---|---|---|");
         foreach (var row in s.Rows)
         {
-            sb.AppendLine($"| {row.RuleId} | {row.FilePath} | {row.LineStart}-{row.LineEnd} | {row.EvidenceType} | {row.AnalyzerName} |");
+            sb.AppendLine($"| {EscapeTableCell(row.RuleId)} | {EscapeTableCell(row.FilePath)} | {row.LineStart}-{row.LineEnd} | " +
+                $"{EscapeTableCell(row.EvidenceType)} | {EscapeTableCell(row.AnalyzerName)} |");
         }
     }
+
+    /// <summary>
+    /// QODR-0058'de keşfedilen bir kaçınılmayan durum: bir tablo hücresi
+    /// değerinde kaçırılmamış bir "|" karakteri (ör. `FilePath` içinde),
+    /// Markdown tablosuna ekstra bir sütun ekleyip tabloyu bozar. Satır
+    /// sonu karakterleri de aynı nedenle (bir tablo satırı tek satır
+    /// olmalıdır) boşlukla değiştirilir.
+    /// </summary>
+    private static string EscapeTableCell(string value) =>
+        value.Replace("|", "\\|").Replace("\r\n", " ").Replace("\n", " ").Replace("\r", " ");
 }
