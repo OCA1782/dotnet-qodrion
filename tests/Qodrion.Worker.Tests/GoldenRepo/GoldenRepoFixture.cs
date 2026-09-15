@@ -15,13 +15,18 @@ namespace Qodrion.Worker.Tests.GoldenRepo;
 /// tarafından üretilmiyor (bkz. `BuiltInRuleCatalog` üstündeki not: "...
 /// veya RuleCatalog.All içinde tanımlı ama henüz bir analyzer tarafından
 /// üretilmeyen ..."). Bu yüzden Security kategorisindeki 5 ihlal, tek bir
-/// kuralın (`SEC-001`) 5 ayrı örneği olarak kurgulanmıştır — 3'ü kendi
-/// başına izole dosyalarda, 2'si ConfigDependency ihlallerinin (bkz.
-/// `CONFIG-001`, `CONFIG-003`) doğal, kasıtlı olarak kabul edilmiş yan
-/// etkisi olarak (aynı satırdaki "password=..."/"apikey": "..." metni
-/// hem `ConfigSecurityAnalyzer` hem `GitleaksSecretScanner` tarafından
-/// bağımsızca eşleşir — bu iki analyzer'ın kasıtsız ama meşru bir
-/// üst üste binmesidir, gerçek sistemde de aynen olur).
+/// kuralın (`SEC-001`) 5 ayrı örneği olarak kurgulanmıştır — 4'ü kendi
+/// başına izole dosyalarda, 1'i ConfigDependency'nin `CONFIG-003`
+/// (JSON `"ApiKey": "..."`) dosyasının doğal, kasıtlı olarak kabul
+/// edilmiş yan etkisi olarak (aynı satırdaki tırnaklı değer hem
+/// `ConfigSecurityAnalyzer` hem `GitleaksSecretScanner` tarafından
+/// bağımsızca eşleşir). `CONFIG-001` (web.config connection-string
+/// password) artık bu yan etkiyi üretmiyor — QODR-0055'te
+/// `GenericSecretAssignmentPattern`'in tırnak zorunluluğu getirilmesiyle
+/// (bkz. `GitleaksSecretScanner`), yalnızca gerçekten tırnaklı
+/// (string-literal) değerler eşleşiyor; web.config'teki
+/// "Password=RealSecret123!" değeri kendi başına tırnaksız olduğundan
+/// artık eşleşmiyor.
 ///
 /// Benzer şekilde DockerCi'de yalnızca 3 benzersiz `RuleId` (`DOCKER-SEC-
 /// 001..003`) olduğundan, 5 ihlale ulaşmak için 3 ayrı Dockerfile
@@ -151,13 +156,16 @@ public static class GoldenRepoFixture
             </Project>
             """);
 
-        // --- Security (3 izole; 2'si ConfigDependency dosyalarından, aşağıda) ---
+        // --- Security (4 izole; 1'i ConfigDependency'nin CONFIG-003 dosyasından, aşağıda) ---
         await WriteAsync(root, "SecretAwsKey.cs", """var key = "AKIAABCDEFGHIJKLMNOP";""");
         await WriteAsync(root, "id_rsa.pem",
             "-----BEGIN RSA PRIVATE KEY-----\nMIIExampleKeyData\n-----END RSA PRIVATE KEY-----");
         await WriteAsync(root, "credentials.env", "password = \"S3cr3tRealPassw0rd1\"");
+        await WriteAsync(root, "ApiToken.txt", "token = \"ghp_1234567890abcdefghijklmnop\"");
 
-        // --- ConfigDependency (5) — CONFIG-001/003, iki dosya da yan etki olarak SEC-001 üretir ---
+        // --- ConfigDependency (5) — yalnızca CONFIG-003 dosyası yan etki olarak SEC-001 üretir
+        // (CONFIG-001'in web.config'teki "Password=RealSecret123!" değeri tırnaksız olduğundan,
+        // QODR-0055 düzeltmesinden sonra Gitleaks generic pattern'iyle artık eşleşmiyor) ---
         await WriteAsync(root, "web.config", """
             <configuration>
               <connectionStrings>

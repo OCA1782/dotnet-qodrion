@@ -12,6 +12,17 @@ namespace Qodrion.Worker.Analyzers;
 /// notu); bilinen pattern'lere dayalı dahili bir tarayıcıdır. Bulunan
 /// secret değeri asla açık olarak Finding içine yazılmaz — yalnızca
 /// SHA256 hash'i (EvidenceHash) tutulur.
+///
+/// Düzeltme (QODR-0055, gerçek repo doğrulamasında keşfedildi):
+/// `GenericSecretAssignmentPattern`'in değer tarafındaki tırnak
+/// işaretleri eskiden opsiyoneldi (`["']?`) — bu, 5 gerçek açık kaynak
+/// .NET reposunda Critical/High bulguların ~%90'ının yanlış pozitif
+/// olmasına yol açtı: `var cancellationToken = cts.Token;`,
+/// `var token = tokenHandler.CreateToken(...)`, `_accessToken =
+/// accessToken;` gibi değişken/metot-çağrısı atamaları (tırnaksız,
+/// literal olmayan değerler) da eşleşiyordu. Tırnaklar artık zorunlu
+/// (`(?&lt;quote&gt;["'])...\k&lt;quote&gt;`) — yalnızca gerçek string
+/// literal'ler (JSON/XML/C# tırnaklı değerler) eşleşir.
 /// </summary>
 public partial class GitleaksSecretScanner : IAnalyzer
 {
@@ -125,6 +136,6 @@ public partial class GitleaksSecretScanner : IAnalyzer
     private static partial Regex PrivateKeyHeaderPattern();
 
     [GeneratedRegex(
-        """(?i)(api[_-]?key|apikey|secret|token|password|pwd)["']?\s*[:=]\s*["']?(?<value>[A-Za-z0-9\-_\.]{8,})["']?""")]
+        """(?i)(api[_-]?key|apikey|secret|token|password|pwd)["']?\s*[:=]\s*(?<quote>["'])(?<value>[^"']{8,})\k<quote>""")]
     private static partial Regex GenericSecretAssignmentPattern();
 }
