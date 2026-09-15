@@ -69,6 +69,7 @@ builder.Services.AddHostedService<SuppressionExpiryJob>();
 builder.Services.Configure<RemediationOptions>(builder.Configuration.GetSection(RemediationOptions.SectionName));
 builder.Services.AddSingleton<IRemediationDryRunPublisher, RabbitMqRemediationDryRunPublisher>();
 builder.Services.AddHostedService<RemediationResultConsumer>();
+builder.Services.AddHostedService<PatchRunRetentionJob>();
 
 builder.Services.Configure<ReportsOptions>(builder.Configuration.GetSection(ReportsOptions.SectionName));
 builder.Services.AddSingleton<ReportGenerationQueue>();
