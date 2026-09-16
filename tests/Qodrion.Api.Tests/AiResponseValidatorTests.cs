@@ -71,6 +71,18 @@ public class AiResponseValidatorTests
     }
 
     [Fact]
+    public void Validate_ParaphrasedResponseMentioningCategoryAndSeverityNotRuleId_ReturnsOk()
+    {
+        // A real model may paraphrase and never repeat the literal RuleId —
+        // matching Category/Severity is still a valid grounding signal.
+        var status = AiResponseValidator.Validate(
+            "This is a Critical severity Security issue found in src/Settings.cs that should be fixed promptly.",
+            Context);
+
+        Assert.Equal(PromptRunStatus.Ok, status);
+    }
+
+    [Fact]
     public void Validate_MultiContextOverload_OkWhenAnyRuleIdMentioned()
     {
         var second = Context with { FindingId = Guid.NewGuid(), RuleId = "QD-DOTNET-ARCH-001" };

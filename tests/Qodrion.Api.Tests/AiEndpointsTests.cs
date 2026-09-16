@@ -94,6 +94,59 @@ public class AiEndpointsTests
     }
 
     [Fact]
+    public async Task GenerateReportNarrative_FilePathContainsEmail_ResponseIsRedactedAndNeedsReview()
+    {
+        // FilePath is not passed through RedactionMiddleware in AiContextBuilder (unlike
+        // Title/RemediationHint), so an email here reaches the prompt — and thus
+        // StubAiProvider's echoed response — completely unredacted. This proves the new
+        // QODR-0072 outbound response redaction is a genuine second layer, not just
+        // observing an already-redacted string.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        Guid scanRunId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
+            var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+            var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
+            var finding = new Finding
+            {
+                Id = Guid.NewGuid(),
+                ScanRunId = scanRun.Id,
+                RuleId = "QD-DOTNET-SEC-001",
+                Title = "Hardcoded secret detected.",
+                Category = FindingCategory.Security,
+                Severity = FindingSeverity.Critical,
+                Confidence = FindingConfidence.High,
+                FilePath = "src/admin@example.com/Settings.cs",
+                EvidenceType = "regex-match",
+                AnalyzerName = "GitleaksSecretScanner",
+                AnalyzerVersion = "1.0.0",
+            };
+
+            db.AddRange(tenant, project, scanRun, finding);
+            await db.SaveChangesAsync();
+            scanRunId = scanRun.Id;
+        }
+
+        var response = await client.PostAsJsonAsync("/api/ai/generate-report-narrative", new GenerateReportNarrativeRequest(scanRunId));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var completion = await response.Content.ReadFromJsonAsync<AiCompletionResponse>();
+        Assert.DoesNotContain("admin@example.com", completion!.Text);
+        Assert.Contains("[REDACTED]", completion.Text);
+        Assert.Equal("NeedsReview", completion.Status);
+
+        var promptRunResponse = await client.GetAsync($"/api/ai/prompt-runs/{completion.PromptRunId}");
+        var promptRun = await promptRunResponse.Content.ReadFromJsonAsync<PromptRunResponse>();
+        Assert.True(promptRun!.RedactionApplied);
+        Assert.Equal("NeedsReview", promptRun.Status);
+    }
+
+    [Fact]
     public async Task ExplainFinding_ForUnknownFinding_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();

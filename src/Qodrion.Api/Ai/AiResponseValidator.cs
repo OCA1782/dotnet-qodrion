@@ -36,8 +36,16 @@ public static class AiResponseValidator
             return PromptRunStatus.NeedsReview;
         }
 
+        // QODR-0072 — RuleId tek başına kırılgan bir sinyal: gerçek bir
+        // model paraphrase edip RuleId'yi hiç tekrarlamayabilir. Category/
+        // Severity'den birinin de eşleşmesi yeterli sayılır (RuleId
+        // eşleşmese bile) — amaç makul bir paraphrase'i yanlışlıkla
+        // NeedsReview'e düşürmemek, tamamen konudan sapmış bir yanıtı da
+        // Ok olarak geçirmemek.
         var staysWithinEvidence = contexts.Any(c =>
-            responseText.Contains(c.RuleId, StringComparison.OrdinalIgnoreCase));
+            responseText.Contains(c.RuleId, StringComparison.OrdinalIgnoreCase) ||
+            responseText.Contains(c.Category, StringComparison.OrdinalIgnoreCase) ||
+            responseText.Contains(c.Severity, StringComparison.OrdinalIgnoreCase));
         if (!staysWithinEvidence)
         {
             return PromptRunStatus.NeedsReview;

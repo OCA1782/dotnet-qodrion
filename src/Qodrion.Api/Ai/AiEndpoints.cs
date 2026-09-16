@@ -28,12 +28,13 @@ public static class AiEndpoints
             {
                 return ProviderUnavailableResult();
             }
-            var status = AiResponseValidator.Validate(completion.Text, contextResult.Context);
+            var (responseText, status, redactionApplied) = ValidateAndRedactResponse(
+                completion.Text, contextResult.Context, contextResult.RedactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, [request.FindingId], template, completion, contextResult.RedactionApplied, status, cancellationToken);
+                db, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
 
-            return Results.Ok(new AiCompletionResponse(promptRun.Id, completion.Text, promptRun.Status.ToString()));
+            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
         }).RequireAuthorization();
 
         app.MapPost("/api/ai/suggest-remediation", async (
@@ -52,12 +53,13 @@ public static class AiEndpoints
             {
                 return ProviderUnavailableResult();
             }
-            var status = AiResponseValidator.Validate(completion.Text, contextResult.Context);
+            var (responseText, status, redactionApplied) = ValidateAndRedactResponse(
+                completion.Text, contextResult.Context, contextResult.RedactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, [request.FindingId], template, completion, contextResult.RedactionApplied, status, cancellationToken);
+                db, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
 
-            return Results.Ok(new AiCompletionResponse(promptRun.Id, completion.Text, promptRun.Status.ToString()));
+            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         app.MapPost("/api/ai/generate-report-narrative", async (
@@ -94,12 +96,13 @@ public static class AiEndpoints
             {
                 return ProviderUnavailableResult();
             }
-            var status = AiResponseValidator.Validate(completion.Text, contexts);
+            var (responseText, status, finalRedactionApplied) = ValidateAndRedactResponse(
+                completion.Text, contexts, redactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, findingIds, template, completion, redactionApplied, status, cancellationToken);
+                db, findingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
 
-            return Results.Ok(new AiCompletionResponse(promptRun.Id, completion.Text, promptRun.Status.ToString()));
+            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         app.MapGet("/api/ai/prompt-runs/{id:guid}", async (Guid id, QodrionDbContext db) =>
@@ -128,6 +131,7 @@ public static class AiEndpoints
         IReadOnlyList<Guid> findingIds,
         PromptTemplateResult template,
         AiCompletionResult completion,
+        string responseText,
         bool redactionApplied,
         PromptRunStatus status,
         CancellationToken cancellationToken)
@@ -144,7 +148,7 @@ public static class AiEndpoints
             Model = completion.Model,
             TokenCount = completion.TokenCount,
             ContextHash = ComputeHash(template.PromptText),
-            ResponseHash = ComputeHash(completion.Text),
+            ResponseHash = ComputeHash(responseText),
             RedactionApplied = redactionApplied,
             Status = status,
         };
@@ -153,6 +157,31 @@ public static class AiEndpoints
         await db.SaveChangesAsync(cancellationToken);
 
         return promptRun;
+    }
+
+    /// <summary>
+    /// QODR-0072 — giden yanıt, redaksiyondan geçmeden ne HTTP yanıtına
+    /// ne de `ResponseHash`'e yazılır (bkz. `AiContextBuilder`'ın giden
+    /// context için yaptığının aynısı, ama gelen yanıt için). Yanıt
+    /// tarafında herhangi bir redaksiyon tetiklendiyse, sonuç ne olursa
+    /// olsun `NeedsReview` olarak zorlanır — bir insanın modelin neden
+    /// secret-benzeri bir şey ürettiğini gözden geçirmesi için.
+    /// </summary>
+    private static (string ResponseText, PromptRunStatus Status, bool RedactionApplied) ValidateAndRedactResponse(
+        string rawResponseText, AiContext context, bool contextRedactionApplied) =>
+        ValidateAndRedactResponse(rawResponseText, [context], contextRedactionApplied);
+
+    private static (string ResponseText, PromptRunStatus Status, bool RedactionApplied) ValidateAndRedactResponse(
+        string rawResponseText, IReadOnlyList<AiContext> contexts, bool contextRedactionApplied)
+    {
+        var responseRedaction = RedactionMiddleware.Redact(rawResponseText);
+        var status = AiResponseValidator.Validate(responseRedaction.Text, contexts);
+        if (responseRedaction.RedactionApplied)
+        {
+            status = PromptRunStatus.NeedsReview;
+        }
+
+        return (responseRedaction.Text, status, contextRedactionApplied || responseRedaction.RedactionApplied);
     }
 
     private static string ComputeHash(string text) =>
