@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Qodrion.Api.Ai;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Risk;
+using static Qodrion.Api.Ai.AiCompletionPostProcessor;
 
 namespace Qodrion.Api.Reports;
 
@@ -16,7 +18,8 @@ public static class ReportContentBuilder
     private const int TopCriticalFindingsLimit = 10;
 
     public static async Task<ReportContentModel> BuildAsync(
-        QodrionDbContext db, Guid scanRunId, CancellationToken cancellationToken = default)
+        QodrionDbContext db, Guid scanRunId, IAiProvider aiProvider, ILogger logger,
+        CancellationToken cancellationToken = default)
     {
         var scanRun = await db.ScanRuns
             .Include(s => s.Project)
@@ -90,9 +93,60 @@ public static class ReportContentBuilder
                     f.RuleId, f.FilePath, f.LineStart, f.LineEnd, f.EvidenceType, f.EvidenceHash, f.AnalyzerName))
                 .ToList());
 
+        var modernizationRoadmap = await BuildModernizationRoadmapAsync(
+            db, findings, aiProvider, logger, cancellationToken);
+
         return new ReportContentModel(
             executiveSummary, technicalHealth, criticalFindings, quickWins,
-            riskHeatmap, technicalDebt, remediationPlan, evidenceAppendix);
+            riskHeatmap, technicalDebt, remediationPlan, evidenceAppendix, modernizationRoadmap);
+    }
+
+    /// <summary>
+    /// QODR-0079 — Sprint 6/11'de iki kez ertelenen "AI narrative → gerçek
+    /// rapora enjeksiyon" boşluğunu kapatır. `ReportGenerationWorker` zaten
+    /// arka planda, HTTP isteğinden bağımsız çalıştığından, burada gerçek
+    /// bir AI çağrısı yapılması güvenlidir. Legacy bulgusu yoksa hiçbir
+    /// çağrı yapılmaz; sağlayıcı hata verirse rapor bütünüyle başarısız
+    /// olmaz, yalnızca bu bölüm "üretilemedi" durumunda kalır.
+    /// </summary>
+    private static async Task<ModernizationRoadmapSection> BuildModernizationRoadmapAsync(
+        QodrionDbContext db, IReadOnlyList<Finding> findings, IAiProvider aiProvider, ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var legacyFindings = findings.Where(f => f.Category == FindingCategory.Legacy).ToList();
+        if (legacyFindings.Count == 0)
+        {
+            return new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings");
+        }
+
+        var contextResults = new List<AiContextResult>();
+        foreach (var finding in legacyFindings)
+        {
+            contextResults.Add(await AiContextBuilder.BuildAsync(db, finding.Id, cancellationToken));
+        }
+
+        var contexts = contextResults.Select(r => r.Context).ToList();
+        var redactionApplied = contextResults.Any(r => r.RedactionApplied);
+
+        var legacyObsolescenceIndex = LegacyObsolescenceIndexCalculator.Calculate(findings);
+        var legacyObsolescenceCategory = LegacyObsolescenceIndexCalculator.Categorize(legacyObsolescenceIndex);
+
+        var template = PromptTemplateRegistry.BuildModernizationRoadmapPrompt(
+            contexts, legacyObsolescenceIndex, legacyObsolescenceCategory);
+        var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
+        if (completion is null)
+        {
+            return new ModernizationRoadmapSection(true, null, "GenerationFailed");
+        }
+
+        var (responseText, status, finalRedactionApplied) = ValidateAndRedactResponse(
+            completion.Text, contexts, redactionApplied);
+
+        await PersistPromptRunAsync(
+            db, legacyFindings.Select(f => f.Id).ToList(), template, completion, responseText,
+            finalRedactionApplied, status, cancellationToken);
+
+        return new ModernizationRoadmapSection(true, responseText, "Generated");
     }
 
     private static FindingSummary ToSummary(Finding f) => new(

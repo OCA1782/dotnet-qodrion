@@ -27,6 +27,7 @@ public class DocxReportRenderer : IReportRenderer
             AppendRiskHeatmap(body, model.RiskHeatmap);
             AppendFindingsSection(body, "Technical Debt Register", model.TechnicalDebt.Findings);
             AppendRemediationPlan(body, model.RemediationPlan);
+            AppendModernizationRoadmap(body, model.ModernizationRoadmap);
             AppendEvidenceAppendix(body, model.EvidenceAppendix);
 
             mainPart.Document.Save();
@@ -102,6 +103,17 @@ public class DocxReportRenderer : IReportRenderer
         {
             AppendParagraph(body, $"[{item.Severity}] {item.RuleId} — {item.Title}: {item.RemediationHint}");
         }
+    }
+
+    private static void AppendModernizationRoadmap(Body body, ModernizationRoadmapSection s)
+    {
+        AppendHeading(body, "Modernization Roadmap");
+        AppendParagraph(body, s.Status switch
+        {
+            "Generated" => s.RoadmapText!,
+            "SkippedNoLegacyFindings" => "No legacy findings — no modernization roadmap needed.",
+            _ => "Modernization roadmap could not be generated for this report.",
+        });
     }
 
     private static void AppendEvidenceAppendix(Body body, EvidenceAppendixSection s)

@@ -13,7 +13,8 @@ public class MarkdownReportRendererTests
         new RiskHeatmapSection([new RiskHeatmapCell("Security", "Critical", 1)]),
         new TechnicalDebtSection([new FindingSummary("QD-LEGACY-EOL-001", "EOL framework", "Legacy", "Critical", "High", "Legacy.csproj", null, "Upgrade target framework.")]),
         new RemediationPlanSection([new RemediationItem("QD-DOTNET-SEC-001", "Hardcoded secret", "Critical", "Move to vault.")]),
-        new EvidenceAppendixSection([new EvidenceRow("QD-DOTNET-SEC-001", "src/Settings.cs", 10, 10, "regex-match", "hash", "GitleaksSecretScanner")]));
+        new EvidenceAppendixSection([new EvidenceRow("QD-DOTNET-SEC-001", "src/Settings.cs", 10, 10, "regex-match", "hash", "GitleaksSecretScanner")]),
+        new ModernizationRoadmapSection(true, "1. Upgrade the target framework first.", "Generated"));
 
     [Fact]
     public async Task RenderAsync_WritesFileContainingAllEightSections()
@@ -40,6 +41,8 @@ public class MarkdownReportRendererTests
             Assert.Contains("# Technical Debt Register", content);
             Assert.Contains("# Remediation Plan", content);
             Assert.Contains("Move to vault.", content);
+            Assert.Contains("# Modernization Roadmap", content);
+            Assert.Contains("Upgrade the target framework first.", content);
             Assert.Contains("# Appendix: Evidence", content);
         }
         finally
@@ -63,7 +66,8 @@ public class MarkdownReportRendererTests
                 new RiskHeatmapSection([]),
                 new TechnicalDebtSection([]),
                 new RemediationPlanSection([]),
-                new EvidenceAppendixSection([]));
+                new EvidenceAppendixSection([]),
+                new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
 
             var filePath = await renderer.RenderAsync(model, dir.FullName);
             var content = await File.ReadAllTextAsync(filePath);

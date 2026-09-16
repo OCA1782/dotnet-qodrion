@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Qodrion.Api.Ai;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 
@@ -36,6 +37,7 @@ public class ReportGenerationWorker(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+        var aiProvider = scope.ServiceProvider.GetRequiredService<IAiProvider>();
 
         var report = await db.Reports.FindAsync([reportId], cancellationToken);
         if (report is null)
@@ -49,7 +51,7 @@ public class ReportGenerationWorker(
 
         try
         {
-            var model = await ReportContentBuilder.BuildAsync(db, report.ScanRunId, cancellationToken);
+            var model = await ReportContentBuilder.BuildAsync(db, report.ScanRunId, aiProvider, logger, cancellationToken);
             var renderer = GetRenderer(report.Format);
             var filePath = await renderer.RenderAsync(model, _options.StorageRoot, cancellationToken);
 

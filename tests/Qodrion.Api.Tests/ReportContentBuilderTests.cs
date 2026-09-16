@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Qodrion.Api.Ai;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Reports;
@@ -10,6 +12,30 @@ namespace Qodrion.Api.Tests;
 
 public class ReportContentBuilderTests
 {
+    /// <summary>Legacy bulgusu olmayan senaryolarda çağrılmaması gereken bir sağlayıcı — çağrılırsa test fail eder.</summary>
+    private sealed class UnreachableAiProvider : IAiProvider
+    {
+        public Task<AiCompletionResult> CompleteAsync(string prompt, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("IAiProvider must not be called when there are no Legacy findings.");
+    }
+
+    private sealed class ThrowingAiProvider : IAiProvider
+    {
+        public Task<AiCompletionResult> CompleteAsync(string prompt, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("simulated provider failure");
+    }
+
+    private sealed class CallCountingAiProvider(IAiProvider inner) : IAiProvider
+    {
+        public int CallCount { get; private set; }
+
+        public async Task<AiCompletionResult> CompleteAsync(string prompt, CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return await inner.CompleteAsync(prompt, cancellationToken);
+        }
+    }
+
     private static QodrionDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<QodrionDbContext>()
@@ -88,7 +114,7 @@ public class ReportContentBuilderTests
         db.AddRange(tenant, project, scanRun, criticalSecurity, legacyFinding, quickWin, riskScore);
         await db.SaveChangesAsync();
 
-        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id);
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new StubAiProvider(), NullLogger.Instance);
 
         Assert.Equal("Sample.Api", model.ExecutiveSummary.ProjectName);
         Assert.Equal(82, model.ExecutiveSummary.OverallRiskScore);
@@ -115,6 +141,10 @@ public class ReportContentBuilderTests
         Assert.Equal(2, model.RemediationPlan.Items.Count);
 
         Assert.Equal(3, model.EvidenceAppendix.Rows.Count);
+
+        Assert.True(model.ModernizationRoadmap.HasLegacyFindings);
+        Assert.Equal("Generated", model.ModernizationRoadmap.Status);
+        Assert.Contains("QD-LEGACY-EOL-001", model.ModernizationRoadmap.RoadmapText);
     }
 
     [Fact]
@@ -129,7 +159,8 @@ public class ReportContentBuilderTests
         db.AddRange(tenant, project, scanRun);
         await db.SaveChangesAsync();
 
-        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id);
+        // No Legacy findings at all — UnreachableAiProvider proves no AI call happens.
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new UnreachableAiProvider(), NullLogger.Instance);
 
         Assert.Equal(0, model.ExecutiveSummary.OverallRiskScore);
         Assert.Equal("Pending", model.ExecutiveSummary.GateResult);
@@ -141,6 +172,10 @@ public class ReportContentBuilderTests
         Assert.Empty(model.RemediationPlan.Items);
         Assert.Empty(model.EvidenceAppendix.Rows);
         Assert.Equal("Düşük", model.TechnicalHealth.LegacyObsolescenceCategory);
+
+        Assert.False(model.ModernizationRoadmap.HasLegacyFindings);
+        Assert.Equal("SkippedNoLegacyFindings", model.ModernizationRoadmap.Status);
+        Assert.Null(model.ModernizationRoadmap.RoadmapText);
     }
 
     [Fact]
@@ -149,6 +184,53 @@ public class ReportContentBuilderTests
         await using var db = CreateContext();
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => ReportContentBuilder.BuildAsync(db, Guid.NewGuid()));
+            () => ReportContentBuilder.BuildAsync(db, Guid.NewGuid(), new UnreachableAiProvider(), NullLogger.Instance));
+    }
+
+    [Fact]
+    public async Task BuildAsync_WithLegacyFindings_CallsAiProviderExactlyOnce()
+    {
+        await using var db = CreateContext();
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample.Api", LocalPathHash = "hash" };
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
+
+        var legacyFinding = MakeFinding("QD-LEGACY-EOL-001", FindingCategory.Legacy,
+            FindingSeverity.Critical, FindingConfidence.High, "src/Legacy.csproj");
+        legacyFinding.ScanRunId = scanRun.Id;
+
+        db.AddRange(tenant, project, scanRun, legacyFinding);
+        await db.SaveChangesAsync();
+
+        var countingProvider = new CallCountingAiProvider(new StubAiProvider());
+        await ReportContentBuilder.BuildAsync(db, scanRun.Id, countingProvider, NullLogger.Instance);
+
+        Assert.Equal(1, countingProvider.CallCount);
+    }
+
+    [Fact]
+    public async Task BuildAsync_WhenAiProviderThrows_ReportStillBuildsWithGenerationFailedStatus()
+    {
+        await using var db = CreateContext();
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample.Api", LocalPathHash = "hash" };
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
+
+        var legacyFinding = MakeFinding("QD-LEGACY-EOL-001", FindingCategory.Legacy,
+            FindingSeverity.Critical, FindingConfidence.High, "src/Legacy.csproj");
+        legacyFinding.ScanRunId = scanRun.Id;
+
+        db.AddRange(tenant, project, scanRun, legacyFinding);
+        await db.SaveChangesAsync();
+
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new ThrowingAiProvider(), NullLogger.Instance);
+
+        Assert.True(model.ModernizationRoadmap.HasLegacyFindings);
+        Assert.Equal("GenerationFailed", model.ModernizationRoadmap.Status);
+        Assert.Null(model.ModernizationRoadmap.RoadmapText);
+        // The rest of the report is unaffected by the AI failure.
+        Assert.Single(model.TechnicalDebt.Findings);
     }
 }

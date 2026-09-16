@@ -38,6 +38,7 @@ public class PdfReportRenderer : IReportRenderer
                     AppendRiskHeatmap(column, model.RiskHeatmap);
                     AppendFindingsSection(column, "Technical Debt Register", model.TechnicalDebt.Findings);
                     AppendRemediationPlan(column, model.RemediationPlan);
+                    AppendModernizationRoadmap(column, model.ModernizationRoadmap);
                     AppendEvidenceAppendix(column, model.EvidenceAppendix);
                 });
             });
@@ -109,6 +110,17 @@ public class PdfReportRenderer : IReportRenderer
         {
             column.Item().Text($"[{item.Severity}] {item.RuleId} — {item.Title}: {item.RemediationHint}");
         }
+    }
+
+    private static void AppendModernizationRoadmap(QuestPDF.Fluent.ColumnDescriptor column, ModernizationRoadmapSection s)
+    {
+        AppendHeading(column, "Modernization Roadmap");
+        column.Item().Text(s.Status switch
+        {
+            "Generated" => s.RoadmapText!,
+            "SkippedNoLegacyFindings" => "No legacy findings — no modernization roadmap needed.",
+            _ => "Modernization roadmap could not be generated for this report.",
+        });
     }
 
     private static void AppendEvidenceAppendix(QuestPDF.Fluent.ColumnDescriptor column, EvidenceAppendixSection s)

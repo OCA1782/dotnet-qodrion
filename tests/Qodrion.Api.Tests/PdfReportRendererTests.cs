@@ -22,7 +22,8 @@ public class PdfReportRendererTests
         new RiskHeatmapSection([new RiskHeatmapCell("Security", "Critical", 1)]),
         new TechnicalDebtSection([]),
         new RemediationPlanSection([new RemediationItem("QD-DOTNET-SEC-001", "Hardcoded secret", "Critical", "Move to vault.")]),
-        new EvidenceAppendixSection([new EvidenceRow("QD-DOTNET-SEC-001", "src/Settings.cs", 10, 10, "regex-match", "hash", "GitleaksSecretScanner")]));
+        new EvidenceAppendixSection([new EvidenceRow("QD-DOTNET-SEC-001", "src/Settings.cs", 10, 10, "regex-match", "hash", "GitleaksSecretScanner")]),
+        new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
 
     [Fact]
     public async Task RenderAsync_ProducesValidPdf()
@@ -63,7 +64,8 @@ public class PdfReportRendererTests
                 new RiskHeatmapSection([]),
                 new TechnicalDebtSection([]),
                 new RemediationPlanSection([]),
-                new EvidenceAppendixSection([]));
+                new EvidenceAppendixSection([]),
+                new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
 
             var filePath = await renderer.RenderAsync(model, dir.FullName);
 

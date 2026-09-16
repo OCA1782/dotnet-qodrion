@@ -20,6 +20,7 @@ public class MarkdownReportRenderer : IReportRenderer
         AppendRiskHeatmap(sb, model.RiskHeatmap);
         AppendFindingsSection(sb, "Technical Debt Register", model.TechnicalDebt.Findings);
         AppendRemediationPlan(sb, model.RemediationPlan);
+        AppendModernizationRoadmap(sb, model.ModernizationRoadmap);
         AppendEvidenceAppendix(sb, model.EvidenceAppendix);
 
         await File.WriteAllTextAsync(filePath, sb.ToString(), cancellationToken);
@@ -100,6 +101,19 @@ public class MarkdownReportRenderer : IReportRenderer
         {
             sb.AppendLine($"- **[{item.Severity}] {item.RuleId}** — {item.Title}: {item.RemediationHint}");
         }
+        sb.AppendLine();
+    }
+
+    private static void AppendModernizationRoadmap(StringBuilder sb, ModernizationRoadmapSection s)
+    {
+        sb.AppendLine("# Modernization Roadmap");
+        sb.AppendLine();
+        sb.AppendLine(s.Status switch
+        {
+            "Generated" => s.RoadmapText,
+            "SkippedNoLegacyFindings" => "_No legacy findings — no modernization roadmap needed._",
+            _ => "_Modernization roadmap could not be generated for this report._",
+        });
         sb.AppendLine();
     }
 
