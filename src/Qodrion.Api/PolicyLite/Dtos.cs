@@ -18,3 +18,6 @@ public record ActivePolicyResponse(
 
 /// <summary>`Reason`, `IsEnabled=false` (disable) isteklerinde zorunludur.</summary>
 public record UpdatePolicyRuleRequest(bool IsEnabled, string? Reason);
+
+/// <summary>QODR-0074 — `GET /api/policies/packs` liste öğesi.</summary>
+public record PolicyPackSummaryResponse(Guid Id, string Name, string Version, bool IsActive, DateTime CreatedAtUtc);
