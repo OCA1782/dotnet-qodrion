@@ -9,7 +9,8 @@ import { GateBadge } from "@/components/scans/gate-badge";
 import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
 import { cn } from "@/lib/utils";
 import { useScanRiskScore } from "@/lib/queries/use-project-scans";
-import { useScanFindings } from "@/lib/queries/use-findings";
+import { useScanFindingsHeatmap } from "@/lib/queries/use-findings";
+import type { FindingsHeatmapCell } from "@/lib/api";
 
 const CATEGORIES = [
   "Architecture",
@@ -21,8 +22,6 @@ const CATEGORIES = [
   "Legacy",
 ];
 const SEVERITIES = ["Critical", "High", "Medium", "Low"] as const;
-
-const HEATMAP_MAX_FINDINGS = 200;
 
 const SEVERITY_CELL_CLASSNAME: Record<(typeof SEVERITIES)[number], (count: number) => string> = {
   Critical: (count) =>
@@ -49,15 +48,15 @@ const SEVERITY_CELL_CLASSNAME: Record<(typeof SEVERITIES)[number], (count: numbe
       : "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300",
 };
 
-function buildHeatmap(findings: { category: string; severity: string }[]) {
+function buildHeatmap(cells: FindingsHeatmapCell[]) {
   const grid = new Map<string, Record<string, number>>();
   for (const category of CATEGORIES) {
     grid.set(category, { Critical: 0, High: 0, Medium: 0, Low: 0 });
   }
-  for (const finding of findings) {
-    const row = grid.get(finding.category);
-    if (row && finding.severity in row) {
-      row[finding.severity] += 1;
+  for (const cell of cells) {
+    const row = grid.get(cell.category);
+    if (row && cell.severity in row) {
+      row[cell.severity] += cell.count;
     }
   }
   return grid;
@@ -66,11 +65,10 @@ function buildHeatmap(findings: { category: string; severity: string }[]) {
 export default function RiskDashboardPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = use(params);
   const riskScoreQuery = useScanRiskScore(scanId, true);
-  const findingsQuery = useScanFindings(scanId, { take: HEATMAP_MAX_FINDINGS });
+  const heatmapQuery = useScanFindingsHeatmap(scanId);
 
-  const findings = findingsQuery.data?.ok ? (findingsQuery.data.data ?? []) : [];
-  const heatmap = buildHeatmap(findings);
-  const heatmapTruncated = findings.length >= HEATMAP_MAX_FINDINGS;
+  const cells = heatmapQuery.data?.ok ? (heatmapQuery.data.data ?? []) : [];
+  const heatmap = buildHeatmap(cells);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -106,9 +104,9 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
           <CardTitle>Kategori × Severity Heatmap</CardTitle>
         </CardHeader>
         <CardContent>
-          {findingsQuery.isLoading && <Skeleton className="h-64 w-full" />}
+          {heatmapQuery.isLoading && <Skeleton className="h-64 w-full" />}
 
-          {!findingsQuery.isLoading && (
+          {!heatmapQuery.isLoading && (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -145,13 +143,6 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
                 </tbody>
               </table>
             </div>
-          )}
-
-          {heatmapTruncated && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              Bu scan {HEATMAP_MAX_FINDINGS}+ bulgu içeriyor; heatmap yalnızca ilk{" "}
-              {HEATMAP_MAX_FINDINGS} bulguya dayanır (kapsam dışı — bkz. QODR-0064 notu).
-            </p>
           )}
         </CardContent>
       </Card>

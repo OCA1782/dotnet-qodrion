@@ -24,3 +24,10 @@ public record FindingResponse(
 /// zorunludur (bkz. v6.1 bölüm 8.5 geçiş kuralları).
 /// </summary>
 public record UpdateFindingStatusRequest(string Status, string? Reason, DateTime? ExpiresAt);
+
+/// <summary>
+/// `Reports/ReportContentModel.RiskHeatmapCell` ile aynı şekil, ayrı bir
+/// DTO olarak tekrar tanımlanır — `Reports` ve `Findings` modülleri
+/// kasıtlı olarak birbirine bağımlı değil (bkz. QODR-0081).
+/// </summary>
+public record FindingsHeatmapCell(string Category, string Severity, int Count);

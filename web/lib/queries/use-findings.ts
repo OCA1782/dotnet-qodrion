@@ -1,11 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getFinding, listScanFindings, updateFindingStatus, type FindingFilters } from "@/lib/api";
+import {
+  getFinding,
+  getScanFindingsHeatmap,
+  listScanFindings,
+  updateFindingStatus,
+  type FindingFilters,
+} from "@/lib/api";
 
 export function useScanFindings(scanId: string, filters: FindingFilters) {
   return useQuery({
     queryKey: ["scan-findings", scanId, filters],
     queryFn: () => listScanFindings(scanId, filters),
+  });
+}
+
+export function useScanFindingsHeatmap(scanId: string) {
+  return useQuery({
+    queryKey: ["scan-findings-heatmap", scanId],
+    queryFn: () => getScanFindingsHeatmap(scanId),
   });
 }
 

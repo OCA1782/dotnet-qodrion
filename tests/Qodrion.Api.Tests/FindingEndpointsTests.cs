@@ -148,4 +148,88 @@ public class FindingEndpointsTests
         var response = await client.GetAsync($"/api/scans/{Guid.NewGuid()}/findings");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    [Fact]
+    public async Task GetHeatmap_With250Findings_AggregatesAllOfThemRegardlessOfPageSize()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
+        db.AddRange(tenant, project, scanRun);
+
+        const int securityCriticalCount = 220;
+        const int legacyLowCount = 30;
+        for (var i = 0; i < securityCriticalCount; i++)
+        {
+            db.Findings.Add(new Finding
+            {
+                Id = Guid.NewGuid(),
+                ScanRunId = scanRun.Id,
+                RuleId = "QD-DOTNET-SEC-001",
+                Title = "Hardcoded secret",
+                Category = FindingCategory.Security,
+                Severity = FindingSeverity.Critical,
+                Confidence = FindingConfidence.High,
+                FilePath = $"src/Settings{i}.cs",
+                EvidenceType = "regex-match",
+                AnalyzerName = "GitleaksSecretScanner",
+                AnalyzerVersion = "1.0.0",
+            });
+        }
+        for (var i = 0; i < legacyLowCount; i++)
+        {
+            db.Findings.Add(new Finding
+            {
+                Id = Guid.NewGuid(),
+                ScanRunId = scanRun.Id,
+                RuleId = "QD-LEGACY-DEP-001",
+                Title = "packages.config kullanımı",
+                Category = FindingCategory.Legacy,
+                Severity = FindingSeverity.Low,
+                Confidence = FindingConfidence.Medium,
+                FilePath = $"packages{i}.config",
+                EvidenceType = "file-presence",
+                AnalyzerName = "LegacyDotNetAnalyzer",
+                AnalyzerVersion = "1.0.0",
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var response = await client.GetAsync($"/api/scans/{scanRun.Id}/findings/heatmap");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var cells = await response.Content.ReadFromJsonAsync<List<FindingsHeatmapCell>>();
+        Assert.NotNull(cells);
+        Assert.Equal(securityCriticalCount, cells!.Single(c => c.Category == "Security" && c.Severity == "Critical").Count);
+        Assert.Equal(legacyLowCount, cells.Single(c => c.Category == "Legacy" && c.Severity == "Low").Count);
+        Assert.Equal(securityCriticalCount + legacyLowCount, cells.Sum(c => c.Count));
+    }
+
+    [Fact]
+    public async Task GetHeatmap_ForUnknownScan_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.GetAsync($"/api/scans/{Guid.NewGuid()}/findings/heatmap");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetHeatmap_WithoutToken_ReturnsUnauthorized()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var response = await client.GetAsync($"/api/scans/{Guid.NewGuid()}/findings/heatmap");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }

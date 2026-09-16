@@ -193,6 +193,16 @@ export function getFinding(findingId: string) {
   return apiFetch<FindingResponse>(`/api/findings/${findingId}`);
 }
 
+export type FindingsHeatmapCell = {
+  category: string;
+  severity: string;
+  count: number;
+};
+
+export function getScanFindingsHeatmap(scanId: string) {
+  return apiFetch<FindingsHeatmapCell[]>(`/api/scans/${scanId}/findings/heatmap`);
+}
+
 export function updateFindingStatus(
   findingId: string,
   input: { status: string; reason?: string; expiresAt?: string },

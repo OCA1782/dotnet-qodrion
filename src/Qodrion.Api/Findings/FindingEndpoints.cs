@@ -64,6 +64,23 @@ public static class FindingEndpoints
             return Results.Ok(findings.Select(ToResponse));
         }).RequireAuthorization();
 
+        app.MapGet("/api/scans/{scanId:guid}/findings/heatmap", async (Guid scanId, QodrionDbContext db) =>
+        {
+            var scanExists = await db.ScanRuns.AnyAsync(s => s.Id == scanId);
+            if (!scanExists)
+            {
+                return Results.NotFound();
+            }
+
+            var cells = await db.Findings
+                .Where(f => f.ScanRunId == scanId)
+                .GroupBy(f => new { f.Category, f.Severity })
+                .Select(g => new FindingsHeatmapCell(g.Key.Category.ToString(), g.Key.Severity.ToString(), g.Count()))
+                .ToListAsync();
+
+            return Results.Ok(cells);
+        }).RequireAuthorization();
+
         app.MapGet("/api/findings/{findingId:guid}", async (Guid findingId, QodrionDbContext db) =>
         {
             var finding = await db.Findings.FindAsync(findingId);
