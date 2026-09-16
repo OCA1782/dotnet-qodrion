@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Risk;
 
 namespace Qodrion.Api.Ai;
 
@@ -101,6 +102,62 @@ public static class AiEndpoints
 
             var promptRun = await PersistPromptRunAsync(
                 db, findingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
+
+            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
+        }).RequireAuthorization(Policies.AdminOrReviewer);
+
+        // QODR-0078 — v6.1 bölüm 1.1 "Legacy modernization roadmap". Yalnızca
+        // Legacy kategorisi bulgularına dayanır; Legacy Obsolescence Index
+        // (bölüm 8.3) AI'a önceliklendirme bağlamı olarak verilir. Roadmap'in
+        // gerçek rapora enjeksiyonu ayrı bir görevdir (QODR-0079) — bu endpoint
+        // diğer AI endpoint'leri gibi bağımsız da çağrılabilir.
+        app.MapPost("/api/ai/generate-modernization-roadmap", async (
+            GenerateModernizationRoadmapRequest request, QodrionDbContext db, IAiProvider aiProvider,
+            ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
+        {
+            if (!await db.ScanRuns.AnyAsync(s => s.Id == request.ScanRunId, cancellationToken))
+            {
+                return Results.NotFound();
+            }
+
+            var allFindings = await db.Findings
+                .Where(f => f.ScanRunId == request.ScanRunId)
+                .ToListAsync(cancellationToken);
+
+            var legacyFindingIds = allFindings
+                .Where(f => f.Category == FindingCategory.Legacy)
+                .Select(f => f.Id)
+                .ToList();
+
+            if (legacyFindingIds.Count == 0)
+            {
+                return Results.BadRequest(new { message = "ScanRun has no Legacy findings to create a roadmap for." });
+            }
+
+            var contextResults = new List<AiContextResult>();
+            foreach (var findingId in legacyFindingIds)
+            {
+                contextResults.Add(await AiContextBuilder.BuildAsync(db, findingId, cancellationToken));
+            }
+
+            var contexts = contextResults.Select(r => r.Context).ToList();
+            var redactionApplied = contextResults.Any(r => r.RedactionApplied);
+
+            var legacyObsolescenceIndex = LegacyObsolescenceIndexCalculator.Calculate(allFindings);
+            var legacyObsolescenceCategory = LegacyObsolescenceIndexCalculator.Categorize(legacyObsolescenceIndex);
+
+            var template = PromptTemplateRegistry.BuildModernizationRoadmapPrompt(
+                contexts, legacyObsolescenceIndex, legacyObsolescenceCategory);
+            var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
+            if (completion is null)
+            {
+                return ProviderUnavailableResult();
+            }
+            var (responseText, status, finalRedactionApplied) = ValidateAndRedactResponse(
+                completion.Text, contexts, redactionApplied);
+
+            var promptRun = await PersistPromptRunAsync(
+                db, legacyFindingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
 
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
         }).RequireAuthorization(Policies.AdminOrReviewer);

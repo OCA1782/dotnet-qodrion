@@ -14,6 +14,7 @@ public static class PromptTemplateRegistry
     public const string ExplainFindingTemplateId = "ExplainFinding";
     public const string SuggestRemediationTemplateId = "SuggestRemediation";
     public const string GenerateReportNarrativeTemplateId = "GenerateReportNarrative";
+    public const string ModernizationRoadmapTemplateId = "ModernizationRoadmap";
     private const string Version1 = "1";
 
     public static PromptTemplateResult BuildExplainFindingPrompt(AiContext context)
@@ -69,5 +70,30 @@ public static class PromptTemplateRegistry
             """;
 
         return new PromptTemplateResult(GenerateReportNarrativeTemplateId, Version1, prompt);
+    }
+
+    /// <summary>
+    /// QODR-0078 — v6.1 bölüm 1.1 "Legacy modernization roadmap". Yalnızca
+    /// Legacy kategorisi bulgularına dayanır (bkz. `AiEndpoints`'in bu
+    /// prompt için bulguları nasıl filtrelediği); Legacy Obsolescence
+    /// Index (bölüm 8.3), AI'a önceliklendirme için bağlam olarak verilir.
+    /// </summary>
+    public static PromptTemplateResult BuildModernizationRoadmapPrompt(
+        IReadOnlyList<AiContext> legacyContexts, int legacyObsolescenceIndex, string legacyObsolescenceCategory)
+    {
+        var findingLines = legacyContexts.Select(c =>
+            $"- [{c.Severity}] {c.RuleId} in {c.FilePath}: {c.RedactedTitle}");
+
+        var prompt = $"""
+            You are a security/code-quality assistant. Produce a prioritized modernization
+            roadmap for the following legacy findings. Base the roadmap ONLY on the
+            findings listed below — do not invent additional issues, and do not propose
+            merging to main or auto-merging; every change must be reviewed manually.
+
+            Legacy Obsolescence Index: {legacyObsolescenceIndex} ({legacyObsolescenceCategory}). Findings:
+            {string.Join('\n', findingLines)}
+            """;
+
+        return new PromptTemplateResult(ModernizationRoadmapTemplateId, Version1, prompt);
     }
 }

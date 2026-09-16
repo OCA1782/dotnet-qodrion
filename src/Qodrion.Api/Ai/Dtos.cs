@@ -6,6 +6,8 @@ public record SuggestRemediationRequest(Guid FindingId);
 
 public record GenerateReportNarrativeRequest(Guid ScanRunId);
 
+public record GenerateModernizationRoadmapRequest(Guid ScanRunId);
+
 public record AiCompletionResponse(Guid PromptRunId, string Text, string Status);
 
 public record PromptRunResponse(
