@@ -1,6 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getActivePolicy, updatePolicyRule } from "@/lib/api";
+import {
+  activatePolicyPack,
+  approvePolicyChangeRequest,
+  getActivePolicy,
+  importPolicyPack,
+  listPolicyChangeRequests,
+  listPolicyPacks,
+  proposePackActivation,
+  proposeRuleToggle,
+  rejectPolicyChangeRequest,
+  updatePolicyRule,
+} from "@/lib/api";
 
 export function useActivePolicy() {
   return useQuery({
@@ -15,5 +26,75 @@ export function useUpdatePolicyRule() {
     mutationFn: ({ ruleId, isEnabled, reason }: { ruleId: string; isEnabled: boolean; reason?: string }) =>
       updatePolicyRule(ruleId, { isEnabled, reason }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["active-policy"] }),
+  });
+}
+
+export function usePolicyPacks() {
+  return useQuery({
+    queryKey: ["policy-packs"],
+    queryFn: listPolicyPacks,
+  });
+}
+
+export function useImportPolicyPack() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (yaml: string) => importPolicyPack(yaml),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["policy-packs"] }),
+  });
+}
+
+export function useActivatePolicyPack() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => activatePolicyPack(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["policy-packs"] });
+      queryClient.invalidateQueries({ queryKey: ["active-policy"] });
+    },
+  });
+}
+
+export function usePolicyChangeRequests() {
+  return useQuery({
+    queryKey: ["policy-change-requests"],
+    queryFn: listPolicyChangeRequests,
+  });
+}
+
+export function useProposeRuleToggle() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ruleId, isEnabled, reason }: { ruleId: string; isEnabled: boolean; reason?: string }) =>
+      proposeRuleToggle(ruleId, isEnabled, reason),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["policy-change-requests"] }),
+  });
+}
+
+export function useProposePackActivation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (policyPackId: string) => proposePackActivation(policyPackId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["policy-change-requests"] }),
+  });
+}
+
+export function useApprovePolicyChangeRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => approvePolicyChangeRequest(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["policy-change-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["active-policy"] });
+      queryClient.invalidateQueries({ queryKey: ["policy-packs"] });
+    },
+  });
+}
+
+export function useRejectPolicyChangeRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => rejectPolicyChangeRequest(id, reason),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["policy-change-requests"] }),
   });
 }

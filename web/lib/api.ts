@@ -438,6 +438,86 @@ export function updatePolicyRule(ruleId: string, input: { isEnabled: boolean; re
   });
 }
 
+// QODR-0074/0075 — çoklu pack (import/export/activate) + öner/onayla/reddet akışı.
+export type PolicyPackSummaryResponse = {
+  id: string;
+  name: string;
+  version: string;
+  isActive: boolean;
+  createdAtUtc: string;
+};
+
+export function listPolicyPacks() {
+  return apiFetch<PolicyPackSummaryResponse[]>("/api/policies/packs");
+}
+
+export function importPolicyPack(yaml: string) {
+  return apiFetch<PolicyPackSummaryResponse>("/api/policies/packs", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-yaml" },
+    body: yaml,
+  });
+}
+
+export function activatePolicyPack(id: string) {
+  return apiFetch<PolicyPackSummaryResponse>(`/api/policies/packs/${id}/activate`, { method: "POST" });
+}
+
+/// `apiFetch` her zaman JSON gövde bekler; export yanıtı düz YAML metni olduğundan ayrı bir raw-text fetch kullanılır.
+export async function exportPolicyPack(id: string): Promise<{ ok: boolean; text: string | null; message?: string }> {
+  const token = getToken();
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/policies/packs/${id}/export`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    const text = await response.text();
+    return response.ok ? { ok: true, text } : { ok: false, text: null, message: text };
+  } catch {
+    return { ok: false, text: null, message: "Qodrion API'ye ulaşılamadı." };
+  }
+}
+
+export type PolicyChangeRequestResponse = {
+  id: string;
+  type: string;
+  targetId: string;
+  status: string;
+  proposedByUserId: string | null;
+  createdAtUtc: string;
+  reviewedByUserId: string | null;
+  reviewedAtUtc: string | null;
+  rejectionReason: string | null;
+};
+
+export function listPolicyChangeRequests() {
+  return apiFetch<PolicyChangeRequestResponse[]>("/api/policies/change-requests");
+}
+
+export function proposeRuleToggle(ruleId: string, isEnabled: boolean, reason?: string) {
+  return apiFetch<PolicyChangeRequestResponse>("/api/policies/change-requests", {
+    method: "POST",
+    body: JSON.stringify({ type: "RuleToggle", ruleId, isEnabled, reason: reason ?? null, policyPackId: null }),
+  });
+}
+
+export function proposePackActivation(policyPackId: string) {
+  return apiFetch<PolicyChangeRequestResponse>("/api/policies/change-requests", {
+    method: "POST",
+    body: JSON.stringify({ type: "PackActivation", ruleId: null, isEnabled: null, reason: null, policyPackId }),
+  });
+}
+
+export function approvePolicyChangeRequest(id: string) {
+  return apiFetch<PolicyChangeRequestResponse>(`/api/policies/change-requests/${id}/approve`, { method: "POST" });
+}
+
+export function rejectPolicyChangeRequest(id: string, reason: string) {
+  return apiFetch<PolicyChangeRequestResponse>(`/api/policies/change-requests/${id}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export type WindowsAgentStatusResponse = {
   connected: boolean;
   lastHeartbeatAtUtc: string | null;

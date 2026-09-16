@@ -11,13 +11,27 @@ import { useCurrentUser } from "@/lib/queries/use-current-user";
 export default function SettingsPage() {
   const currentUser = useCurrentUser();
   const role = currentUser.data?.ok ? currentUser.data.data?.role : undefined;
+  const isAdmin = role === "Admin";
+  // QODR-0076 — Reviewer/Approver, policy değişikliği önerme/onaylama akışına
+  // erişebilmek için Settings'e girebilir, ama yalnızca Policy sekmesini görür;
+  // Users/Retention/Windows Agent hâlâ Admin-only (bkz. QODR-0038/0060 kararı).
+  const canAccessPolicyOnly = role === "Reviewer" || role === "Approver";
 
-  if (currentUser.data && role !== "Admin") {
+  if (currentUser.data && !isAdmin && !canAccessPolicyOnly) {
     return (
       <div className="mx-auto max-w-3xl">
         <Alert variant="destructive">
-          <AlertDescription>Bu sayfayı görüntülemek için Admin rolü gereklidir.</AlertDescription>
+          <AlertDescription>Bu sayfayı görüntülemek için Admin, Reviewer veya Approver rolü gereklidir.</AlertDescription>
         </Alert>
+      </div>
+    );
+  }
+
+  if (canAccessPolicyOnly) {
+    return (
+      <div className="mx-auto max-w-5xl">
+        <h1 className="mb-6 text-2xl font-semibold">Settings — Policy</h1>
+        <PolicyTab />
       </div>
     );
   }

@@ -213,12 +213,33 @@ public class PolicyPackImportExportTests
         Assert.Contains(activations!, l => l.EntityId == imported.Id.ToString());
     }
 
+    [Fact]
+    public async Task Viewer_CannotAccessPackEndpoints_ReturnsForbidden()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var token = await CreateUserAndLoginAsync(client, adminToken, "viewer1", "Viewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var listResponse = await client.GetAsync("/api/policies/packs");
+        Assert.Equal(HttpStatusCode.Forbidden, listResponse.StatusCode);
+
+        var importResponse = await PostYamlAsync(client, "/api/policies/packs", ValidPackYaml);
+        Assert.Equal(HttpStatusCode.Forbidden, importResponse.StatusCode);
+
+        var activateResponse = await client.PostAsync($"/api/policies/packs/{Guid.NewGuid()}/activate", null);
+        Assert.Equal(HttpStatusCode.Forbidden, activateResponse.StatusCode);
+    }
+
     [Theory]
     [InlineData("Reviewer")]
     [InlineData("Approver")]
-    [InlineData("Viewer")]
-    public async Task NonAdminRoles_CannotAccessPackEndpoints_ReturnsForbidden(string role)
+    public async Task ReviewerAndApprover_CanListPacks_ButCannotImportOrActivate_ReturnsForbidden(string role)
     {
+        // QODR-0076 — GET /api/policies/packs was relaxed so a Reviewer can see which
+        // packs exist before proposing a PackActivation change-request; the mutating
+        // import/activate endpoints remain Admin-only.
         using var factory = new CustomWebApplicationFactory();
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
 
@@ -226,7 +247,7 @@ public class PolicyPackImportExportTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var listResponse = await client.GetAsync("/api/policies/packs");
-        Assert.Equal(HttpStatusCode.Forbidden, listResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
 
         var importResponse = await PostYamlAsync(client, "/api/policies/packs", ValidPackYaml);
         Assert.Equal(HttpStatusCode.Forbidden, importResponse.StatusCode);

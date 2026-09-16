@@ -1,6 +1,7 @@
 const CAN_MANAGE_PROJECTS_ROLES = new Set(["Admin", "Reviewer"]);
 const CAN_REVIEW_FINDINGS_ROLES = new Set(["Admin", "Reviewer", "Approver"]);
 const ADMIN_OR_APPROVER_ROLES = new Set(["Admin", "Approver"]);
+const CAN_ACCESS_SETTINGS_ROLES = new Set(["Admin", "Reviewer", "Approver"]);
 
 /**
  * Backend'in `Policies.AdminOrReviewer`'ıyla eşleşen UI görünürlük kuralı
@@ -28,4 +29,13 @@ export function canReviewFindings(role: string | undefined): boolean {
  */
 export function isAdminOrApprover(role: string | undefined): boolean {
   return role !== undefined && ADMIN_OR_APPROVER_ROLES.has(role);
+}
+
+/**
+ * QODR-0076 — Reviewer/Approver artık Settings'e (yalnızca Policy sekmesini
+ * görmek üzere) erişebilir; Users/Retention/Windows Agent hâlâ Admin-only
+ * kalır (bkz. `app/(app)/settings/page.tsx`).
+ */
+export function canAccessSettings(role: string | undefined): boolean {
+  return role !== undefined && CAN_ACCESS_SETTINGS_ROLES.has(role);
 }

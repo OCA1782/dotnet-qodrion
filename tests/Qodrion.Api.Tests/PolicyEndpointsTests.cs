@@ -122,12 +122,31 @@ public class PolicyEndpointsTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Viewer_CannotViewOrToggle_ReturnsForbidden()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var token = await CreateUserAndLoginAsync(client, adminToken, "viewer1", "Viewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var viewResponse = await client.GetAsync("/api/policies/active");
+        Assert.Equal(HttpStatusCode.Forbidden, viewResponse.StatusCode);
+
+        var toggleResponse = await client.PatchAsJsonAsync("/api/policies/rules/QD-DOTNET-SEC-001",
+            new UpdatePolicyRuleRequest(false, "Reason"));
+        Assert.Equal(HttpStatusCode.Forbidden, toggleResponse.StatusCode);
+    }
+
     [Theory]
     [InlineData("Reviewer")]
     [InlineData("Approver")]
-    [InlineData("Viewer")]
-    public async Task NonAdminRoles_CannotViewOrToggle_ReturnsForbidden(string role)
+    public async Task ReviewerAndApprover_CanViewActivePolicy_ButCannotToggle_ReturnsForbidden(string role)
     {
+        // QODR-0076 — GET /api/policies/active was relaxed to AdminOrReviewerOrApprover so
+        // a Reviewer/Approver has the context needed to propose/review a change-request;
+        // the mutating PATCH endpoint remains Admin-only.
         using var factory = new CustomWebApplicationFactory();
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
 
@@ -135,7 +154,7 @@ public class PolicyEndpointsTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var viewResponse = await client.GetAsync("/api/policies/active");
-        Assert.Equal(HttpStatusCode.Forbidden, viewResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, viewResponse.StatusCode);
 
         var toggleResponse = await client.PatchAsJsonAsync("/api/policies/rules/QD-DOTNET-SEC-001",
             new UpdatePolicyRuleRequest(false, "Reason"));

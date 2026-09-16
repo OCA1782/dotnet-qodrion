@@ -11,9 +11,13 @@ namespace Qodrion.Api.PolicyLite;
 /// <summary>
 /// v6.1 bölüm 10 — "Policy version görüntüleme: Var" ve "Rule
 /// enable/disable: Sınırlı, yalnızca Admin." Dokümanda bu endpoint'ler
-/// tanımlı değildi; bu görevde (QODR-0038) sıfırdan tasarlandı. Bölüm 4
-/// Settings ekranının Admin-only olması nedeniyle hem görüntüleme hem
-/// toggle Admin-only uygulanır.
+/// tanımlı değildi; bu görevde (QODR-0038) sıfırdan tasarlandı.
+/// QODR-0076'da (Web Console UI) `GET /api/policies/active` ve
+/// `GET /api/policies/packs`, Reviewer'ın bir değişiklik önermesi/
+/// Approver'ın bir öneriyi değerlendirmesi için gerekli bağlamı
+/// (hangi kural/pack var) görebilmesi amacıyla `AdminOrReviewerOrApprover`'a
+/// gevşetildi — tüm mutasyon endpoint'leri (`PATCH .../rules/{ruleId}`,
+/// `POST .../packs`, `POST .../packs/{id}/activate`) Admin-only kalır.
 /// </summary>
 public static class PolicyEndpoints
 {
@@ -30,7 +34,7 @@ public static class PolicyEndpoints
 
             var rules = pack.Rules.OrderBy(r => r.RuleId).Select(ToResponse).ToList();
             return Results.Ok(new ActivePolicyResponse(pack.Id, pack.Name, pack.Version, rules));
-        }).RequireAuthorization(Policies.AdminOnly);
+        }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
 
         app.MapPatch("/api/policies/rules/{ruleId}", async (
             string ruleId,
@@ -132,7 +136,7 @@ public static class PolicyEndpoints
                 .ToListAsync(cancellationToken);
 
             return Results.Ok(packs.Select(ToPackSummary).ToList());
-        }).RequireAuthorization(Policies.AdminOnly);
+        }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
 
         app.MapPost("/api/policies/packs/{id:guid}/activate", async (
             Guid id, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>

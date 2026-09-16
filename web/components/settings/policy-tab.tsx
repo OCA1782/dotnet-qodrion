@@ -9,28 +9,80 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { PolicyRuleResponse } from "@/lib/api";
-import { useActivePolicy, useUpdatePolicyRule } from "@/lib/queries/use-policy";
+import {
+  exportPolicyPack,
+  type ActivePolicyResponse,
+  type PolicyChangeRequestResponse,
+  type PolicyPackSummaryResponse,
+  type PolicyRuleResponse,
+} from "@/lib/api";
+import { useCurrentUser } from "@/lib/queries/use-current-user";
+import {
+  useActivatePolicyPack,
+  useActivePolicy,
+  useApprovePolicyChangeRequest,
+  useImportPolicyPack,
+  usePolicyChangeRequests,
+  usePolicyPacks,
+  useProposePackActivation,
+  useProposeRuleToggle,
+  useRejectPolicyChangeRequest,
+  useUpdatePolicyRule,
+} from "@/lib/queries/use-policy";
+
+const CHANGE_TYPE_LABELS: Record<string, string> = {
+  RuleToggle: "Kural Aç/Kapa",
+  PackActivation: "Pack Aktivasyonu",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  Pending: "Beklemede",
+  Approved: "Onaylandı",
+  Rejected: "Reddedildi",
+};
 
 export function PolicyTab() {
+  const currentUser = useCurrentUser();
+  const role = currentUser.data?.ok ? currentUser.data.data?.role : undefined;
+  const isAdmin = role === "Admin";
+  const isReviewer = role === "Reviewer";
+  const isApprover = role === "Approver";
+
   const policyQuery = useActivePolicy();
 
-  if (policyQuery.isLoading) {
-    return <Skeleton className="h-40 w-full" />;
-  }
-
-  if (!policyQuery.data?.ok || !policyQuery.data.data) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>{policyQuery.data?.message ?? "Policy yüklenemedi."}</AlertDescription>
-      </Alert>
-    );
-  }
-
-  const policy = policyQuery.data.data;
-
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
+      <PackManagementSection isAdmin={isAdmin} isReviewer={isReviewer} />
+
+      <div>
+        <h3 className="mb-2 text-sm font-medium text-muted-foreground">Aktif Pack Kuralları</h3>
+        {policyQuery.isLoading ? (
+          <Skeleton className="h-40 w-full" />
+        ) : !policyQuery.data?.ok || !policyQuery.data.data ? (
+          <Alert variant="destructive">
+            <AlertDescription>{policyQuery.data?.message ?? "Policy yüklenemedi."}</AlertDescription>
+          </Alert>
+        ) : (
+          <RulesTable policy={policyQuery.data.data} isAdmin={isAdmin} isReviewer={isReviewer} />
+        )}
+      </div>
+
+      <ChangeRequestsSection canReview={isAdmin || isApprover} />
+    </div>
+  );
+}
+
+function RulesTable({
+  policy,
+  isAdmin,
+  isReviewer,
+}: {
+  policy: ActivePolicyResponse;
+  isAdmin: boolean;
+  isReviewer: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground">
         Aktif pack: <span className="font-medium text-foreground">{policy.name}</span> (v{policy.version})
       </p>
@@ -45,12 +97,12 @@ export function PolicyTab() {
                 <TableHead>Severity</TableHead>
                 <TableHead>Title</TableHead>
                 <TableHead>Durum</TableHead>
-                <TableHead className="text-right">Aksiyon</TableHead>
+                {(isAdmin || isReviewer) && <TableHead className="text-right">Aksiyon</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {policy.rules.map((rule) => (
-                <RuleRow key={rule.id} rule={rule} />
+                <RuleRow key={rule.id} rule={rule} isAdmin={isAdmin} isReviewer={isReviewer} />
               ))}
             </TableBody>
           </Table>
@@ -60,11 +112,13 @@ export function PolicyTab() {
   );
 }
 
-function RuleRow({ rule }: { rule: PolicyRuleResponse }) {
+function RuleRow({ rule, isAdmin, isReviewer }: { rule: PolicyRuleResponse; isAdmin: boolean; isReviewer: boolean }) {
   const updateRule = useUpdatePolicyRule();
+  const proposeToggle = useProposeRuleToggle();
   const [disabling, setDisabling] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [proposed, setProposed] = useState(false);
 
   async function handleEnable() {
     setError(null);
@@ -89,6 +143,32 @@ function RuleRow({ rule }: { rule: PolicyRuleResponse }) {
     setReason("");
   }
 
+  async function handleProposeEnable() {
+    setError(null);
+    const result = await proposeToggle.mutateAsync({ ruleId: rule.ruleId, isEnabled: true });
+    if (!result.ok) {
+      setError(result.message ?? "Öneri oluşturulamadı.");
+      return;
+    }
+    setProposed(true);
+  }
+
+  async function handleProposeDisable() {
+    setError(null);
+    if (!reason.trim()) {
+      setError("Devre dışı bırakmayı önermek için bir gerekçe gereklidir.");
+      return;
+    }
+    const result = await proposeToggle.mutateAsync({ ruleId: rule.ruleId, isEnabled: false, reason: reason.trim() });
+    if (!result.ok) {
+      setError(result.message ?? "Öneri oluşturulamadı.");
+      return;
+    }
+    setDisabling(false);
+    setReason("");
+    setProposed(true);
+  }
+
   return (
     <TableRow>
       <TableCell className="font-mono text-xs">{rule.ruleId}</TableCell>
@@ -103,35 +183,318 @@ function RuleRow({ rule }: { rule: PolicyRuleResponse }) {
           <p className="mt-1 text-xs text-muted-foreground">{rule.disabledReason}</p>
         )}
         {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+        {proposed && <p className="mt-1 text-xs text-muted-foreground">Öneri gönderildi, onay bekliyor.</p>}
       </TableCell>
-      <TableCell className="text-right">
-        {!disabling ? (
-          rule.isEnabled ? (
-            <Button size="sm" variant="outline" onClick={() => setDisabling(true)}>
-              Disable
-            </Button>
+      {isAdmin && (
+        <TableCell className="text-right">
+          {!disabling ? (
+            rule.isEnabled ? (
+              <Button size="sm" variant="outline" onClick={() => setDisabling(true)}>
+                Disable
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={handleEnable} disabled={updateRule.isPending}>
+                Enable
+              </Button>
+            )
           ) : (
-            <Button size="sm" variant="outline" onClick={handleEnable} disabled={updateRule.isPending}>
-              Enable
-            </Button>
-          )
-        ) : (
-          <div className="flex items-center justify-end gap-2">
-            <Input
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Gerekçe"
-              className="h-8 w-48"
-            />
-            <Button size="sm" variant="outline" onClick={() => setDisabling(false)}>
-              Vazgeç
-            </Button>
-            <Button size="sm" variant="destructive" onClick={handleConfirmDisable} disabled={updateRule.isPending}>
-              Onayla
+            <div className="flex items-center justify-end gap-2">
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Gerekçe" className="h-8 w-48" />
+              <Button size="sm" variant="outline" onClick={() => setDisabling(false)}>
+                Vazgeç
+              </Button>
+              <Button size="sm" variant="destructive" onClick={handleConfirmDisable} disabled={updateRule.isPending}>
+                Onayla
+              </Button>
+            </div>
+          )}
+        </TableCell>
+      )}
+      {isReviewer && (
+        <TableCell className="text-right">
+          {!disabling ? (
+            rule.isEnabled ? (
+              <Button size="sm" variant="outline" onClick={() => setDisabling(true)} disabled={proposeToggle.isPending}>
+                Devre Dışı Bırakmayı Öner
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline" onClick={handleProposeEnable} disabled={proposeToggle.isPending}>
+                Etkinleştirmeyi Öner
+              </Button>
+            )
+          ) : (
+            <div className="flex items-center justify-end gap-2">
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Gerekçe" className="h-8 w-48" />
+              <Button size="sm" variant="outline" onClick={() => setDisabling(false)}>
+                Vazgeç
+              </Button>
+              <Button size="sm" variant="secondary" onClick={handleProposeDisable} disabled={proposeToggle.isPending}>
+                Öner
+              </Button>
+            </div>
+          )}
+        </TableCell>
+      )}
+    </TableRow>
+  );
+}
+
+function PackManagementSection({ isAdmin, isReviewer }: { isAdmin: boolean; isReviewer: boolean }) {
+  const packsQuery = usePolicyPacks();
+  const activatePack = useActivatePolicyPack();
+  const proposeActivation = useProposePackActivation();
+  const importPack = useImportPolicyPack();
+  const [yaml, setYaml] = useState("");
+  const [importError, setImportError] = useState<string | null>(null);
+  const [exported, setExported] = useState<{ packId: string; text: string } | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  if (packsQuery.isLoading) {
+    return <Skeleton className="h-24 w-full" />;
+  }
+
+  if (!packsQuery.data?.ok || !packsQuery.data.data) {
+    return null;
+  }
+
+  const packs = packsQuery.data.data;
+
+  async function handleActivate(id: string) {
+    await activatePack.mutateAsync(id);
+  }
+
+  async function handleProposeActivation(id: string) {
+    await proposeActivation.mutateAsync(id);
+  }
+
+  async function handleExport(id: string) {
+    setExportError(null);
+    const result = await exportPolicyPack(id);
+    if (!result.ok || result.text === null) {
+      setExportError(result.message ?? "Pack dışa aktarılamadı.");
+      return;
+    }
+    setExported({ packId: id, text: result.text });
+  }
+
+  async function handleImport() {
+    setImportError(null);
+    if (!yaml.trim()) {
+      setImportError("İçe aktarmak için bir YAML gövdesi gereklidir.");
+      return;
+    }
+    const result = await importPack.mutateAsync(yaml);
+    if (!result.ok) {
+      setImportError(result.message ?? "Pack içe aktarılamadı.");
+      return;
+    }
+    setYaml("");
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-medium text-muted-foreground">Policy Pack&apos;leri</h3>
+
+      <Card>
+        <CardContent className="px-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Ad</TableHead>
+                <TableHead>Sürüm</TableHead>
+                <TableHead>Durum</TableHead>
+                <TableHead className="text-right">Aksiyon</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {packs.map((pack) => (
+                <TableRow key={pack.id}>
+                  <TableCell>{pack.name}</TableCell>
+                  <TableCell>{pack.version}</TableCell>
+                  <TableCell>
+                    <Badge variant={pack.isActive ? "default" : "outline"}>{pack.isActive ? "Aktif" : "Pasif"}</Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      {isAdmin && (
+                        <Button size="sm" variant="outline" onClick={() => handleExport(pack.id)}>
+                          Dışa Aktar
+                        </Button>
+                      )}
+                      {isAdmin && !pack.isActive && (
+                        <Button size="sm" onClick={() => handleActivate(pack.id)} disabled={activatePack.isPending}>
+                          Aktive Et
+                        </Button>
+                      )}
+                      {isReviewer && !pack.isActive && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleProposeActivation(pack.id)}
+                          disabled={proposeActivation.isPending}
+                        >
+                          Aktivasyon Öner
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      {exportError && (
+        <Alert variant="destructive">
+          <AlertDescription>{exportError}</AlertDescription>
+        </Alert>
+      )}
+
+      {exported && (
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-muted-foreground">Dışa aktarılan YAML</p>
+            <Button size="sm" variant="ghost" onClick={() => setExported(null)}>
+              Kapat
             </Button>
           </div>
+          <pre className="max-h-64 overflow-auto rounded-md border bg-muted p-3 text-xs">{exported.text}</pre>
+        </div>
+      )}
+
+      {isAdmin && (
+        <div className="flex flex-col gap-2 pt-2">
+          <p className="text-sm font-medium text-muted-foreground">Yeni Pack İçe Aktar</p>
+          <textarea
+            value={yaml}
+            onChange={(e) => setYaml(e.target.value)}
+            placeholder={"name: My Custom Pack\nversion: \"1.0\"\nrules:\n  - ruleId: QD-CUSTOM-001\n    category: Security\n    severity: High\n    title: ...\n    enabled: true"}
+            rows={8}
+            className="border-input w-full rounded-md border bg-transparent px-3 py-2 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+          />
+          {importError && <p className="text-xs text-destructive">{importError}</p>}
+          <div>
+            <Button size="sm" onClick={handleImport} disabled={importPack.isPending}>
+              İçe Aktar
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChangeRequestsSection({ canReview }: { canReview: boolean }) {
+  const query = usePolicyChangeRequests();
+
+  return (
+    <div>
+      <h3 className="mb-2 text-sm font-medium text-muted-foreground">Bekleyen Öneriler</h3>
+      {query.isLoading ? (
+        <Skeleton className="h-24 w-full" />
+      ) : !query.data?.ok || !query.data.data ? (
+        <Alert variant="destructive">
+          <AlertDescription>{query.data?.message ?? "Öneriler yüklenemedi."}</AlertDescription>
+        </Alert>
+      ) : query.data.data.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Bekleyen öneri yok.</p>
+      ) : (
+        <Card>
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tür</TableHead>
+                  <TableHead>Hedef</TableHead>
+                  <TableHead>Durum</TableHead>
+                  <TableHead>Oluşturulma</TableHead>
+                  {canReview && <TableHead className="text-right">Aksiyon</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {query.data.data.map((request) => (
+                  <ChangeRequestRow key={request.id} request={request} canReview={canReview} />
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ChangeRequestRow({ request, canReview }: { request: PolicyChangeRequestResponse; canReview: boolean }) {
+  const approve = useApprovePolicyChangeRequest();
+  const reject = useRejectPolicyChangeRequest();
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const isPending = request.status === "Pending";
+
+  async function handleApprove() {
+    setError(null);
+    const result = await approve.mutateAsync(request.id);
+    if (!result.ok) {
+      setError(result.message ?? "Öneri onaylanamadı.");
+    }
+  }
+
+  async function handleConfirmReject() {
+    setError(null);
+    if (!reason.trim()) {
+      setError("Reddetmek için bir gerekçe gereklidir.");
+      return;
+    }
+    const result = await reject.mutateAsync({ id: request.id, reason: reason.trim() });
+    if (!result.ok) {
+      setError(result.message ?? "Öneri reddedilemedi.");
+      return;
+    }
+    setRejecting(false);
+    setReason("");
+  }
+
+  return (
+    <TableRow>
+      <TableCell>{CHANGE_TYPE_LABELS[request.type] ?? request.type}</TableCell>
+      <TableCell className="font-mono text-xs">{request.targetId}</TableCell>
+      <TableCell>
+        <Badge variant={request.status === "Approved" ? "default" : request.status === "Rejected" ? "secondary" : "outline"}>
+          {STATUS_LABELS[request.status] ?? request.status}
+        </Badge>
+        {request.status === "Rejected" && request.rejectionReason && (
+          <p className="mt-1 text-xs text-muted-foreground">{request.rejectionReason}</p>
         )}
+        {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
       </TableCell>
+      <TableCell className="text-xs text-muted-foreground">{new Date(request.createdAtUtc).toLocaleString("tr-TR")}</TableCell>
+      {canReview && (
+        <TableCell className="text-right">
+          {!isPending ? null : !rejecting ? (
+            <div className="flex items-center justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
+                Reddet
+              </Button>
+              <Button size="sm" onClick={handleApprove} disabled={approve.isPending}>
+                Onayla
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-end gap-2">
+              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Gerekçe" className="h-8 w-48" />
+              <Button size="sm" variant="outline" onClick={() => setRejecting(false)}>
+                Vazgeç
+              </Button>
+              <Button size="sm" variant="destructive" onClick={handleConfirmReject} disabled={reject.isPending}>
+                Onayla
+              </Button>
+            </div>
+          )}
+        </TableCell>
+      )}
     </TableRow>
   );
 }
