@@ -599,6 +599,20 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.WindowsAgentStatus", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("LastHeartbeatAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("WindowsAgentStatuses");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Finding", b =>
                 {
                     b.HasOne("Qodrion.Api.Data.Entities.ScanRun", "ScanRun")

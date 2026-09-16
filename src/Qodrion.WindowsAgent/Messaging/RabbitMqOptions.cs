@@ -19,4 +19,7 @@ public class RabbitMqOptions
 
     public const string WindowsAgentBuildRequestedQueue = "windowsagent.build.requested";
     public const string WindowsAgentBuildCompletedQueue = "windowsagent.build.completed";
+
+    /// <summary>QODR-0069 — Api'nin Agent'ın "bağlı" olduğunu bilmesi için periyodik heartbeat.</summary>
+    public const string WindowsAgentHeartbeatQueue = "windowsagent.heartbeat";
 }

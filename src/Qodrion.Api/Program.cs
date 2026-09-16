@@ -16,6 +16,7 @@ using Qodrion.Api.Reports;
 using Qodrion.Api.Risk;
 using Qodrion.Api.Scans;
 using Qodrion.Api.Users;
+using Qodrion.Api.WindowsAgent;
 using QuestPDF.Infrastructure;
 
 QuestPDF.Settings.License = LicenseType.Community;
@@ -92,6 +93,8 @@ builder.Services.AddHostedService<ReportRetentionJob>();
 builder.Services.AddSingleton<IAiProvider, StubAiProvider>();
 builder.Services.AddHostedService<PromptRunRetentionJob>();
 
+builder.Services.AddHostedService<WindowsAgentHeartbeatConsumer>();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -127,6 +130,7 @@ app.MapPolicyEndpoints();
 app.MapAiEndpoints();
 app.MapRemediationPlanEndpoints();
 app.MapPatchRunEndpoints();
+app.MapWindowsAgentEndpoints();
 
 app.Run();
 

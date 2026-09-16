@@ -374,3 +374,75 @@ export function listAuditLogs(filters: AuditLogFilters = {}) {
   const qs = params.toString();
   return apiFetch<AuditLogResponse[]>(`/api/audit-logs${qs ? `?${qs}` : ""}`);
 }
+
+export type UserResponse = {
+  id: string;
+  displayName: string;
+  username: string;
+  role: string;
+  status: string;
+  createdAtUtc: string;
+};
+
+export function listUsers() {
+  return apiFetch<UserResponse[]>("/api/users");
+}
+
+export function createUser(input: { displayName: string; username: string; password: string; role: string }) {
+  return apiFetch<UserResponse>("/api/users", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateUserRole(id: string, role: string) {
+  return apiFetch<UserResponse>(`/api/users/${id}/role`, {
+    method: "PATCH",
+    body: JSON.stringify({ role }),
+  });
+}
+
+export function updateUserStatus(id: string, status: string) {
+  return apiFetch<UserResponse>(`/api/users/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export type PolicyRuleResponse = {
+  id: string;
+  ruleId: string;
+  category: string;
+  severity: string;
+  title: string;
+  isEnabled: boolean;
+  disabledReason: string | null;
+  disabledAtUtc: string | null;
+};
+
+export type ActivePolicyResponse = {
+  policyPackId: string;
+  name: string;
+  version: string;
+  rules: PolicyRuleResponse[];
+};
+
+export function getActivePolicy() {
+  return apiFetch<ActivePolicyResponse>("/api/policies/active");
+}
+
+export function updatePolicyRule(ruleId: string, input: { isEnabled: boolean; reason?: string }) {
+  return apiFetch<PolicyRuleResponse>(`/api/policies/rules/${ruleId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ isEnabled: input.isEnabled, reason: input.reason ?? null }),
+  });
+}
+
+export type WindowsAgentStatusResponse = {
+  connected: boolean;
+  lastHeartbeatAtUtc: string | null;
+};
+
+export function getWindowsAgentStatus() {
+  return apiFetch<WindowsAgentStatusResponse>("/api/windows-agent/status");
+}

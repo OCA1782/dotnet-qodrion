@@ -17,4 +17,7 @@ public class RabbitMqOptions
 
     public const string RemediationDryRunRequestedQueue = "remediation.dryrun.requested";
     public const string RemediationDryRunCompletedQueue = "remediation.dryrun.completed";
+
+    /// <summary>QODR-0069 — Windows Agent'tan gelen periyodik heartbeat sinyali.</summary>
+    public const string WindowsAgentHeartbeatQueue = "windowsagent.heartbeat";
 }

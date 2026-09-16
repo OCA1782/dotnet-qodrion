@@ -20,6 +20,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<PromptRun> PromptRuns => Set<PromptRun>();
     public DbSet<RemediationPlan> RemediationPlans => Set<RemediationPlan>();
     public DbSet<PatchRun> PatchRuns => Set<PatchRun>();
+    public DbSet<WindowsAgentStatus> WindowsAgentStatuses => Set<WindowsAgentStatus>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -210,6 +211,11 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(p => p.RemediationPlanId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(p => new { p.RemediationPlanId, p.Status });
+        });
+
+        modelBuilder.Entity<WindowsAgentStatus>(entity =>
+        {
+            entity.HasKey(w => w.Id);
         });
     }
 

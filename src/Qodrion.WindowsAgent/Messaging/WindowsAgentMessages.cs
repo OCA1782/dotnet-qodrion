@@ -16,3 +16,11 @@ public record WindowsAgentBuildRequested(Guid ScanRunId, string ProjectPath);
 /// özetidir — asla ham kaynak kod satırı içermez.
 /// </summary>
 public record WindowsAgentBuildCompleted(Guid ScanRunId, string Status, int ErrorCount, string? DiagnosticsSummary);
+
+/// <summary>
+/// QODR-0069 — Agent, Api'ye doğrudan HTTP ile konuşmaz (yalnızca
+/// RabbitMQ üzerinden). Api'nin Agent'ın bağlı/görülebilir olup
+/// olmadığını bilmesi için periyodik olarak yayınlanan tek yönlü bir
+/// sinyal; bir ".completed" karşılığı yoktur.
+/// </summary>
+public record WindowsAgentHeartbeat(DateTime SentAtUtc);

@@ -46,6 +46,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   const user = currentUser.data?.ok ? currentUser.data.data : null;
   const canViewAuditLogs = isAdminOrApprover(user?.role);
+  const isAdmin = user?.role === "Admin";
 
   return (
     <div className="flex min-h-screen">
@@ -64,6 +65,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
             >
               Audit Log
+            </Link>
+          )}
+          {isAdmin && (
+            <Link
+              href="/settings"
+              className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+            >
+              Settings
             </Link>
           )}
         </nav>
