@@ -174,6 +174,55 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("PatchRuns");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyChangeRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ProposedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProposedChangeJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Status");
+
+                    b.ToTable("PolicyChangeRequests");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyPack", b =>
                 {
                     b.Property<Guid>("Id")
@@ -633,6 +682,17 @@ namespace Qodrion.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("RemediationPlan");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyChangeRequest", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.PolicyPack", b =>

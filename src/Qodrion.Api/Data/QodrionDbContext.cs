@@ -17,6 +17,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<PolicyPack> PolicyPacks => Set<PolicyPack>();
     public DbSet<PolicyRule> PolicyRules => Set<PolicyRule>();
+    public DbSet<PolicyChangeRequest> PolicyChangeRequests => Set<PolicyChangeRequest>();
     public DbSet<PromptRun> PromptRuns => Set<PromptRun>();
     public DbSet<RemediationPlan> RemediationPlans => Set<RemediationPlan>();
     public DbSet<PatchRun> PatchRuns => Set<PatchRun>();
@@ -165,6 +166,22 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(r => r.PolicyPackId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(r => new { r.PolicyPackId, r.RuleId }).IsUnique();
+        });
+
+        modelBuilder.Entity<PolicyChangeRequest>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.Type).HasConversion<string>();
+            entity.Property(r => r.TargetId).IsRequired().HasMaxLength(100);
+            entity.Property(r => r.ProposedChangeJson).IsRequired();
+            entity.Property(r => r.Status).HasConversion<string>();
+            entity.Property(r => r.RejectionReason).HasMaxLength(1000);
+            entity
+                .HasOne(r => r.Tenant)
+                .WithMany()
+                .HasForeignKey(r => r.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(r => new { r.TenantId, r.Status });
         });
 
         modelBuilder.Entity<PromptRun>(entity =>

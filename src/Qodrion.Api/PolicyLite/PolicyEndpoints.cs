@@ -60,20 +60,7 @@ public static class PolicyEndpoints
 
             var actorId = principal.GetUserId();
 
-            if (request.IsEnabled)
-            {
-                rule.IsEnabled = true;
-                rule.DisabledReason = null;
-                rule.DisabledAtUtc = null;
-                rule.DisabledByUserId = null;
-            }
-            else
-            {
-                rule.IsEnabled = false;
-                rule.DisabledReason = request.Reason;
-                rule.DisabledAtUtc = DateTime.UtcNow;
-                rule.DisabledByUserId = actorId;
-            }
+            ApplyRuleToggle(rule, request.IsEnabled, request.Reason, actorId);
 
             await db.SaveChangesAsync(cancellationToken);
 
@@ -158,15 +145,7 @@ public static class PolicyEndpoints
                 return Results.NotFound();
             }
 
-            var previouslyActive = await db.PolicyPacks
-                .Where(p => p.TenantId == tenant.Id && p.IsActive && p.Id != id)
-                .ToListAsync(cancellationToken);
-            foreach (var pack in previouslyActive)
-            {
-                pack.IsActive = false;
-            }
-
-            targetPack.IsActive = true;
+            await ActivatePackAsync(db, tenant.Id, targetPack, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
 
             var actorId = principal.GetUserId();
@@ -190,6 +169,189 @@ public static class PolicyEndpoints
             var yaml = PolicyPackYamlSerializer.ToYaml(pack);
             return Results.Text(yaml, "application/x-yaml");
         }).RequireAuthorization(Policies.AdminOnly);
+
+        // QODR-0075 — v6.1 bölüm 10 "policy diff + approval workflow" +
+        // "rol bazlı policy approval". Admin/Reviewer bir rule-toggle veya
+        // pack-activation değişikliği önerir (hemen uygulanmaz); Admin/
+        // Approver (öneriyi yapan kullanıcı hariç — four-eyes) onaylayınca
+        // `ApplyRuleToggle`/`ActivatePackAsync` gerçekten çalıştırılır.
+        // Yukarıdaki doğrudan `PATCH .../rules/{ruleId}` ve `POST
+        // .../packs/{id}/activate` endpoint'leri bilinçli olarak Admin için
+        // hâlâ anında çalışır (acil durum/override yetkisi).
+        app.MapPost("/api/policies/change-requests", async (
+            CreatePolicyChangeRequestRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
+        {
+            if (!Enum.TryParse<PolicyChangeType>(request.Type, ignoreCase: true, out var type))
+            {
+                return Results.BadRequest(new { message = $"Unknown change type: '{request.Type}'." });
+            }
+
+            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            string targetId;
+            string proposedChangeJson;
+
+            if (type == PolicyChangeType.RuleToggle)
+            {
+                if (string.IsNullOrWhiteSpace(request.RuleId) || request.IsEnabled is null)
+                {
+                    return Results.BadRequest(new { message = "'ruleId' and 'isEnabled' are required for a RuleToggle change." });
+                }
+
+                if (!request.IsEnabled.Value && string.IsNullOrWhiteSpace(request.Reason))
+                {
+                    return Results.BadRequest(new { message = "Reason is required to propose disabling a rule." });
+                }
+
+                var activePack = await GetActivePackAsync(db, tenant.Id, cancellationToken);
+                if (activePack is null || activePack.Rules.All(r => r.RuleId != request.RuleId))
+                {
+                    return Results.NotFound(new { message = $"Rule '{request.RuleId}' was not found in the active policy pack." });
+                }
+
+                targetId = request.RuleId;
+                proposedChangeJson = JsonSerializer.Serialize(new RuleToggleChange(request.IsEnabled.Value, request.Reason));
+            }
+            else
+            {
+                if (request.PolicyPackId is null)
+                {
+                    return Results.BadRequest(new { message = "'policyPackId' is required for a PackActivation change." });
+                }
+
+                var packExists = await db.PolicyPacks.AnyAsync(
+                    p => p.Id == request.PolicyPackId && p.TenantId == tenant.Id, cancellationToken);
+                if (!packExists)
+                {
+                    return Results.NotFound();
+                }
+
+                targetId = request.PolicyPackId.Value.ToString();
+                proposedChangeJson = "{}";
+            }
+
+            var actorId = principal.GetUserId();
+            var changeRequest = new PolicyChangeRequest
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenant.Id,
+                Type = type,
+                TargetId = targetId,
+                ProposedChangeJson = proposedChangeJson,
+                ProposedByUserId = actorId,
+            };
+
+            db.PolicyChangeRequests.Add(changeRequest);
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.LogAsync(tenant.Id, "PolicyChangeRequested", nameof(PolicyChangeRequest), changeRequest.Id.ToString(), actorId,
+                metadata: new { Type = type.ToString(), targetId });
+
+            return Results.Created($"/api/policies/change-requests/{changeRequest.Id}", ToChangeRequestResponse(changeRequest));
+        }).RequireAuthorization(Policies.AdminOrReviewer);
+
+        app.MapGet("/api/policies/change-requests", async (QodrionDbContext db, CancellationToken cancellationToken) =>
+        {
+            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            var requests = await db.PolicyChangeRequests
+                .Where(r => r.TenantId == tenant.Id)
+                .OrderByDescending(r => r.CreatedAtUtc)
+                .ToListAsync(cancellationToken);
+
+            return Results.Ok(requests.Select(ToChangeRequestResponse).ToList());
+        }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
+
+        app.MapPost("/api/policies/change-requests/{id:guid}/approve", async (
+            Guid id, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
+        {
+            var changeRequest = await db.PolicyChangeRequests.FindAsync([id], cancellationToken);
+            if (changeRequest is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (changeRequest.Status != PolicyChangeRequestStatus.Pending)
+            {
+                return Results.Conflict(new { message = $"Change request is not pending (status: {changeRequest.Status})." });
+            }
+
+            var actorId = principal.GetUserId();
+            if (actorId is not null && actorId == changeRequest.ProposedByUserId)
+            {
+                return Results.BadRequest(new { message = "You cannot approve a change request you proposed yourself." });
+            }
+
+            if (changeRequest.Type == PolicyChangeType.RuleToggle)
+            {
+                var proposed = JsonSerializer.Deserialize<RuleToggleChange>(changeRequest.ProposedChangeJson)!;
+                var pack = await GetActivePackAsync(db, changeRequest.TenantId, cancellationToken);
+                var rule = pack?.Rules.FirstOrDefault(r => r.RuleId == changeRequest.TargetId);
+                if (rule is null)
+                {
+                    return Results.Conflict(new { message = "Target rule no longer exists in the active policy pack." });
+                }
+
+                ApplyRuleToggle(rule, proposed.IsEnabled, proposed.Reason, actorId);
+                await audit.LogAsync(changeRequest.TenantId,
+                    proposed.IsEnabled ? "PolicyRuleEnabled" : "PolicyRuleDisabled",
+                    nameof(PolicyRule), rule.Id.ToString(), actorId, metadata: new { rule.RuleId, proposed.Reason });
+            }
+            else
+            {
+                var targetPackId = Guid.Parse(changeRequest.TargetId);
+                var targetPack = await db.PolicyPacks
+                    .FirstOrDefaultAsync(p => p.Id == targetPackId && p.TenantId == changeRequest.TenantId, cancellationToken);
+                if (targetPack is null)
+                {
+                    return Results.Conflict(new { message = "Target policy pack no longer exists." });
+                }
+
+                await ActivatePackAsync(db, changeRequest.TenantId, targetPack, cancellationToken);
+                await audit.LogAsync(changeRequest.TenantId, "PolicyPackActivated", nameof(PolicyPack), targetPack.Id.ToString(), actorId,
+                    metadata: new { targetPack.Name, targetPack.Version });
+            }
+
+            changeRequest.Status = PolicyChangeRequestStatus.Approved;
+            changeRequest.ReviewedByUserId = actorId;
+            changeRequest.ReviewedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.LogAsync(changeRequest.TenantId, "PolicyChangeApproved", nameof(PolicyChangeRequest), changeRequest.Id.ToString(), actorId);
+
+            return Results.Ok(ToChangeRequestResponse(changeRequest));
+        }).RequireAuthorization(Policies.AdminOrApprover);
+
+        app.MapPost("/api/policies/change-requests/{id:guid}/reject", async (
+            Guid id, RejectPolicyChangeRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
+        {
+            var changeRequest = await db.PolicyChangeRequests.FindAsync([id], cancellationToken);
+            if (changeRequest is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (changeRequest.Status != PolicyChangeRequestStatus.Pending)
+            {
+                return Results.Conflict(new { message = $"Change request is not pending (status: {changeRequest.Status})." });
+            }
+
+            if (string.IsNullOrWhiteSpace(request.Reason))
+            {
+                return Results.BadRequest(new { message = "Reason is required to reject a change request." });
+            }
+
+            var actorId = principal.GetUserId();
+
+            changeRequest.Status = PolicyChangeRequestStatus.Rejected;
+            changeRequest.RejectionReason = request.Reason;
+            changeRequest.ReviewedByUserId = actorId;
+            changeRequest.ReviewedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.LogAsync(changeRequest.TenantId, "PolicyChangeRejected", nameof(PolicyChangeRequest), changeRequest.Id.ToString(), actorId,
+                metadata: new { request.Reason });
+
+            return Results.Ok(ToChangeRequestResponse(changeRequest));
+        }).RequireAuthorization(Policies.AdminOrApprover);
     }
 
     private static async Task<PolicyPack?> GetActivePackAsync(QodrionDbContext db, Guid tenantId, CancellationToken cancellationToken) =>
@@ -215,4 +377,51 @@ public static class PolicyEndpoints
             rule.DisabledReason,
             rule.DisabledAtUtc);
     }
+
+    /// <summary>QODR-0038/0075 — hem doğrudan `PATCH .../rules/{ruleId}` hem onaylanan bir change-request tarafından paylaşılır.</summary>
+    private static void ApplyRuleToggle(PolicyRule rule, bool isEnabled, string? reason, Guid? actorId)
+    {
+        if (isEnabled)
+        {
+            rule.IsEnabled = true;
+            rule.DisabledReason = null;
+            rule.DisabledAtUtc = null;
+            rule.DisabledByUserId = null;
+        }
+        else
+        {
+            rule.IsEnabled = false;
+            rule.DisabledReason = reason;
+            rule.DisabledAtUtc = DateTime.UtcNow;
+            rule.DisabledByUserId = actorId;
+        }
+    }
+
+    /// <summary>QODR-0074/0075 — hem doğrudan `POST .../packs/{id}/activate` hem onaylanan bir change-request tarafından paylaşılır.</summary>
+    private static async Task ActivatePackAsync(QodrionDbContext db, Guid tenantId, PolicyPack targetPack, CancellationToken cancellationToken)
+    {
+        var previouslyActive = await db.PolicyPacks
+            .Where(p => p.TenantId == tenantId && p.IsActive && p.Id != targetPack.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var pack in previouslyActive)
+        {
+            pack.IsActive = false;
+        }
+
+        targetPack.IsActive = true;
+    }
+
+    /// <summary>QODR-0075 — `PolicyChangeRequest.ProposedChangeJson`'ın `RuleToggle` şekli.</summary>
+    private sealed record RuleToggleChange(bool IsEnabled, string? Reason);
+
+    private static PolicyChangeRequestResponse ToChangeRequestResponse(PolicyChangeRequest request) => new(
+        request.Id,
+        request.Type.ToString(),
+        request.TargetId,
+        request.Status.ToString(),
+        request.ProposedByUserId,
+        request.CreatedAtUtc,
+        request.ReviewedByUserId,
+        request.ReviewedAtUtc,
+        request.RejectionReason);
 }
