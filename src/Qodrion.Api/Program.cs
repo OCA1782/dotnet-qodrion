@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Qodrion.Api.Ai;
 using Qodrion.Api.Audit;
@@ -90,7 +91,24 @@ builder.Services.AddSingleton<ReportGenerationQueue>();
 builder.Services.AddHostedService<ReportGenerationWorker>();
 builder.Services.AddHostedService<ReportRetentionJob>();
 
-builder.Services.AddSingleton<IAiProvider, StubAiProvider>();
+// QODR-0071 — sağlayıcı seçimi `IOptions<AiOptions>` üzerinden, IAiProvider
+// ilk çözümlendiğinde (host tamamen kurulduktan sonra) tembel olarak
+// yapılır — `builder.Configuration`'ı burada senkron okuyup karar vermek,
+// `WebApplicationFactory` tabanlı testlerin `ConfigureAppConfiguration` ile
+// eklediği override'ların henüz görünür olmaması riskini taşır. Bu ayrıca
+// `AnthropicAiProvider`'ın yalnızca gerçekten seçildiğinde (API anahtarı
+// zorunluluğu dahil) inşa edilmesini sağlar — Stub varsayılanken hiç
+// oluşturulmaz.
+builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
+builder.Services.AddSingleton<StubAiProvider>();
+builder.Services.AddSingleton<AnthropicAiProvider>();
+builder.Services.AddSingleton<IAiProvider>(sp =>
+{
+    var aiOptions = sp.GetRequiredService<IOptions<AiOptions>>().Value;
+    return string.Equals(aiOptions.Provider, AiOptions.AnthropicProvider, StringComparison.OrdinalIgnoreCase)
+        ? sp.GetRequiredService<AnthropicAiProvider>()
+        : sp.GetRequiredService<StubAiProvider>();
+});
 builder.Services.AddHostedService<PromptRunRetentionJob>();
 
 builder.Services.AddHostedService<WindowsAgentHeartbeatConsumer>();

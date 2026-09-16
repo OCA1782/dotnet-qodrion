@@ -13,7 +13,8 @@ public static class AiEndpoints
     public static void MapAiEndpoints(this WebApplication app)
     {
         app.MapPost("/api/ai/explain-finding", async (
-            ExplainFindingRequest request, QodrionDbContext db, IAiProvider aiProvider, CancellationToken cancellationToken) =>
+            ExplainFindingRequest request, QodrionDbContext db, IAiProvider aiProvider,
+            ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
             if (!await db.Findings.AnyAsync(f => f.Id == request.FindingId, cancellationToken))
             {
@@ -22,7 +23,11 @@ public static class AiEndpoints
 
             var contextResult = await AiContextBuilder.BuildAsync(db, request.FindingId, cancellationToken);
             var template = PromptTemplateRegistry.BuildExplainFindingPrompt(contextResult.Context);
-            var completion = await aiProvider.CompleteAsync(template.PromptText, cancellationToken);
+            var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
+            if (completion is null)
+            {
+                return ProviderUnavailableResult();
+            }
             var status = AiResponseValidator.Validate(completion.Text, contextResult.Context);
 
             var promptRun = await PersistPromptRunAsync(
@@ -32,7 +37,8 @@ public static class AiEndpoints
         }).RequireAuthorization();
 
         app.MapPost("/api/ai/suggest-remediation", async (
-            SuggestRemediationRequest request, QodrionDbContext db, IAiProvider aiProvider, CancellationToken cancellationToken) =>
+            SuggestRemediationRequest request, QodrionDbContext db, IAiProvider aiProvider,
+            ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
             if (!await db.Findings.AnyAsync(f => f.Id == request.FindingId, cancellationToken))
             {
@@ -41,7 +47,11 @@ public static class AiEndpoints
 
             var contextResult = await AiContextBuilder.BuildAsync(db, request.FindingId, cancellationToken);
             var template = PromptTemplateRegistry.BuildSuggestRemediationPrompt(contextResult.Context);
-            var completion = await aiProvider.CompleteAsync(template.PromptText, cancellationToken);
+            var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
+            if (completion is null)
+            {
+                return ProviderUnavailableResult();
+            }
             var status = AiResponseValidator.Validate(completion.Text, contextResult.Context);
 
             var promptRun = await PersistPromptRunAsync(
@@ -51,7 +61,8 @@ public static class AiEndpoints
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         app.MapPost("/api/ai/generate-report-narrative", async (
-            GenerateReportNarrativeRequest request, QodrionDbContext db, IAiProvider aiProvider, CancellationToken cancellationToken) =>
+            GenerateReportNarrativeRequest request, QodrionDbContext db, IAiProvider aiProvider,
+            ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
             if (!await db.ScanRuns.AnyAsync(s => s.Id == request.ScanRunId, cancellationToken))
             {
@@ -78,7 +89,11 @@ public static class AiEndpoints
             var redactionApplied = contextResults.Any(r => r.RedactionApplied);
 
             var template = PromptTemplateRegistry.BuildGenerateReportNarrativePrompt(contexts);
-            var completion = await aiProvider.CompleteAsync(template.PromptText, cancellationToken);
+            var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
+            if (completion is null)
+            {
+                return ProviderUnavailableResult();
+            }
             var status = AiResponseValidator.Validate(completion.Text, contexts);
 
             var promptRun = await PersistPromptRunAsync(
@@ -146,4 +161,32 @@ public static class AiEndpoints
     private static PromptRunResponse ToResponse(PromptRun p) => new(
         p.Id, p.TemplateId, p.TemplateVersion, p.Model, p.TokenCount, p.ContextHash, p.ResponseHash,
         p.RedactionApplied, p.Status.ToString(), p.CreatedAtUtc);
+
+    /// <summary>
+    /// QODR-0071 — sağlayıcıdan bağımsız tek bir hata sınırı: bir gerçek
+    /// AI sağlayıcısı (`AnthropicAiProvider`) ağ/kimlik doğrulama/rate
+    /// limit gibi nedenlerle fırlatabilir; `StubAiProvider` asla fırlatmaz
+    /// ama aynı yoldan geçer. Ham exception/stack trace hiçbir zaman HTTP
+    /// yanıtına sızmaz — yalnızca loglanır, çağırana `null` döner.
+    /// </summary>
+    private static async Task<AiCompletionResult?> TryCompleteAsync(
+        IAiProvider aiProvider, string prompt, ILogger logger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await aiProvider.CompleteAsync(prompt, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "AI sağlayıcı çağrısı başarısız oldu.");
+            return null;
+        }
+    }
+
+    private static IResult ProviderUnavailableResult() => Results.Problem(
+        title: "AI sağlayıcısına şu anda ulaşılamıyor.",
+        statusCode: StatusCodes.Status502BadGateway);
 }
+
+/// <summary>Yalnızca `ILogger&lt;T&gt;` kategori adı için kullanılan işaretçi tip.</summary>
+public sealed class AiEndpointsLogCategory;
