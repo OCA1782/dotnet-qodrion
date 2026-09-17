@@ -23,7 +23,8 @@ public class PdfReportRendererTests
         new TechnicalDebtSection([]),
         new RemediationPlanSection([new RemediationItem("QD-DOTNET-SEC-001", "Hardcoded secret", "Critical", "Move to vault.")]),
         new EvidenceAppendixSection([new EvidenceRow("QD-DOTNET-SEC-001", "src/Settings.cs", 10, 10, "regex-match", "hash", "GitleaksSecretScanner")]),
-        new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
+        new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"),
+        new NarrativeSection("Overall, this scan surfaced a critical hardcoded secret.", "Generated"));
 
     [Fact]
     public async Task RenderAsync_ProducesValidPdf()
@@ -65,7 +66,8 @@ public class PdfReportRendererTests
                 new TechnicalDebtSection([]),
                 new RemediationPlanSection([]),
                 new EvidenceAppendixSection([]),
-                new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
+                new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"),
+                new NarrativeSection(null, "SkippedNoFindings"));
 
             var filePath = await renderer.RenderAsync(model, dir.FullName);
 

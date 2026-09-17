@@ -3,7 +3,8 @@ namespace Qodrion.Api.Reports;
 /// <summary>
 /// v6.1 bölüm 16 — format-bağımsız (Markdown/DOCX/PDF renderer'larının
 /// hepsinin tükettiği) rapor içerik modeli. Dokümanın orijinal 8
-/// bölümüne, QODR-0079'da bir 9.'su (`ModernizationRoadmap`) eklendi.
+/// bölümüne, QODR-0079'da bir 9.'su (`ModernizationRoadmap`), QODR-0092'de
+/// bir 10.'su (`Narrative`) eklendi.
 /// </summary>
 public record ReportContentModel(
     ExecutiveSummarySection ExecutiveSummary,
@@ -14,7 +15,8 @@ public record ReportContentModel(
     TechnicalDebtSection TechnicalDebt,
     RemediationPlanSection RemediationPlan,
     EvidenceAppendixSection EvidenceAppendix,
-    ModernizationRoadmapSection ModernizationRoadmap);
+    ModernizationRoadmapSection ModernizationRoadmap,
+    NarrativeSection Narrative);
 
 /// <summary>CTO/Yönetici için üst düzey özet.</summary>
 public record ExecutiveSummarySection(
@@ -87,3 +89,15 @@ public record EvidenceAppendixSection(IReadOnlyList<EvidenceRow> Rows);
 /// başarıyla tamamlanır, yalnızca bu bölüm eksik kalır).
 /// </summary>
 public record ModernizationRoadmapSection(bool HasLegacyFindings, string? RoadmapText, string Status);
+
+/// <summary>
+/// QODR-0092 — `generate-report-narrative` endpoint'inin (Sprint 6)
+/// gerçek rapora enjeksiyonu. `ModernizationRoadmapSection`'ın aksine
+/// (yalnızca Legacy bulguları) **tüm bulgular** context olarak
+/// kullanılır. `Status`: `"Generated"` (AI çağrısı başarılı, redakte
+/// edilmiş), `"SkippedNoFindings"` (scan run'da hiç bulgu yok, hiç AI
+/// çağrısı yapılmadı) veya `"GenerationFailed"` (AI sağlayıcısı hata
+/// verdi — rapor yine de başarıyla tamamlanır, yalnızca bu bölüm eksik
+/// kalır).
+/// </summary>
+public record NarrativeSection(string? NarrativeText, string Status);

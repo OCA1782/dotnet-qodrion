@@ -145,6 +145,9 @@ public class ReportContentBuilderTests
         Assert.True(model.ModernizationRoadmap.HasLegacyFindings);
         Assert.Equal("Generated", model.ModernizationRoadmap.Status);
         Assert.Contains("QD-LEGACY-EOL-001", model.ModernizationRoadmap.RoadmapText);
+
+        Assert.Equal("Generated", model.Narrative.Status);
+        Assert.NotNull(model.Narrative.NarrativeText);
     }
 
     [Fact]
@@ -176,6 +179,9 @@ public class ReportContentBuilderTests
         Assert.False(model.ModernizationRoadmap.HasLegacyFindings);
         Assert.Equal("SkippedNoLegacyFindings", model.ModernizationRoadmap.Status);
         Assert.Null(model.ModernizationRoadmap.RoadmapText);
+
+        Assert.Equal("SkippedNoFindings", model.Narrative.Status);
+        Assert.Null(model.Narrative.NarrativeText);
     }
 
     [Fact]
@@ -188,8 +194,12 @@ public class ReportContentBuilderTests
     }
 
     [Fact]
-    public async Task BuildAsync_WithLegacyFindings_CallsAiProviderExactlyOnce()
+    public async Task BuildAsync_WithLegacyFindings_CallsAiProviderOnceForRoadmapAndOnceForNarrative()
     {
+        // QODR-0092 — BuildAsync now calls the provider twice for a Legacy
+        // finding: once for ModernizationRoadmap (Legacy-only scope) and
+        // once for Narrative (all-findings scope). Before QODR-0092 this
+        // asserted exactly 1 call (Roadmap only).
         await using var db = CreateContext();
 
         var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
@@ -206,7 +216,61 @@ public class ReportContentBuilderTests
         var countingProvider = new CallCountingAiProvider(new StubAiProvider());
         await ReportContentBuilder.BuildAsync(db, scanRun.Id, countingProvider, NullLogger.Instance);
 
-        Assert.Equal(1, countingProvider.CallCount);
+        Assert.Equal(2, countingProvider.CallCount);
+    }
+
+    [Fact]
+    public async Task BuildAsync_WithNonLegacyFindingsOnly_SkipsRoadmapButStillGeneratesNarrative()
+    {
+        // Proves Narrative's broader scope (all findings) vs Roadmap's
+        // narrower scope (Legacy-only) — the key difference from QODR-0079.
+        await using var db = CreateContext();
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample.Api", LocalPathHash = "hash" };
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
+
+        var securityFinding = MakeFinding("QD-DOTNET-SEC-001", FindingCategory.Security,
+            FindingSeverity.Critical, FindingConfidence.High, "src/Settings.cs");
+        securityFinding.ScanRunId = scanRun.Id;
+
+        db.AddRange(tenant, project, scanRun, securityFinding);
+        await db.SaveChangesAsync();
+
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new StubAiProvider(), NullLogger.Instance);
+
+        Assert.Equal("SkippedNoLegacyFindings", model.ModernizationRoadmap.Status);
+        Assert.Equal("Generated", model.Narrative.Status);
+        Assert.Contains("QD-DOTNET-SEC-001", model.Narrative.NarrativeText);
+    }
+
+    [Fact]
+    public async Task BuildAsync_NarrativeWithEmailInFilePath_IsRedactedInEmbeddedText()
+    {
+        // Mirrors AiEndpointsTests' GenerateReportNarrative redaction test —
+        // FilePath is not passed through RedactionMiddleware in
+        // AiContextBuilder, so an email there reaches the prompt/stub
+        // response unredacted until the outbound RedactionMiddleware
+        // (QODR-0072) catches it. Proves the report-embedded narrative
+        // goes through the same second redaction layer.
+        await using var db = CreateContext();
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample.Api", LocalPathHash = "hash" };
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
+
+        var finding = MakeFinding("QD-DOTNET-SEC-001", FindingCategory.Security,
+            FindingSeverity.Critical, FindingConfidence.High, "src/admin@example.com/Settings.cs");
+        finding.ScanRunId = scanRun.Id;
+
+        db.AddRange(tenant, project, scanRun, finding);
+        await db.SaveChangesAsync();
+
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new StubAiProvider(), NullLogger.Instance);
+
+        Assert.Equal("Generated", model.Narrative.Status);
+        Assert.DoesNotContain("admin@example.com", model.Narrative.NarrativeText);
+        Assert.Contains("[REDACTED]", model.Narrative.NarrativeText);
     }
 
     [Fact]
@@ -230,6 +294,10 @@ public class ReportContentBuilderTests
         Assert.True(model.ModernizationRoadmap.HasLegacyFindings);
         Assert.Equal("GenerationFailed", model.ModernizationRoadmap.Status);
         Assert.Null(model.ModernizationRoadmap.RoadmapText);
+
+        Assert.Equal("GenerationFailed", model.Narrative.Status);
+        Assert.Null(model.Narrative.NarrativeText);
+
         // The rest of the report is unaffected by the AI failure.
         Assert.Single(model.TechnicalDebt.Findings);
     }

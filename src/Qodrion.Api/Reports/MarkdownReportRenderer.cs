@@ -21,6 +21,7 @@ public class MarkdownReportRenderer : IReportRenderer
         AppendFindingsSection(sb, "Technical Debt Register", model.TechnicalDebt.Findings);
         AppendRemediationPlan(sb, model.RemediationPlan);
         AppendModernizationRoadmap(sb, model.ModernizationRoadmap);
+        AppendNarrative(sb, model.Narrative);
         AppendEvidenceAppendix(sb, model.EvidenceAppendix);
 
         await File.WriteAllTextAsync(filePath, sb.ToString(), cancellationToken);
@@ -113,6 +114,19 @@ public class MarkdownReportRenderer : IReportRenderer
             "Generated" => s.RoadmapText,
             "SkippedNoLegacyFindings" => "_No legacy findings — no modernization roadmap needed._",
             _ => "_Modernization roadmap could not be generated for this report._",
+        });
+        sb.AppendLine();
+    }
+
+    private static void AppendNarrative(StringBuilder sb, NarrativeSection s)
+    {
+        sb.AppendLine("# Narrative");
+        sb.AppendLine();
+        sb.AppendLine(s.Status switch
+        {
+            "Generated" => s.NarrativeText,
+            "SkippedNoFindings" => "_No findings — no narrative needed._",
+            _ => "_Narrative could not be generated for this report._",
         });
         sb.AppendLine();
     }

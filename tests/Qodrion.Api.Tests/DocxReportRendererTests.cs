@@ -15,7 +15,8 @@ public class DocxReportRendererTests
         new TechnicalDebtSection([]),
         new RemediationPlanSection([new RemediationItem("QD-DOTNET-SEC-001", "Hardcoded secret", "Critical", "Move to vault.")]),
         new EvidenceAppendixSection([new EvidenceRow("QD-DOTNET-SEC-001", "src/Settings.cs", 10, 10, "regex-match", "hash", "GitleaksSecretScanner")]),
-        new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
+        new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"),
+        new NarrativeSection("Overall, this scan surfaced a critical hardcoded secret.", "Generated"));
 
     [Fact]
     public async Task RenderAsync_ProducesValidDocxContainingAllEightSections()
@@ -42,6 +43,8 @@ public class DocxReportRendererTests
             Assert.Contains("Risk Heatmap", text);
             Assert.Contains("Remediation Plan", text);
             Assert.Contains("Move to vault.", text);
+            Assert.Contains("Narrative", text);
+            Assert.Contains("critical hardcoded secret", text);
             Assert.Contains("Appendix: Evidence", text);
         }
         finally
@@ -66,7 +69,8 @@ public class DocxReportRendererTests
                 new TechnicalDebtSection([]),
                 new RemediationPlanSection([]),
                 new EvidenceAppendixSection([]),
-                new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
+                new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"),
+                new NarrativeSection(null, "SkippedNoFindings"));
 
             var filePath = await renderer.RenderAsync(model, dir.FullName);
 

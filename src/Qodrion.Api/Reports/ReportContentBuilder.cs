@@ -95,10 +95,11 @@ public static class ReportContentBuilder
 
         var modernizationRoadmap = await BuildModernizationRoadmapAsync(
             db, findings, aiProvider, logger, cancellationToken);
+        var narrative = await BuildNarrativeAsync(db, findings, aiProvider, logger, cancellationToken);
 
         return new ReportContentModel(
             executiveSummary, technicalHealth, criticalFindings, quickWins,
-            riskHeatmap, technicalDebt, remediationPlan, evidenceAppendix, modernizationRoadmap);
+            riskHeatmap, technicalDebt, remediationPlan, evidenceAppendix, modernizationRoadmap, narrative);
     }
 
     /// <summary>
@@ -147,6 +148,48 @@ public static class ReportContentBuilder
             finalRedactionApplied, status, cancellationToken);
 
         return new ModernizationRoadmapSection(true, responseText, "Generated");
+    }
+
+    /// <summary>
+    /// QODR-0092 — `BuildModernizationRoadmapAsync` ile aynı desen, ama
+    /// yalnızca Legacy değil **tüm bulgular** context olarak kullanılır
+    /// (bağımsız `POST /api/ai/generate-report-narrative` endpoint'iyle
+    /// aynı kapsam). Sağlayıcı hatası rapor üretimini bütünüyle
+    /// başarısız kılmaz.
+    /// </summary>
+    private static async Task<NarrativeSection> BuildNarrativeAsync(
+        QodrionDbContext db, IReadOnlyList<Finding> findings, IAiProvider aiProvider, ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        if (findings.Count == 0)
+        {
+            return new NarrativeSection(null, "SkippedNoFindings");
+        }
+
+        var contextResults = new List<AiContextResult>();
+        foreach (var finding in findings)
+        {
+            contextResults.Add(await AiContextBuilder.BuildAsync(db, finding.Id, cancellationToken));
+        }
+
+        var contexts = contextResults.Select(r => r.Context).ToList();
+        var redactionApplied = contextResults.Any(r => r.RedactionApplied);
+
+        var template = PromptTemplateRegistry.BuildGenerateReportNarrativePrompt(contexts);
+        var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
+        if (completion is null)
+        {
+            return new NarrativeSection(null, "GenerationFailed");
+        }
+
+        var (responseText, status, finalRedactionApplied) = ValidateAndRedactResponse(
+            completion.Text, contexts, redactionApplied);
+
+        await PersistPromptRunAsync(
+            db, findings.Select(f => f.Id).ToList(), template, completion, responseText,
+            finalRedactionApplied, status, cancellationToken);
+
+        return new NarrativeSection(responseText, "Generated");
     }
 
     private static FindingSummary ToSummary(Finding f) => new(

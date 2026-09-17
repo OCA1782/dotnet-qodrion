@@ -30,7 +30,8 @@ public class ReportRenderingEdgeCaseTests
             new TechnicalDebtSection([]),
             new RemediationPlanSection([]),
             new EvidenceAppendixSection(evidenceRows),
-            new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
+            new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"),
+            new NarrativeSection(null, "SkippedNoFindings"));
     }
 
     private const string SpecialFilePath = "src/Weird|File<Name>&\"'.cs";
@@ -51,7 +52,8 @@ public class ReportRenderingEdgeCaseTests
             new TechnicalDebtSection([]),
             new RemediationPlanSection([new RemediationItem("QD-DOTNET-SEC-001", SpecialTitle, "Critical", "Fix it.")]),
             new EvidenceAppendixSection([evidenceRow]),
-            new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
+            new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"),
+            new NarrativeSection(null, "SkippedNoFindings"));
     }
 
     private static readonly string LongText = new('x', 5000);
@@ -70,7 +72,8 @@ public class ReportRenderingEdgeCaseTests
             new TechnicalDebtSection([]),
             new RemediationPlanSection([new RemediationItem("QD-DOTNET-ARCH-001", LongText, "High", LongText)]),
             new EvidenceAppendixSection([new EvidenceRow("QD-DOTNET-ARCH-001", "src/Long.cs", 1, 1, "syntax", null, "TestAnalyzer")]),
-            new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
+            new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"),
+            new NarrativeSection(null, "SkippedNoFindings"));
     }
 
     private static ReportContentModel BuildEmptyModel(Guid scanRunId) => new(
@@ -82,7 +85,8 @@ public class ReportRenderingEdgeCaseTests
         new TechnicalDebtSection([]),
         new RemediationPlanSection([]),
         new EvidenceAppendixSection([]),
-        new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"));
+        new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings"),
+            new NarrativeSection(null, "SkippedNoFindings"));
 
     // --- 1. Çok sayıda bulgu (150) ---
 

@@ -28,6 +28,7 @@ public class DocxReportRenderer : IReportRenderer
             AppendFindingsSection(body, "Technical Debt Register", model.TechnicalDebt.Findings);
             AppendRemediationPlan(body, model.RemediationPlan);
             AppendModernizationRoadmap(body, model.ModernizationRoadmap);
+            AppendNarrative(body, model.Narrative);
             AppendEvidenceAppendix(body, model.EvidenceAppendix);
 
             mainPart.Document.Save();
@@ -113,6 +114,17 @@ public class DocxReportRenderer : IReportRenderer
             "Generated" => s.RoadmapText!,
             "SkippedNoLegacyFindings" => "No legacy findings — no modernization roadmap needed.",
             _ => "Modernization roadmap could not be generated for this report.",
+        });
+    }
+
+    private static void AppendNarrative(Body body, NarrativeSection s)
+    {
+        AppendHeading(body, "Narrative");
+        AppendParagraph(body, s.Status switch
+        {
+            "Generated" => s.NarrativeText!,
+            "SkippedNoFindings" => "No findings — no narrative needed.",
+            _ => "Narrative could not be generated for this report.",
         });
     }
 

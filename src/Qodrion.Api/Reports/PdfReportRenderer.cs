@@ -39,6 +39,7 @@ public class PdfReportRenderer : IReportRenderer
                     AppendFindingsSection(column, "Technical Debt Register", model.TechnicalDebt.Findings);
                     AppendRemediationPlan(column, model.RemediationPlan);
                     AppendModernizationRoadmap(column, model.ModernizationRoadmap);
+                    AppendNarrative(column, model.Narrative);
                     AppendEvidenceAppendix(column, model.EvidenceAppendix);
                 });
             });
@@ -120,6 +121,17 @@ public class PdfReportRenderer : IReportRenderer
             "Generated" => s.RoadmapText!,
             "SkippedNoLegacyFindings" => "No legacy findings — no modernization roadmap needed.",
             _ => "Modernization roadmap could not be generated for this report.",
+        });
+    }
+
+    private static void AppendNarrative(QuestPDF.Fluent.ColumnDescriptor column, NarrativeSection s)
+    {
+        AppendHeading(column, "Narrative");
+        column.Item().Text(s.Status switch
+        {
+            "Generated" => s.NarrativeText!,
+            "SkippedNoFindings" => "No findings — no narrative needed.",
+            _ => "Narrative could not be generated for this report.",
         });
     }
 
