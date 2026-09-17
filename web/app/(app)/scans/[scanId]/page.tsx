@@ -11,8 +11,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { GateBadge } from "@/components/scans/gate-badge";
 import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
 import { GenerateReportControl } from "@/components/reports/generate-report-control";
+import { ModernizationRoadmapControl } from "@/components/scans/modernization-roadmap-control";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
+import { useScanFindings } from "@/lib/queries/use-findings";
 import { useScanRiskScore } from "@/lib/queries/use-project-scans";
 import { useScan } from "@/lib/queries/use-scan";
 
@@ -90,7 +92,36 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
 
       {SCORED_STATUSES.has(scan.status) && <RiskScoreOverview scanId={scanId} />}
       {SCORED_STATUSES.has(scan.status) && <ReportSection scanId={scanId} />}
+      {SCORED_STATUSES.has(scan.status) && <ModernizationRoadmapSection scanId={scanId} />}
     </div>
+  );
+}
+
+function ModernizationRoadmapSection({ scanId }: { scanId: string }) {
+  const currentUser = useCurrentUser();
+  const canGenerate = Boolean(currentUser.data?.ok && canManageProjects(currentUser.data.data?.role));
+
+  // QODR-0087 — LegacyObsolescenceIndex, sabit/nötr bir "build ortamı"
+  // faktörü (%15, varsayılan 50) içerdiği için hiç Legacy bulgusu
+  // olmadığında bile 0'dan büyük çıkar; bu yüzden risk skorunu değil,
+  // gerçek Legacy kategorisi bulgu varlığını (mevcut findings
+  // endpoint'i, take=1) kontrol ediyoruz.
+  const legacyFindingsQuery = useScanFindings(scanId, { category: "Legacy", take: 1 });
+  const hasLegacyFindings = Boolean(legacyFindingsQuery.data?.ok && (legacyFindingsQuery.data.data?.length ?? 0) > 0);
+
+  if (!canGenerate || !hasLegacyFindings) {
+    return null;
+  }
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle>Modernization Roadmap</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ModernizationRoadmapControl scanId={scanId} />
+      </CardContent>
+    </Card>
   );
 }
 

@@ -150,6 +150,22 @@ export function getScanRiskScore(scanId: string) {
   return apiFetch<RiskScoreResponse>(`/api/scans/${scanId}/risk-score`);
 }
 
+// QODR-0087 — Web Console'daki ilk AI-tetiklemeli ekran; yalnızca
+// modernization roadmap endpoint'i için (bkz. QODR-0084'ün kapsam
+// düzeltmesi — diğer 3 AI endpoint'inin hâlâ UI'ı yok).
+export type AiCompletionResponse = {
+  promptRunId: string;
+  text: string;
+  status: string;
+};
+
+export function generateModernizationRoadmap(scanId: string) {
+  return apiFetch<AiCompletionResponse>("/api/ai/generate-modernization-roadmap", {
+    method: "POST",
+    body: JSON.stringify({ scanRunId: scanId }),
+  });
+}
+
 // QODR-0082 — tenant başına yapılandırılabilir gate eşikleri.
 export type GateThresholdResponse = {
   warnThreshold: number;
