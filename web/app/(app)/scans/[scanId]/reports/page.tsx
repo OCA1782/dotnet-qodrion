@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { GenerateReportControl } from "@/components/reports/generate-report-control";
+import { ReportNarrativeControl } from "@/components/scans/report-narrative-control";
 import { downloadReport, type ReportResponse } from "@/lib/api";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
@@ -35,6 +36,17 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
           </CardHeader>
           <CardContent>
             <GenerateReportControl scanId={scanId} />
+          </CardContent>
+        </Card>
+      )}
+
+      {canManage && (
+        <Card className="mb-4">
+          <CardHeader>
+            <CardTitle>AI Narrative</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ReportNarrativeControl scanId={scanId} />
           </CardContent>
         </Card>
       )}

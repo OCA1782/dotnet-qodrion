@@ -181,6 +181,14 @@ export function suggestRemediation(findingId: string) {
   });
 }
 
+// QODR-0090 — Report Center'daki AI aksiyonu.
+export function generateReportNarrative(scanId: string) {
+  return apiFetch<AiCompletionResponse>("/api/ai/generate-report-narrative", {
+    method: "POST",
+    body: JSON.stringify({ scanRunId: scanId }),
+  });
+}
+
 // QODR-0082 — tenant başına yapılandırılabilir gate eşikleri.
 export type GateThresholdResponse = {
   warnThreshold: number;
