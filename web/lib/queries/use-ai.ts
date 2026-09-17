@@ -1,9 +1,21 @@
 import { useMutation } from "@tanstack/react-query";
 
-import { generateModernizationRoadmap } from "@/lib/api";
+import { explainFinding, generateModernizationRoadmap, suggestRemediation } from "@/lib/api";
 
 export function useGenerateModernizationRoadmap() {
   return useMutation({
     mutationFn: (scanId: string) => generateModernizationRoadmap(scanId),
+  });
+}
+
+export function useExplainFinding() {
+  return useMutation({
+    mutationFn: (findingId: string) => explainFinding(findingId),
+  });
+}
+
+export function useSuggestRemediation() {
+  return useMutation({
+    mutationFn: (findingId: string) => suggestRemediation(findingId),
   });
 }

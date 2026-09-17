@@ -15,7 +15,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
-import { canReviewFindings, isAdminOrApprover } from "@/lib/roles";
+import { canManageProjects, canReviewFindings, isAdminOrApprover } from "@/lib/roles";
+import { useExplainFinding, useSuggestRemediation } from "@/lib/queries/use-ai";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useFinding, useUpdateFindingStatus } from "@/lib/queries/use-findings";
 
@@ -145,6 +146,12 @@ export function FindingDetailDialog({
               )}
             </dl>
 
+            <FindingAiActions
+              key={finding.id}
+              findingId={finding.id}
+              canSuggestRemediation={canManageProjects(role)}
+            />
+
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
@@ -220,6 +227,61 @@ function Field({ label, value, className }: { label: string; value: string; clas
     <div className={className}>
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="font-medium">{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * QODR-0089 — `explain-finding` (herhangi bir rol) ve `suggest-remediation`
+ * (yalnızca Admin/Reviewer) için bağımsız trigger+sonuç kontrolleri.
+ * `ModernizationRoadmapControl` ile aynı desen (senkron, polling yok).
+ */
+function FindingAiActions({ findingId, canSuggestRemediation }: { findingId: string; canSuggestRemediation: boolean }) {
+  const explain = useExplainFinding();
+  const suggest = useSuggestRemediation();
+  const [explanation, setExplanation] = useState<string | null>(null);
+  const [explainError, setExplainError] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<string | null>(null);
+  const [suggestError, setSuggestError] = useState<string | null>(null);
+
+  async function handleExplain() {
+    setExplainError(null);
+    const result = await explain.mutateAsync(findingId);
+    if (!result.ok) {
+      setExplainError(result.message ?? "Açıklama üretilemedi.");
+      return;
+    }
+    setExplanation(result.data?.text ?? null);
+  }
+
+  async function handleSuggest() {
+    setSuggestError(null);
+    const result = await suggest.mutateAsync(findingId);
+    if (!result.ok) {
+      setSuggestError(result.message ?? "Remediation önerisi üretilemedi.");
+      return;
+    }
+    setSuggestion(result.data?.text ?? null);
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border p-3">
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="outline" onClick={handleExplain} disabled={explain.isPending}>
+          {explain.isPending ? "Açıklanıyor..." : "Açıkla"}
+        </Button>
+        {canSuggestRemediation && (
+          <Button size="sm" variant="outline" onClick={handleSuggest} disabled={suggest.isPending}>
+            {suggest.isPending ? "Öneriliyor..." : "Remediation Öner"}
+          </Button>
+        )}
+      </div>
+
+      {explainError && <p className="text-xs text-destructive">{explainError}</p>}
+      {explanation && <div className="rounded-md bg-muted/30 p-2 text-xs whitespace-pre-wrap">{explanation}</div>}
+
+      {suggestError && <p className="text-xs text-destructive">{suggestError}</p>}
+      {suggestion && <div className="rounded-md bg-muted/30 p-2 text-xs whitespace-pre-wrap">{suggestion}</div>}
     </div>
   );
 }

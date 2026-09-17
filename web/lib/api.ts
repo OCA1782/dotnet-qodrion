@@ -166,6 +166,21 @@ export function generateModernizationRoadmap(scanId: string) {
   });
 }
 
+// QODR-0089 — Finding Detail Dialog'daki iki AI aksiyonu.
+export function explainFinding(findingId: string) {
+  return apiFetch<AiCompletionResponse>("/api/ai/explain-finding", {
+    method: "POST",
+    body: JSON.stringify({ findingId }),
+  });
+}
+
+export function suggestRemediation(findingId: string) {
+  return apiFetch<AiCompletionResponse>("/api/ai/suggest-remediation", {
+    method: "POST",
+    body: JSON.stringify({ findingId }),
+  });
+}
+
 // QODR-0082 — tenant başına yapılandırılabilir gate eşikleri.
 export type GateThresholdResponse = {
   warnThreshold: number;
