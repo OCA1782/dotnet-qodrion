@@ -160,6 +160,44 @@ public static class AiEndpoints
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
+        // QODR-0091 — tekil GET/mark-review Sprint 6'dan beri var, ama hiçbir
+        // liste endpoint'i yoktu (bir PromptRun'ı görüntülemek için önce ID'sini
+        // bilmek gerekiyordu). `AuditEndpoints`'teki filtre+sayfalama deseniyle
+        // tutarlı; farklı olarak burada TenantId'ye göre de filtrelenir (bkz.
+        // QODR-0074'teki tenant izolasyonu kararı).
+        app.MapGet("/api/ai/prompt-runs", async (
+            QodrionDbContext db,
+            string? templateId,
+            string? status,
+            int skip = 0,
+            int take = 50) =>
+        {
+            var tenant = await db.Tenants.FirstAsync();
+            var query = db.PromptRuns.Where(p => p.TenantId == tenant.Id);
+
+            if (!string.IsNullOrWhiteSpace(templateId))
+            {
+                query = query.Where(p => p.TemplateId == templateId);
+            }
+
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                if (!Enum.TryParse<PromptRunStatus>(status, ignoreCase: true, out var statusValue))
+                {
+                    return Results.BadRequest(new { message = $"Invalid status: {status}" });
+                }
+                query = query.Where(p => p.Status == statusValue);
+            }
+
+            var promptRuns = await query
+                .OrderByDescending(p => p.CreatedAtUtc)
+                .Skip(Math.Max(skip, 0))
+                .Take(Math.Clamp(take, 1, 200))
+                .ToListAsync();
+
+            return Results.Ok(promptRuns.Select(ToResponse).ToList());
+        }).RequireAuthorization(Policies.AdminOrApprover);
+
         app.MapGet("/api/ai/prompt-runs/{id:guid}", async (Guid id, QodrionDbContext db) =>
         {
             var promptRun = await db.PromptRuns.FindAsync(id);

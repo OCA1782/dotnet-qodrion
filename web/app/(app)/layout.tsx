@@ -67,6 +67,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               Audit Log
             </Link>
           )}
+          {canViewAuditLogs && (
+            <Link
+              href="/prompt-runs"
+              className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
+            >
+              AI Geçmişi
+            </Link>
+          )}
           {canViewSettings && (
             <Link
               href="/settings"

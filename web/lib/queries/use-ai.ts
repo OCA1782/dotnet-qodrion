@@ -1,6 +1,14 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { explainFinding, generateModernizationRoadmap, generateReportNarrative, suggestRemediation } from "@/lib/api";
+import {
+  explainFinding,
+  generateModernizationRoadmap,
+  generateReportNarrative,
+  listPromptRuns,
+  flagPromptRunForReview,
+  suggestRemediation,
+  type PromptRunFilters,
+} from "@/lib/api";
 
 export function useGenerateModernizationRoadmap() {
   return useMutation({
@@ -23,5 +31,20 @@ export function useSuggestRemediation() {
 export function useGenerateReportNarrative() {
   return useMutation({
     mutationFn: (scanId: string) => generateReportNarrative(scanId),
+  });
+}
+
+export function usePromptRuns(filters: PromptRunFilters) {
+  return useQuery({
+    queryKey: ["prompt-runs", filters],
+    queryFn: () => listPromptRuns(filters),
+  });
+}
+
+export function useFlagPromptRunForReview() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => flagPromptRunForReview(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["prompt-runs"] }),
   });
 }

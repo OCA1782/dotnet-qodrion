@@ -189,6 +189,42 @@ export function generateReportNarrative(scanId: string) {
   });
 }
 
+// QODR-0091 — PromptRun geçmişi (audit/metadata trail; gerçek prompt/
+// response metni hiçbir zaman saklanmadığı için burada da yok).
+export type PromptRunResponse = {
+  id: string;
+  templateId: string;
+  templateVersion: string;
+  model: string;
+  tokenCount: number;
+  contextHash: string;
+  responseHash: string;
+  redactionApplied: boolean;
+  status: string;
+  createdAtUtc: string;
+};
+
+export type PromptRunFilters = {
+  templateId?: string;
+  status?: string;
+  skip?: number;
+  take?: number;
+};
+
+export function listPromptRuns(filters: PromptRunFilters = {}) {
+  const params = new URLSearchParams();
+  if (filters.templateId) params.set("templateId", filters.templateId);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.skip !== undefined) params.set("skip", String(filters.skip));
+  if (filters.take !== undefined) params.set("take", String(filters.take));
+  const qs = params.toString();
+  return apiFetch<PromptRunResponse[]>(`/api/ai/prompt-runs${qs ? `?${qs}` : ""}`);
+}
+
+export function flagPromptRunForReview(id: string) {
+  return apiFetch<PromptRunResponse>(`/api/ai/prompt-runs/${id}/mark-review`, { method: "POST" });
+}
+
 // QODR-0082 — tenant başına yapılandırılabilir gate eşikleri.
 export type GateThresholdResponse = {
   warnThreshold: number;

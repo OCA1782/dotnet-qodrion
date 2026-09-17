@@ -255,4 +255,103 @@ public class AiEndpointsTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    [Fact]
+    public async Task ListPromptRuns_ReturnsNewestFirst_AndFiltersByTemplateIdAndStatus()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (scanRunId, findingId) = await SeedScanWithFindingAsync(factory);
+
+        var explainResponse = await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(findingId));
+        var explainCompletion = await explainResponse.Content.ReadFromJsonAsync<AiCompletionResponse>();
+
+        var narrativeResponse = await client.PostAsJsonAsync(
+            "/api/ai/generate-report-narrative", new GenerateReportNarrativeRequest(scanRunId));
+        var narrativeCompletion = await narrativeResponse.Content.ReadFromJsonAsync<AiCompletionResponse>();
+
+        var listResponse = await client.GetAsync("/api/ai/prompt-runs");
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        var all = await listResponse.Content.ReadFromJsonAsync<List<PromptRunResponse>>();
+        Assert.Equal(2, all!.Count);
+        // Newest first: narrative was created after explain.
+        Assert.Equal(narrativeCompletion!.PromptRunId, all[0].Id);
+        Assert.Equal(explainCompletion!.PromptRunId, all[1].Id);
+
+        var filteredByTemplate = await client.GetAsync(
+            $"/api/ai/prompt-runs?templateId={PromptTemplateRegistry.ExplainFindingTemplateId}");
+        var filteredByTemplateResult = await filteredByTemplate.Content.ReadFromJsonAsync<List<PromptRunResponse>>();
+        Assert.Equal(explainCompletion.PromptRunId, Assert.Single(filteredByTemplateResult!).Id);
+
+        var filteredByStatus = await client.GetAsync("/api/ai/prompt-runs?status=Ok");
+        var filteredByStatusResult = await filteredByStatus.Content.ReadFromJsonAsync<List<PromptRunResponse>>();
+        Assert.Equal(2, filteredByStatusResult!.Count);
+    }
+
+    [Fact]
+    public async Task ListPromptRuns_WithInvalidStatus_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.GetAsync("/api/ai/prompt-runs?status=NotARealStatus");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListPromptRuns_RequiresAdminOrApprover()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var reviewerToken = await CreateUserAndLoginAsync(client, adminToken, "reviewer1", "Reviewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", reviewerToken);
+
+        var forbiddenResponse = await client.GetAsync("/api/ai/prompt-runs");
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenResponse.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var okResponse = await client.GetAsync("/api/ai/prompt-runs");
+        Assert.Equal(HttpStatusCode.OK, okResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListPromptRuns_DoesNotLeakAnotherTenantsPromptRuns()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, findingId) = await SeedScanWithFindingAsync(factory);
+        await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(findingId));
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+            db.Tenants.Add(otherTenant);
+            db.PromptRuns.Add(new PromptRun
+            {
+                Id = Guid.NewGuid(),
+                TenantId = otherTenant.Id,
+                FindingIdsJson = "[]",
+                TemplateId = "OtherTemplate",
+                TemplateVersion = "1",
+                Model = "stub-v1",
+                ContextHash = "hash",
+                ResponseHash = "hash",
+                CreatedAtUtc = DateTime.UtcNow.AddMinutes(1),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var listResponse = await client.GetAsync("/api/ai/prompt-runs");
+        var results = await listResponse.Content.ReadFromJsonAsync<List<PromptRunResponse>>();
+
+        Assert.DoesNotContain(results!, r => r.TemplateId == "OtherTemplate");
+    }
 }
