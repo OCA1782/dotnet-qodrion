@@ -20,6 +20,7 @@ public static class ScanOrchestrator
         new NuGetDependencyAnalyzer(),
         new LegacyDotNetAnalyzer(),
         new RoslynArchitectureAnalyzer(),
+        new SecurityAnalyzer(),
         new DockerfileAnalyzer(),
         new TestDiscoveryAnalyzer(),
     ];
