@@ -9,6 +9,7 @@ public class RemediationRuleCatalogTests
     [InlineData("QD-DOTNET-SEC-001", RemediationRuleCatalog.SecretPlaceholderTemplate)]
     [InlineData("QD-DOCKER-SEC-001", RemediationRuleCatalog.DockerfileUserTemplate)]
     [InlineData("QD-DOTNET-TEST-002", RemediationRuleCatalog.TestSkeletonTemplate)]
+    [InlineData("QD-DOCKER-SEC-002", RemediationRuleCatalog.DockerfileHealthcheckTemplate)]
     public void IsRemediationAllowed_ForEligibleRules_ReturnsTrueWithCorrectTemplate(string ruleId, string expectedTemplate)
     {
         Assert.True(RemediationRuleCatalog.IsRemediationAllowed(ruleId));

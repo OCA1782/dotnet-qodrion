@@ -105,6 +105,55 @@ public class PatchTemplateRegistryTests
     }
 
     [Fact]
+    public void Apply_DockerfileHealthcheck_InsertsHealthcheckLineAfterLastFromInstruction()
+    {
+        var dir = Directory.CreateTempSubdirectory("qodrion-remediation-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "Dockerfile"),
+                "FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build\nWORKDIR /src\nFROM mcr.microsoft.com/dotnet/aspnet:10.0\nENTRYPOINT [\"dotnet\", \"App.dll\"]\n");
+
+            var finding = new RemediationFindingInfo(
+                Guid.NewGuid(), "QD-DOCKER-SEC-002", PatchTemplateRegistry.DockerfileHealthcheckTemplate,
+                "Dockerfile", LineStart: null, LineEnd: null);
+
+            var result = PatchTemplateRegistry.Apply(dir.FullName, finding);
+
+            Assert.True(result.Success);
+            var lines = result.ModifiedContent!.Split('\n');
+            var lastFromIndex = Array.FindLastIndex(lines, l => l.StartsWith("FROM"));
+            Assert.StartsWith("HEALTHCHECK", lines[lastFromIndex + 1]);
+            Assert.Contains("--- a/Dockerfile", result.DiffText);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Apply_DockerfileHealthcheck_WhenNoFromInstruction_ReturnsFailure()
+    {
+        var dir = Directory.CreateTempSubdirectory("qodrion-remediation-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "Dockerfile"), "RUN echo hi\n");
+
+            var finding = new RemediationFindingInfo(
+                Guid.NewGuid(), "QD-DOCKER-SEC-002", PatchTemplateRegistry.DockerfileHealthcheckTemplate,
+                "Dockerfile", LineStart: null, LineEnd: null);
+
+            var result = PatchTemplateRegistry.Apply(dir.FullName, finding);
+
+            Assert.False(result.Success);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Apply_TestSkeleton_GeneratesAdjacentTestFileWithMinimalXunitSkeleton()
     {
         var dir = Directory.CreateTempSubdirectory("qodrion-remediation-");

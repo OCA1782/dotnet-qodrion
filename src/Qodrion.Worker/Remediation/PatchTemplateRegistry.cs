@@ -7,8 +7,9 @@ namespace Qodrion.Worker.Remediation;
 public record PatchTemplateResult(bool Success, string? DiffText, string? ErrorMessage, string? ModifiedFilePath, string? ModifiedContent);
 
 /// <summary>
-/// v6.1 bölüm 11 — 3 deterministic/statik remediation şablonu (bkz.
-/// QODR-0047/0048 kapsam daraltması). Gerçek dosyaya yalnızca Worker'da
+/// v6.1 bölüm 11 — deterministic/statik remediation şablonları (bkz.
+/// QODR-0047/0048 kapsam daraltması, QODR-0083'te 4.'sü eklendi).
+/// Gerçek dosyaya yalnızca Worker'da
 /// erişilebildiği için (QODR-0008 sınırı) bu sınıf `rootPath` altındaki
 /// gerçek dosyaları okur; hiçbir dosya bu sınıf tarafından diske
 /// yazılmaz (yalnızca bellekte değiştirilmiş içerik + diff metni
@@ -20,12 +21,14 @@ public static partial class PatchTemplateRegistry
     public const string SecretPlaceholderTemplate = "SecretPlaceholder";
     public const string DockerfileUserTemplate = "DockerfileUser";
     public const string TestSkeletonTemplate = "TestSkeleton";
+    public const string DockerfileHealthcheckTemplate = "DockerfileHealthcheck";
 
     public static PatchTemplateResult Apply(string rootPath, RemediationFindingInfo finding) => finding.TemplateKey switch
     {
         SecretPlaceholderTemplate => ApplySecretPlaceholder(rootPath, finding),
-        DockerfileUserTemplate => ApplyDockerfileUser(rootPath, finding),
+        DockerfileUserTemplate => ApplyDockerfileInsertion(rootPath, finding, "USER app"),
         TestSkeletonTemplate => ApplyTestSkeleton(rootPath, finding),
+        DockerfileHealthcheckTemplate => ApplyDockerfileInsertion(rootPath, finding, "HEALTHCHECK CMD curl -f http://localhost/ || exit 1"),
         _ => new PatchTemplateResult(false, null, $"Unknown template: {finding.TemplateKey}", null, null),
     };
 
@@ -86,7 +89,12 @@ public static partial class PatchTemplateRegistry
         return sb.ToString();
     }
 
-    private static PatchTemplateResult ApplyDockerfileUser(string rootPath, RemediationFindingInfo finding)
+    /// <summary>
+    /// `DockerfileUser` (QODR-0050) ve `DockerfileHealthcheck` (QODR-0083)
+    /// yapısal olarak aynı şablon: son `FROM` stage'inden hemen sonra tek
+    /// satırlık bir direktif eklenir.
+    /// </summary>
+    private static PatchTemplateResult ApplyDockerfileInsertion(string rootPath, RemediationFindingInfo finding, string directiveLine)
     {
         var fullPath = Path.Combine(rootPath, finding.FilePath);
         if (!File.Exists(fullPath))
@@ -109,11 +117,10 @@ public static partial class PatchTemplateRegistry
             return new PatchTemplateResult(false, null, "No FROM instruction found.", null, null);
         }
 
-        const string userLine = "USER app";
-        lines.Insert(lastFromIndex + 1, userLine);
+        lines.Insert(lastFromIndex + 1, directiveLine);
         var modifiedContent = string.Join('\n', lines);
 
-        var diff = BuildInsertionDiff(finding.FilePath, lastFromIndex + 2, userLine);
+        var diff = BuildInsertionDiff(finding.FilePath, lastFromIndex + 2, directiveLine);
         return new PatchTemplateResult(true, diff, null, finding.FilePath, modifiedContent);
     }
 

@@ -3,8 +3,9 @@ import { GateThresholdSection } from "@/components/settings/gate-threshold-secti
 
 /**
  * QODR-0069 — dinamik/yapılandırılabilir retention UI'ı kapsam dışı;
- * backend'deki retention job'ları (Report/PromptRun/PatchRun) sabit
- * 180 gün ile periyodik çalışıyor. Bu sekme yalnızca statik bir bilgi
+ * backend'deki retention job'ları sabit bir süreyle periyodik çalışıyor
+ * (Report/PatchRun: 180 gün, PromptRun: 90 gün — bkz. QODR-0083'te
+ * düzeltilen metin uyuşmazlığı). Bu sekme yalnızca statik bir bilgi
  * metnidir.
  *
  * QODR-0082 — gate eşikleri editörü, yeni bir sekme açmaya değecek kadar
@@ -16,10 +17,10 @@ export function RetentionTab({ isAdmin }: { isAdmin: boolean }) {
       <Card>
         <CardContent className="py-6 text-sm text-muted-foreground">
           <p>
-            Raporlar, AI prompt kayıtları (PromptRun) ve remediation dry-run kayıtları (PatchRun) oluşturulmalarından
-            180 gün sonra otomatik olarak silinir.
+            Raporlar ve remediation dry-run kayıtları (PatchRun) oluşturulmalarından 180 gün sonra; AI prompt
+            kayıtları (PromptRun) ise 90 gün sonra otomatik olarak silinir.
           </p>
-          <p className="mt-2">Bu süre şu an için yapılandırılamaz.</p>
+          <p className="mt-2">Bu süreler şu an için yapılandırılamaz.</p>
         </CardContent>
       </Card>
 

@@ -21,12 +21,17 @@ public static class RemediationRuleCatalog
     public const string SecretPlaceholderTemplate = "SecretPlaceholder";
     public const string DockerfileUserTemplate = "DockerfileUser";
     public const string TestSkeletonTemplate = "TestSkeleton";
+    public const string DockerfileHealthcheckTemplate = "DockerfileHealthcheck";
 
     private static readonly Dictionary<string, string> RuleIdToTemplate = new(StringComparer.OrdinalIgnoreCase)
     {
         ["QD-DOTNET-SEC-001"] = SecretPlaceholderTemplate,
         ["QD-DOCKER-SEC-001"] = DockerfileUserTemplate,
         ["QD-DOTNET-TEST-002"] = TestSkeletonTemplate,
+        // QODR-0083 — 4. şablon; DockerfileUserTemplate ile aynı Worker
+        // metoduna (ApplyDockerfileInsertion) dispatch olur (son FROM
+        // stage'inden sonra bir direktif ekler).
+        ["QD-DOCKER-SEC-002"] = DockerfileHealthcheckTemplate,
     };
 
     public static bool IsRemediationAllowed(string ruleId) => RuleIdToTemplate.ContainsKey(ruleId);
