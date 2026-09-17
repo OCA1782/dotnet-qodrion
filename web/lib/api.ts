@@ -516,7 +516,35 @@ export type PolicyChangeRequestResponse = {
   reviewedByUserId: string | null;
   reviewedAtUtc: string | null;
   rejectionReason: string | null;
+  // QODR-0086 — RuleToggle için proposedIsEnabled/ruleTitle, PackActivation için targetPackName/targetPackVersion dolu.
+  proposedIsEnabled: boolean | null;
+  ruleTitle: string | null;
+  targetPackName: string | null;
+  targetPackVersion: string | null;
 };
+
+// QODR-0086 — kural-seviyesi diff (pack activation önerileri + YAML import önizlemesi için).
+export type PolicyRuleDiffEntry = {
+  ruleId: string;
+  changeType: "Added" | "Removed" | "Changed" | "Unchanged";
+  title: string;
+  currentSeverity: string | null;
+  proposedSeverity: string | null;
+  currentEnabled: boolean | null;
+  proposedEnabled: boolean | null;
+};
+
+export function getPolicyPackDiff(id: string) {
+  return apiFetch<PolicyRuleDiffEntry[]>(`/api/policies/packs/${id}/diff`);
+}
+
+export function previewPolicyPackDiff(yaml: string) {
+  return apiFetch<PolicyRuleDiffEntry[]>("/api/policies/packs/preview-diff", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-yaml" },
+    body: yaml,
+  });
+}
 
 export function listPolicyChangeRequests() {
   return apiFetch<PolicyChangeRequestResponse[]>("/api/policies/change-requests");

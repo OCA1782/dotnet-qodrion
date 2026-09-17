@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PolicyRuleDiffTable } from "@/components/settings/policy-rule-diff-table";
 import {
   exportPolicyPack,
   type ActivePolicyResponse,
@@ -23,7 +24,9 @@ import {
   useApprovePolicyChangeRequest,
   useImportPolicyPack,
   usePolicyChangeRequests,
+  usePolicyPackDiff,
   usePolicyPacks,
+  usePreviewPolicyPackDiff,
   useProposePackActivation,
   useProposeRuleToggle,
   useRejectPolicyChangeRequest,
@@ -244,8 +247,10 @@ function PackManagementSection({ isAdmin, isReviewer }: { isAdmin: boolean; isRe
   const activatePack = useActivatePolicyPack();
   const proposeActivation = useProposePackActivation();
   const importPack = useImportPolicyPack();
+  const previewDiff = usePreviewPolicyPackDiff();
   const [yaml, setYaml] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [exported, setExported] = useState<{ packId: string; text: string } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -277,6 +282,19 @@ function PackManagementSection({ isAdmin, isReviewer }: { isAdmin: boolean; isRe
     setExported({ packId: id, text: result.text });
   }
 
+  async function handlePreview() {
+    setPreviewError(null);
+    previewDiff.reset();
+    if (!yaml.trim()) {
+      setPreviewError("Önizlemek için bir YAML gövdesi gereklidir.");
+      return;
+    }
+    const result = await previewDiff.mutateAsync(yaml);
+    if (!result.ok) {
+      setPreviewError(result.message ?? "Önizleme oluşturulamadı.");
+    }
+  }
+
   async function handleImport() {
     setImportError(null);
     if (!yaml.trim()) {
@@ -289,6 +307,7 @@ function PackManagementSection({ isAdmin, isReviewer }: { isAdmin: boolean; isRe
       return;
     }
     setYaml("");
+    previewDiff.reset();
   }
 
   return (
@@ -373,12 +392,29 @@ function PackManagementSection({ isAdmin, isReviewer }: { isAdmin: boolean; isRe
             rows={8}
             className="border-input w-full rounded-md border bg-transparent px-3 py-2 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
           />
-          {importError && <p className="text-xs text-destructive">{importError}</p>}
-          <div>
+          {previewError && <p className="text-xs text-destructive">{previewError}</p>}
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={handlePreview} disabled={previewDiff.isPending}>
+              Önizle
+            </Button>
             <Button size="sm" onClick={handleImport} disabled={importPack.isPending}>
               İçe Aktar
             </Button>
           </div>
+          {importError && <p className="text-xs text-destructive">{importError}</p>}
+
+          {previewDiff.data?.ok && previewDiff.data.data && (
+            <div className="flex flex-col gap-1 pt-2">
+              <p className="text-xs text-muted-foreground">
+                Aktif pack&apos;e göre değişiklikler (bu görev henüz içe aktarılmadı):
+              </p>
+              <Card>
+                <CardContent className="px-0">
+                  <PolicyRuleDiffTable entries={previewDiff.data.data} />
+                </CardContent>
+              </Card>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -431,8 +467,12 @@ function ChangeRequestRow({ request, canReview }: { request: PolicyChangeRequest
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [showDiff, setShowDiff] = useState(false);
 
   const isPending = request.status === "Pending";
+  const diffQuery = usePolicyPackDiff(
+    showDiff && request.type === "PackActivation" ? request.targetId : null,
+  );
 
   async function handleApprove() {
     setError(null);
@@ -458,43 +498,80 @@ function ChangeRequestRow({ request, canReview }: { request: PolicyChangeRequest
   }
 
   return (
-    <TableRow>
-      <TableCell>{CHANGE_TYPE_LABELS[request.type] ?? request.type}</TableCell>
-      <TableCell className="font-mono text-xs">{request.targetId}</TableCell>
-      <TableCell>
-        <Badge variant={request.status === "Approved" ? "default" : request.status === "Rejected" ? "secondary" : "outline"}>
-          {STATUS_LABELS[request.status] ?? request.status}
-        </Badge>
-        {request.status === "Rejected" && request.rejectionReason && (
-          <p className="mt-1 text-xs text-muted-foreground">{request.rejectionReason}</p>
-        )}
-        {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
-      </TableCell>
-      <TableCell className="text-xs text-muted-foreground">{new Date(request.createdAtUtc).toLocaleString("tr-TR")}</TableCell>
-      {canReview && (
-        <TableCell className="text-right">
-          {!isPending ? null : !rejecting ? (
-            <div className="flex items-center justify-end gap-2">
-              <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
-                Reddet
-              </Button>
-              <Button size="sm" onClick={handleApprove} disabled={approve.isPending}>
-                Onayla
-              </Button>
-            </div>
+    <>
+      <TableRow>
+        <TableCell>{CHANGE_TYPE_LABELS[request.type] ?? request.type}</TableCell>
+        <TableCell className="text-xs">
+          {request.type === "RuleToggle" ? (
+            <span>
+              <span className="font-mono">{request.targetId}</span>
+              {request.ruleTitle && <span className="text-muted-foreground"> — {request.ruleTitle}</span>}
+              {request.proposedIsEnabled !== null && (
+                <span className="ml-1 text-muted-foreground">
+                  ({request.proposedIsEnabled ? "Enable" : "Disable"} öneriliyor)
+                </span>
+              )}
+            </span>
           ) : (
-            <div className="flex items-center justify-end gap-2">
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Gerekçe" className="h-8 w-48" />
-              <Button size="sm" variant="outline" onClick={() => setRejecting(false)}>
-                Vazgeç
-              </Button>
-              <Button size="sm" variant="destructive" onClick={handleConfirmReject} disabled={reject.isPending}>
-                Onayla
+            <div className="flex items-center gap-2">
+              <span>
+                {request.targetPackName ?? request.targetId}
+                {request.targetPackVersion && <span className="text-muted-foreground"> (v{request.targetPackVersion})</span>}
+              </span>
+              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setShowDiff((prev) => !prev)}>
+                {showDiff ? "Diff'i Gizle" : "Diff'i Göster"}
               </Button>
             </div>
           )}
         </TableCell>
+        <TableCell>
+          <Badge variant={request.status === "Approved" ? "default" : request.status === "Rejected" ? "secondary" : "outline"}>
+            {STATUS_LABELS[request.status] ?? request.status}
+          </Badge>
+          {request.status === "Rejected" && request.rejectionReason && (
+            <p className="mt-1 text-xs text-muted-foreground">{request.rejectionReason}</p>
+          )}
+          {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+        </TableCell>
+        <TableCell className="text-xs text-muted-foreground">{new Date(request.createdAtUtc).toLocaleString("tr-TR")}</TableCell>
+        {canReview && (
+          <TableCell className="text-right">
+            {!isPending ? null : !rejecting ? (
+              <div className="flex items-center justify-end gap-2">
+                <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
+                  Reddet
+                </Button>
+                <Button size="sm" onClick={handleApprove} disabled={approve.isPending}>
+                  Onayla
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-end gap-2">
+                <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Gerekçe" className="h-8 w-48" />
+                <Button size="sm" variant="outline" onClick={() => setRejecting(false)}>
+                  Vazgeç
+                </Button>
+                <Button size="sm" variant="destructive" onClick={handleConfirmReject} disabled={reject.isPending}>
+                  Onayla
+                </Button>
+              </div>
+            )}
+          </TableCell>
+        )}
+      </TableRow>
+      {showDiff && request.type === "PackActivation" && (
+        <TableRow>
+          <TableCell colSpan={canReview ? 5 : 4} className="bg-muted/30">
+            {diffQuery.isLoading ? (
+              <Skeleton className="h-16 w-full" />
+            ) : !diffQuery.data?.ok || !diffQuery.data.data ? (
+              <p className="text-xs text-destructive">{diffQuery.data?.message ?? "Diff yüklenemedi."}</p>
+            ) : (
+              <PolicyRuleDiffTable entries={diffQuery.data.data} />
+            )}
+          </TableCell>
+        </TableRow>
       )}
-    </TableRow>
+    </>
   );
 }

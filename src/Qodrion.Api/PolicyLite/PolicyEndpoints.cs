@@ -159,6 +159,49 @@ public static class PolicyEndpoints
             return Results.Ok(ToPackSummary(targetPack));
         }).RequireAuthorization(Policies.AdminOnly);
 
+        // QODR-0086 — QODR-0075/0076'nın ikisinin de ertelediği "görsel diff"
+        // kalemi. İki kaynaktan (var olan bir pack, ya da henüz persist
+        // edilmemiş bir YAML önizlemesi) gelen kural listesini, tenant'ın
+        // aktif pack'inin kurallarıyla karşılaştıran tek bir diff hesaplama
+        // yardımcı metodu (bkz. aşağıdaki `ComputeDiff`) paylaşılır.
+        app.MapGet("/api/policies/packs/{id:guid}/diff", async (Guid id, QodrionDbContext db, CancellationToken cancellationToken) =>
+        {
+            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            var targetPack = await db.PolicyPacks
+                .Include(p => p.Rules)
+                .FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenant.Id, cancellationToken);
+            if (targetPack is null)
+            {
+                return Results.NotFound();
+            }
+
+            var activePack = await GetActivePackAsync(db, tenant.Id, cancellationToken);
+            var currentSnapshots = activePack is null ? new List<RuleSnapshot>() : ToSnapshots(activePack.Rules);
+            var proposedSnapshots = ToSnapshots(targetPack.Rules);
+
+            return Results.Ok(ComputeDiff(currentSnapshots, proposedSnapshots));
+        }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
+
+        app.MapPost("/api/policies/packs/preview-diff", async (
+            HttpRequest request, QodrionDbContext db, CancellationToken cancellationToken) =>
+        {
+            using var reader = new StreamReader(request.Body);
+            var yaml = await reader.ReadToEndAsync(cancellationToken);
+
+            var parseResult = PolicyPackYamlSerializer.Parse(yaml);
+            if (!parseResult.Success)
+            {
+                return Results.BadRequest(new { message = parseResult.Error });
+            }
+
+            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            var activePack = await GetActivePackAsync(db, tenant.Id, cancellationToken);
+            var currentSnapshots = activePack is null ? new List<RuleSnapshot>() : ToSnapshots(activePack.Rules);
+            var proposedSnapshots = ToSnapshots(parseResult.Rules!);
+
+            return Results.Ok(ComputeDiff(currentSnapshots, proposedSnapshots));
+        }).RequireAuthorization(Policies.AdminOnly);
+
         app.MapGet("/api/policies/packs/{id:guid}/export", async (Guid id, QodrionDbContext db, CancellationToken cancellationToken) =>
         {
             var tenant = await db.Tenants.FirstAsync(cancellationToken);
@@ -250,7 +293,8 @@ public static class PolicyEndpoints
             await audit.LogAsync(tenant.Id, "PolicyChangeRequested", nameof(PolicyChangeRequest), changeRequest.Id.ToString(), actorId,
                 metadata: new { Type = type.ToString(), targetId });
 
-            return Results.Created($"/api/policies/change-requests/{changeRequest.Id}", ToChangeRequestResponse(changeRequest));
+            var created = await ToChangeRequestResponsesAsync([changeRequest], db, tenant.Id, cancellationToken);
+            return Results.Created($"/api/policies/change-requests/{changeRequest.Id}", created[0]);
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         app.MapGet("/api/policies/change-requests", async (QodrionDbContext db, CancellationToken cancellationToken) =>
@@ -261,7 +305,7 @@ public static class PolicyEndpoints
                 .OrderByDescending(r => r.CreatedAtUtc)
                 .ToListAsync(cancellationToken);
 
-            return Results.Ok(requests.Select(ToChangeRequestResponse).ToList());
+            return Results.Ok(await ToChangeRequestResponsesAsync(requests, db, tenant.Id, cancellationToken));
         }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
 
         app.MapPost("/api/policies/change-requests/{id:guid}/approve", async (
@@ -321,7 +365,8 @@ public static class PolicyEndpoints
 
             await audit.LogAsync(changeRequest.TenantId, "PolicyChangeApproved", nameof(PolicyChangeRequest), changeRequest.Id.ToString(), actorId);
 
-            return Results.Ok(ToChangeRequestResponse(changeRequest));
+            var approved = await ToChangeRequestResponsesAsync([changeRequest], db, changeRequest.TenantId, cancellationToken);
+            return Results.Ok(approved[0]);
         }).RequireAuthorization(Policies.AdminOrApprover);
 
         app.MapPost("/api/policies/change-requests/{id:guid}/reject", async (
@@ -354,7 +399,8 @@ public static class PolicyEndpoints
             await audit.LogAsync(changeRequest.TenantId, "PolicyChangeRejected", nameof(PolicyChangeRequest), changeRequest.Id.ToString(), actorId,
                 metadata: new { request.Reason });
 
-            return Results.Ok(ToChangeRequestResponse(changeRequest));
+            var rejected = await ToChangeRequestResponsesAsync([changeRequest], db, changeRequest.TenantId, cancellationToken);
+            return Results.Ok(rejected[0]);
         }).RequireAuthorization(Policies.AdminOrApprover);
     }
 
@@ -418,14 +464,122 @@ public static class PolicyEndpoints
     /// <summary>QODR-0075 — `PolicyChangeRequest.ProposedChangeJson`'ın `RuleToggle` şekli.</summary>
     private sealed record RuleToggleChange(bool IsEnabled, string? Reason);
 
-    private static PolicyChangeRequestResponse ToChangeRequestResponse(PolicyChangeRequest request) => new(
-        request.Id,
-        request.Type.ToString(),
-        request.TargetId,
-        request.Status.ToString(),
-        request.ProposedByUserId,
-        request.CreatedAtUtc,
-        request.ReviewedByUserId,
-        request.ReviewedAtUtc,
-        request.RejectionReason);
+    /// <summary>
+    /// QODR-0086 — `PolicyChangeRequestResponse`'a önerinin gerçek içeriğini
+    /// (daha önce hiçbir endpoint'in açığa çıkarmadığı) ekler: `RuleToggle`
+    /// için aktif pack'ten kural başlığı, `PackActivation` için hedef
+    /// pack'in adı/versiyonu. N+1 sorgudan kaçınmak için tüm istekleri tek
+    /// seferde, bir aktif-pack + bir toplu pack sorgusuyla çözer.
+    /// </summary>
+    private static async Task<List<PolicyChangeRequestResponse>> ToChangeRequestResponsesAsync(
+        IReadOnlyList<PolicyChangeRequest> requests, QodrionDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var activePack = await GetActivePackAsync(db, tenantId, cancellationToken);
+
+        var targetPackIds = requests
+            .Where(r => r.Type == PolicyChangeType.PackActivation && Guid.TryParse(r.TargetId, out _))
+            .Select(r => Guid.Parse(r.TargetId))
+            .Distinct()
+            .ToList();
+        var targetPacks = targetPackIds.Count == 0
+            ? new Dictionary<Guid, PolicyPack>()
+            : await db.PolicyPacks.Where(p => targetPackIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken);
+
+        return requests.Select(r => ToChangeRequestResponse(r, activePack, targetPacks)).ToList();
+    }
+
+    private static PolicyChangeRequestResponse ToChangeRequestResponse(
+        PolicyChangeRequest request, PolicyPack? activePack, IReadOnlyDictionary<Guid, PolicyPack> targetPacks)
+    {
+        bool? proposedIsEnabled = null;
+        string? ruleTitle = null;
+        string? targetPackName = null;
+        string? targetPackVersion = null;
+
+        if (request.Type == PolicyChangeType.RuleToggle)
+        {
+            var proposed = JsonSerializer.Deserialize<RuleToggleChange>(request.ProposedChangeJson);
+            proposedIsEnabled = proposed?.IsEnabled;
+
+            var rule = activePack?.Rules.FirstOrDefault(r => r.RuleId == request.TargetId);
+            if (rule is not null)
+            {
+                var ruleInfo = JsonSerializer.Deserialize<BuiltInRule>(rule.RuleJson);
+                ruleTitle = ruleInfo?.Title ?? rule.RuleId;
+            }
+        }
+        else if (Guid.TryParse(request.TargetId, out var targetPackId) && targetPacks.TryGetValue(targetPackId, out var targetPack))
+        {
+            targetPackName = targetPack.Name;
+            targetPackVersion = targetPack.Version;
+        }
+
+        return new PolicyChangeRequestResponse(
+            request.Id,
+            request.Type.ToString(),
+            request.TargetId,
+            request.Status.ToString(),
+            request.ProposedByUserId,
+            request.CreatedAtUtc,
+            request.ReviewedByUserId,
+            request.ReviewedAtUtc,
+            request.RejectionReason,
+            proposedIsEnabled,
+            ruleTitle,
+            targetPackName,
+            targetPackVersion);
+    }
+
+    /// <summary>QODR-0086 — diff hesaplamasında hem DB'deki bir pack'in hem de henüz persist edilmemiş bir YAML önizlemesinin kurallarını ortak bir şekilde temsil eder.</summary>
+    private sealed record RuleSnapshot(string RuleId, string Category, string Severity, string Title, bool IsEnabled);
+
+    private static List<RuleSnapshot> ToSnapshots(IEnumerable<PolicyRule> rules) =>
+        rules.Select(r =>
+        {
+            var info = JsonSerializer.Deserialize<BuiltInRule>(r.RuleJson);
+            return new RuleSnapshot(
+                r.RuleId,
+                info?.Category.ToString() ?? "Unknown",
+                info?.Severity.ToString() ?? "Unknown",
+                info?.Title ?? r.RuleId,
+                r.IsEnabled);
+        }).ToList();
+
+    private static List<RuleSnapshot> ToSnapshots(IEnumerable<PolicyPackParsedRule> rules) =>
+        rules.Select(r => new RuleSnapshot(r.RuleId, r.Category.ToString(), r.Severity.ToString(), r.Title, r.Enabled)).ToList();
+
+    private static List<PolicyRuleDiffEntry> ComputeDiff(IReadOnlyList<RuleSnapshot> current, IReadOnlyList<RuleSnapshot> proposed)
+    {
+        var currentById = current.ToDictionary(r => r.RuleId, StringComparer.OrdinalIgnoreCase);
+        var proposedById = proposed.ToDictionary(r => r.RuleId, StringComparer.OrdinalIgnoreCase);
+        var allRuleIds = currentById.Keys
+            .Union(proposedById.Keys, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(id => id, StringComparer.OrdinalIgnoreCase);
+
+        var entries = new List<PolicyRuleDiffEntry>();
+        foreach (var ruleId in allRuleIds)
+        {
+            var hasCurrent = currentById.TryGetValue(ruleId, out var current_);
+            var hasProposed = proposedById.TryGetValue(ruleId, out var proposed_);
+
+            if (hasCurrent && hasProposed)
+            {
+                var changeType = current_!.Severity == proposed_!.Severity && current_.IsEnabled == proposed_.IsEnabled
+                    ? "Unchanged"
+                    : "Changed";
+                entries.Add(new PolicyRuleDiffEntry(
+                    ruleId, changeType, proposed_.Title, current_.Severity, proposed_.Severity, current_.IsEnabled, proposed_.IsEnabled));
+            }
+            else if (hasProposed)
+            {
+                entries.Add(new PolicyRuleDiffEntry(ruleId, "Added", proposed_!.Title, null, proposed_.Severity, null, proposed_.IsEnabled));
+            }
+            else
+            {
+                entries.Add(new PolicyRuleDiffEntry(ruleId, "Removed", current_!.Title, current_.Severity, null, current_.IsEnabled, null));
+            }
+        }
+
+        return entries;
+    }
 }

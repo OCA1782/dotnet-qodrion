@@ -4,9 +4,11 @@ import {
   activatePolicyPack,
   approvePolicyChangeRequest,
   getActivePolicy,
+  getPolicyPackDiff,
   importPolicyPack,
   listPolicyChangeRequests,
   listPolicyPacks,
+  previewPolicyPackDiff,
   proposePackActivation,
   proposeRuleToggle,
   rejectPolicyChangeRequest,
@@ -96,5 +98,19 @@ export function useRejectPolicyChangeRequest() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => rejectPolicyChangeRequest(id, reason),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["policy-change-requests"] }),
+  });
+}
+
+export function usePolicyPackDiff(id: string | null) {
+  return useQuery({
+    queryKey: ["policy-pack-diff", id],
+    queryFn: () => getPolicyPackDiff(id!),
+    enabled: Boolean(id),
+  });
+}
+
+export function usePreviewPolicyPackDiff() {
+  return useMutation({
+    mutationFn: (yaml: string) => previewPolicyPackDiff(yaml),
   });
 }

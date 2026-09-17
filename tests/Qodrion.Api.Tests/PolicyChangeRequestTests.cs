@@ -74,6 +74,54 @@ public class PolicyChangeRequestTests
     }
 
     [Fact]
+    public async Task ProposeRuleToggle_ExposesProposedIsEnabledAndRuleTitle()
+    {
+        // QODR-0086 — daha önce yalnızca ham TargetId dönüyordu; artık
+        // önerinin gerçek içeriği (enable/disable + kural başlığı) de
+        // response'ta görünür.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var reviewerToken = await CreateUserAndLoginAsync(client, adminToken, "reviewer1", "Reviewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", reviewerToken);
+
+        var response = await client.PostAsJsonAsync("/api/policies/change-requests",
+            new CreatePolicyChangeRequestRequest("RuleToggle", "QD-DOTNET-SEC-001", false, "Too noisy for now.", null));
+        var created = await response.Content.ReadFromJsonAsync<PolicyChangeRequestResponse>();
+
+        Assert.False(created!.ProposedIsEnabled);
+        Assert.False(string.IsNullOrWhiteSpace(created.RuleTitle));
+        Assert.Null(created.TargetPackName);
+
+        var listResponse = await client.GetAsync("/api/policies/change-requests");
+        var list = await listResponse.Content.ReadFromJsonAsync<List<PolicyChangeRequestResponse>>();
+        var fromList = list!.Single(r => r.Id == created.Id);
+        Assert.Equal(created.RuleTitle, fromList.RuleTitle);
+        Assert.False(fromList.ProposedIsEnabled);
+    }
+
+    [Fact]
+    public async Task ProposePackActivation_ExposesTargetPackNameAndVersion()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var importResponse = await PostYamlAsync(client, "/api/policies/packs", CustomPackYaml);
+        var imported = await importResponse.Content.ReadFromJsonAsync<PolicyPackSummaryResponse>();
+
+        var reviewerToken = await CreateUserAndLoginAsync(client, adminToken, "reviewer1", "Reviewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", reviewerToken);
+        var proposeResponse = await client.PostAsJsonAsync("/api/policies/change-requests",
+            new CreatePolicyChangeRequestRequest("PackActivation", null, null, null, imported!.Id));
+        var proposed = await proposeResponse.Content.ReadFromJsonAsync<PolicyChangeRequestResponse>();
+
+        Assert.Equal(imported.Name, proposed!.TargetPackName);
+        Assert.Equal(imported.Version, proposed.TargetPackVersion);
+        Assert.Null(proposed.ProposedIsEnabled);
+    }
+
+    [Fact]
     public async Task ApproverApprovingRuleToggle_ActuallyAppliesTheChange_AndAuditsIt()
     {
         using var factory = new CustomWebApplicationFactory();
@@ -256,5 +304,97 @@ public class PolicyChangeRequestTests
 
         var approveResponse = await client.PostAsync($"/api/policies/change-requests/{proposed!.Id}/approve", null);
         Assert.Equal(HttpStatusCode.Forbidden, approveResponse.StatusCode);
+    }
+
+    private const string DiffTestPackYaml = """
+        name: Diff Test Pack
+        version: "1.0"
+        rules:
+          - ruleId: QD-DOTNET-SEC-001
+            category: Security
+            severity: Critical
+            title: Hardcoded secret/token/password tespit edildi.
+            enabled: true
+          - ruleId: QD-DOTNET-SEC-002
+            category: Security
+            severity: Critical
+            title: Public endpoint üzerinde auth attribute eksikliği tespit edildi.
+            enabled: true
+          - ruleId: QD-NEW-CUSTOM-RULE-001
+            category: Security
+            severity: Medium
+            title: Brand new custom rule not in the built-in pack.
+            enabled: true
+        """;
+
+    [Fact]
+    public async Task GetPackDiff_ClassifiesAddedRemovedChangedAndUnchangedRules()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var importResponse = await PostYamlAsync(client, "/api/policies/packs", DiffTestPackYaml);
+        var imported = await importResponse.Content.ReadFromJsonAsync<PolicyPackSummaryResponse>();
+
+        var diffResponse = await client.GetAsync($"/api/policies/packs/{imported!.Id}/diff");
+        Assert.Equal(HttpStatusCode.OK, diffResponse.StatusCode);
+        var diff = await diffResponse.Content.ReadFromJsonAsync<List<PolicyRuleDiffEntry>>();
+
+        // QD-DOTNET-SEC-001: built-in pack'te de Critical/enabled — Unchanged.
+        Assert.Equal("Unchanged", diff!.Single(d => d.RuleId == "QD-DOTNET-SEC-001").ChangeType);
+        // QD-DOTNET-SEC-002: built-in pack'te High, burada Critical — Changed.
+        Assert.Equal("Changed", diff.Single(d => d.RuleId == "QD-DOTNET-SEC-002").ChangeType);
+        // Yalnızca bu pack'te var — Added.
+        Assert.Equal("Added", diff.Single(d => d.RuleId == "QD-NEW-CUSTOM-RULE-001").ChangeType);
+        // Yalnızca built-in pack'te var (bu pack'e dahil değil) — Removed.
+        Assert.Equal("Removed", diff.Single(d => d.RuleId == "QD-DOTNET-ARCH-001").ChangeType);
+    }
+
+    [Fact]
+    public async Task PreviewDiff_ReturnsSameDiffShape_WithoutPersistingAnything()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var packsBeforeResponse = await client.GetAsync("/api/policies/packs");
+        var packsBefore = await packsBeforeResponse.Content.ReadFromJsonAsync<List<PolicyPackSummaryResponse>>();
+
+        var previewResponse = await PostYamlAsync(client, "/api/policies/packs/preview-diff", DiffTestPackYaml);
+        Assert.Equal(HttpStatusCode.OK, previewResponse.StatusCode);
+        var diff = await previewResponse.Content.ReadFromJsonAsync<List<PolicyRuleDiffEntry>>();
+
+        Assert.Equal("Unchanged", diff!.Single(d => d.RuleId == "QD-DOTNET-SEC-001").ChangeType);
+        Assert.Equal("Changed", diff.Single(d => d.RuleId == "QD-DOTNET-SEC-002").ChangeType);
+        Assert.Equal("Added", diff.Single(d => d.RuleId == "QD-NEW-CUSTOM-RULE-001").ChangeType);
+
+        var packsAfterResponse = await client.GetAsync("/api/policies/packs");
+        var packsAfter = await packsAfterResponse.Content.ReadFromJsonAsync<List<PolicyPackSummaryResponse>>();
+        Assert.Equal(packsBefore!.Count, packsAfter!.Count);
+    }
+
+    [Fact]
+    public async Task PreviewDiff_WithInvalidYaml_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await PostYamlAsync(client, "/api/policies/packs/preview-diff", "not: [valid, yaml: structure");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PreviewDiff_ReviewerRole_ReturnsForbidden()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var reviewerToken = await CreateUserAndLoginAsync(client, adminToken, "reviewer1", "Reviewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", reviewerToken);
+
+        var response = await PostYamlAsync(client, "/api/policies/packs/preview-diff", DiffTestPackYaml);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 }
