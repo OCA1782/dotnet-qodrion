@@ -222,7 +222,16 @@ public class ScanResultConsumer(
         if (project is not null && status is ScanStatus.Completed or ScanStatus.PartialCompleted)
         {
             var riskResult = RiskScoreCalculator.Calculate(newFindings, project.Criticality);
-            var gateResult = GateEvaluator.Evaluate(riskResult.OverallScore, newFindings);
+
+            // QODR-0082: tenant başına yapılandırılabilir gate eşikleri;
+            // hiç özelleştirilmemiş bir tenant için (kayıt yok) davranış
+            // önceki sabit-kod eşikleriyle birebir aynı kalır (GateEvaluator
+            // varsayılan parametreleri).
+            var gateConfig = await db.GateThresholdConfigs
+                .FirstOrDefaultAsync(g => g.TenantId == project.TenantId, cancellationToken);
+            var gateResult = gateConfig is null
+                ? GateEvaluator.Evaluate(riskResult.OverallScore, newFindings)
+                : GateEvaluator.Evaluate(riskResult.OverallScore, newFindings, gateConfig.WarnThreshold, gateConfig.BlockThreshold);
             var legacyIndex = LegacyObsolescenceIndexCalculator.Calculate(newFindings);
             var factors = riskResult.Factors with { LegacyObsolescenceIndex = legacyIndex };
 

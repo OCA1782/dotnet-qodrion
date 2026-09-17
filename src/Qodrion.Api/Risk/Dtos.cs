@@ -12,3 +12,7 @@ public record RiskScoreResponse(
     int LegacyObsolescenceIndex,
     string LegacyObsolescenceCategory,
     DateTime CreatedAtUtc);
+
+public record GateThresholdResponse(int WarnThreshold, int BlockThreshold, DateTime? UpdatedAtUtc, Guid? UpdatedByUserId);
+
+public record UpdateGateThresholdRequest(int WarnThreshold, int BlockThreshold);

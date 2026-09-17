@@ -141,6 +141,35 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("Findings");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.GateThresholdConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BlockThreshold")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("WarnThreshold")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("GateThresholdConfigs");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.PatchRun", b =>
                 {
                     b.Property<Guid>("Id")
@@ -671,6 +700,17 @@ namespace Qodrion.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("ScanRun");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.GateThresholdConfig", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.PatchRun", b =>

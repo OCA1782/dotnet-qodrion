@@ -4,12 +4,22 @@ namespace Qodrion.Api.Risk;
 
 /// <summary>
 /// v6.1 bölüm 8.4 — Gate Kararları: Pass (&lt;40), Warn (40-69),
-/// Block (&gt;=70). Herhangi bir Critical + Security kategorisi finding
-/// varsa, toplam skordan bağımsız olarak otomatik Block uygulanır.
+/// Block (&gt;=70) varsayılan eşiklerdir; QODR-0082'den itibaren tenant
+/// başına (`GateThresholdConfig` ile) yapılandırılabilir. Herhangi bir
+/// Critical + Security kategorisi finding varsa, eşiklerden bağımsız
+/// olarak otomatik Block uygulanır — bu bir eşik değil, sabit kalan
+/// ayrı bir kural.
 /// </summary>
 public static class GateEvaluator
 {
-    public static GateResult Evaluate(int overallScore, IReadOnlyList<Finding> findings)
+    public const int DefaultWarnThreshold = 40;
+    public const int DefaultBlockThreshold = 70;
+
+    public static GateResult Evaluate(
+        int overallScore,
+        IReadOnlyList<Finding> findings,
+        int warnThreshold = DefaultWarnThreshold,
+        int blockThreshold = DefaultBlockThreshold)
     {
         var hasCriticalSecurityFinding = findings.Any(f =>
             f.Severity == FindingSeverity.Critical && f.Category == FindingCategory.Security);
@@ -19,11 +29,16 @@ public static class GateEvaluator
             return GateResult.Block;
         }
 
-        return overallScore switch
+        if (overallScore >= blockThreshold)
         {
-            >= 70 => GateResult.Block,
-            >= 40 => GateResult.Warn,
-            _ => GateResult.Pass,
-        };
+            return GateResult.Block;
+        }
+
+        if (overallScore >= warnThreshold)
+        {
+            return GateResult.Warn;
+        }
+
+        return GateResult.Pass;
     }
 }

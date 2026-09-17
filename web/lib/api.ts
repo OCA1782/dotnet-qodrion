@@ -150,6 +150,25 @@ export function getScanRiskScore(scanId: string) {
   return apiFetch<RiskScoreResponse>(`/api/scans/${scanId}/risk-score`);
 }
 
+// QODR-0082 — tenant başına yapılandırılabilir gate eşikleri.
+export type GateThresholdResponse = {
+  warnThreshold: number;
+  blockThreshold: number;
+  updatedAtUtc: string | null;
+  updatedByUserId: string | null;
+};
+
+export function getGateThresholds() {
+  return apiFetch<GateThresholdResponse>("/api/risk/gate-thresholds");
+}
+
+export function updateGateThresholds(input: { warnThreshold: number; blockThreshold: number }) {
+  return apiFetch<GateThresholdResponse>("/api/risk/gate-thresholds", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
 export type FindingResponse = {
   id: string;
   scanRunId: string;

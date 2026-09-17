@@ -22,6 +22,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<RemediationPlan> RemediationPlans => Set<RemediationPlan>();
     public DbSet<PatchRun> PatchRuns => Set<PatchRun>();
     public DbSet<WindowsAgentStatus> WindowsAgentStatuses => Set<WindowsAgentStatus>();
+    public DbSet<GateThresholdConfig> GateThresholdConfigs => Set<GateThresholdConfig>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -233,6 +234,17 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
         modelBuilder.Entity<WindowsAgentStatus>(entity =>
         {
             entity.HasKey(w => w.Id);
+        });
+
+        modelBuilder.Entity<GateThresholdConfig>(entity =>
+        {
+            entity.HasKey(g => g.Id);
+            entity
+                .HasOne(g => g.Tenant)
+                .WithMany()
+                .HasForeignKey(g => g.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(g => g.TenantId).IsUnique();
         });
     }
 

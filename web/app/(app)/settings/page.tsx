@@ -54,7 +54,7 @@ export default function SettingsPage() {
           <PolicyTab />
         </TabsContent>
         <TabsContent value="retention">
-          <RetentionTab />
+          <RetentionTab isAdmin={isAdmin} />
         </TabsContent>
         <TabsContent value="windows-agent">
           <WindowsAgentTab />

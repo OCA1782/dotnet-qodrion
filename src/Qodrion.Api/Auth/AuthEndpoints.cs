@@ -50,6 +50,7 @@ public static class AuthEndpoints
             db.Tenants.Add(tenant);
             db.Users.Add(admin);
             PolicyPackSeeder.SeedBuiltInPack(db, tenant.Id);
+            db.GateThresholdConfigs.Add(new GateThresholdConfig { Id = Guid.NewGuid(), TenantId = tenant.Id });
             await db.SaveChangesAsync();
 
             await audit.LogAsync(tenant.Id, "UserCreated", nameof(User), admin.Id.ToString(), actorId: null,

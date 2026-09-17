@@ -1,6 +1,10 @@
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Qodrion.Api.Audit;
+using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
 
 namespace Qodrion.Api.Risk;
 
@@ -35,5 +39,59 @@ public static class RiskEndpoints
                 LegacyObsolescenceIndexCalculator.Categorize(legacyIndex),
                 riskScore.CreatedAtUtc));
         }).RequireAuthorization();
+
+        app.MapGet("/api/risk/gate-thresholds", async (QodrionDbContext db, CancellationToken cancellationToken) =>
+        {
+            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            var config = await db.GateThresholdConfigs
+                .FirstOrDefaultAsync(g => g.TenantId == tenant.Id, cancellationToken);
+
+            return Results.Ok(new GateThresholdResponse(
+                config?.WarnThreshold ?? GateEvaluator.DefaultWarnThreshold,
+                config?.BlockThreshold ?? GateEvaluator.DefaultBlockThreshold,
+                config?.UpdatedAtUtc,
+                config?.UpdatedByUserId));
+        }).RequireAuthorization();
+
+        app.MapPatch("/api/risk/gate-thresholds", async (
+            UpdateGateThresholdRequest request,
+            QodrionDbContext db,
+            IAuditLogger audit,
+            ClaimsPrincipal principal,
+            CancellationToken cancellationToken) =>
+        {
+            if (request.WarnThreshold is < 0 or > 100 || request.BlockThreshold is < 0 or > 100)
+            {
+                return Results.BadRequest(new { message = "warnThreshold and blockThreshold must be between 0 and 100." });
+            }
+
+            if (request.WarnThreshold >= request.BlockThreshold)
+            {
+                return Results.BadRequest(new { message = "warnThreshold must be less than blockThreshold." });
+            }
+
+            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            var config = await db.GateThresholdConfigs
+                .FirstOrDefaultAsync(g => g.TenantId == tenant.Id, cancellationToken);
+
+            if (config is null)
+            {
+                config = new GateThresholdConfig { Id = Guid.NewGuid(), TenantId = tenant.Id };
+                db.GateThresholdConfigs.Add(config);
+            }
+
+            var actorId = principal.GetUserId();
+            config.WarnThreshold = request.WarnThreshold;
+            config.BlockThreshold = request.BlockThreshold;
+            config.UpdatedAtUtc = DateTime.UtcNow;
+            config.UpdatedByUserId = actorId;
+
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.LogAsync(tenant.Id, "GateThresholdsUpdated", nameof(GateThresholdConfig), config.Id.ToString(), actorId,
+                metadata: new { config.WarnThreshold, config.BlockThreshold });
+
+            return Results.Ok(new GateThresholdResponse(config.WarnThreshold, config.BlockThreshold, config.UpdatedAtUtc, config.UpdatedByUserId));
+        }).RequireAuthorization(Policies.AdminOnly);
     }
 }
