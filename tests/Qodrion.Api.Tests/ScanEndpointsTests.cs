@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Qodrion.Api.Auth;
+using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Projects;
 using Qodrion.Api.Scans;
 using Qodrion.Api.Users;
@@ -22,6 +26,35 @@ public class ScanEndpointsTests
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
 
         return (client, login!.Token);
+    }
+
+    /// <summary>QODR-0096 — bkz. `UserEndpointsTests.SeedOtherTenantAdminAndLoginAsync` ile aynı desen.</summary>
+    private static async Task<string> SeedOtherTenantAdminAndLoginAsync(CustomWebApplicationFactory factory, string username)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+        var hasher = new PasswordHasher<User>();
+        var otherAdmin = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = otherTenant.Id,
+            DisplayName = "Other Admin",
+            Username = username,
+            PasswordHash = string.Empty,
+            Role = UserRole.Admin,
+            Status = UserStatus.Active,
+        };
+        otherAdmin.PasswordHash = hasher.HashPassword(otherAdmin, "Str0ngP@ssw0rd!");
+
+        db.AddRange(otherTenant, otherAdmin);
+        await db.SaveChangesAsync();
+
+        var client = factory.CreateClient();
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        return login!.Token;
     }
 
     private static async Task<ProjectResponse> CreateProjectAsync(HttpClient client, string path)
@@ -210,5 +243,36 @@ public class ScanEndpointsTests
         var response = await client.GetAsync($"/api/projects/{Guid.NewGuid()}/scans");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetScan_ForAnotherTenantsScan_ReturnsNotFound()
+    {
+        // QODR-0096 — daha önce GET /api/scans/{scanId} hiçbir tenant
+        // kontrolü yapmıyordu, sadece scan'in var olduğunu.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-scan");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var otherProject = await CreateProjectAsync(client, tempDir.FullName);
+            var otherScanResponse = await client.PostAsJsonAsync(
+                $"/api/projects/{otherProject.Id}/scans", new StartScanRequest(tempDir.FullName));
+            var otherScan = await otherScanResponse.Content.ReadFromJsonAsync<ScanRunResponse>();
+
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+            var response = await client.GetAsync($"/api/scans/{otherScan!.Id}");
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+            var listResponse = await client.GetAsync($"/api/projects/{otherProject.Id}/scans");
+            Assert.Equal(HttpStatusCode.NotFound, listResponse.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
     }
 }

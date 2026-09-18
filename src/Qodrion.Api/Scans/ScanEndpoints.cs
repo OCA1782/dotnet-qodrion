@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Qodrion.Api.Auth;
@@ -51,19 +52,37 @@ public static class ScanEndpoints
             return Results.Created($"/api/scans/{scanRun.Id}", ToResponse(scanRun));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
-        app.MapGet("/api/scans/{scanId:guid}", async (Guid scanId, QodrionDbContext db) =>
+        // QODR-0096 — çağıranın tenant'ına ait olmayan bir scan için de
+        // kayıt var olsa bile 404 döner (403 değil, var olup olmadığını
+        // sızdırmamak için).
+        app.MapGet("/api/scans/{scanId:guid}", async (Guid scanId, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var scanRun = await db.ScanRuns.FindAsync(scanId);
-            return scanRun is null ? Results.NotFound() : Results.Ok(ToResponse(scanRun));
+            if (scanRun is null || await TenantOwnership.ScanRunTenantIdAsync(db, scanId) != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            return Results.Ok(ToResponse(scanRun));
         }).RequireAuthorization();
 
         // QODR-0062 — Web Console Dashboard'ın "son scan durumu" sütunu
         // için eklendi (bkz. GET /api/scans/{scanId}/reports deseniyle
         // tutarlı, bir kaynağın alt-koleksiyonu).
-        app.MapGet("/api/projects/{projectId:guid}/scans", async (Guid projectId, QodrionDbContext db) =>
+        app.MapGet("/api/projects/{projectId:guid}/scans", async (Guid projectId, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
-            var projectExists = await db.Projects.AnyAsync(p => p.Id == projectId);
-            if (!projectExists)
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var project = await db.Projects.FindAsync(projectId);
+            if (project is null || project.TenantId != tenantId)
             {
                 return Results.NotFound();
             }

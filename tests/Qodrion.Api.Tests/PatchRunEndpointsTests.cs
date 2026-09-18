@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
@@ -55,6 +56,35 @@ public class PatchRunEndpointsTests
         await db.SaveChangesAsync();
 
         return finding.Id;
+    }
+
+    /// <summary>QODR-0096 — bkz. `UserEndpointsTests.SeedOtherTenantAdminAndLoginAsync` ile aynı desen.</summary>
+    private static async Task<string> SeedOtherTenantAdminAndLoginAsync(CustomWebApplicationFactory factory, string username)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+        var hasher = new PasswordHasher<User>();
+        var otherAdmin = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = otherTenant.Id,
+            DisplayName = "Other Admin",
+            Username = username,
+            PasswordHash = string.Empty,
+            Role = UserRole.Admin,
+            Status = UserStatus.Active,
+        };
+        otherAdmin.PasswordHash = hasher.HashPassword(otherAdmin, "Str0ngP@ssw0rd!");
+
+        db.AddRange(otherTenant, otherAdmin);
+        await db.SaveChangesAsync();
+
+        var client = factory.CreateClient();
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        return login!.Token;
     }
 
     private static async Task<RemediationPlanResponse> CreateAndApprovePlanAsync(HttpClient client, string adminToken, Guid findingId)
@@ -219,5 +249,33 @@ public class PatchRunEndpointsTests
 
         var response = await client.GetAsync($"/api/remediation-plans/{Guid.NewGuid()}/validation-result");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetPatchRunAndValidationResult_ForAnotherTenantsPlan_ReturnsNotFound()
+    {
+        // QODR-0096 — daha önce GET /api/patch-runs/{id} ve
+        // GET /api/remediation-plans/{id}/validation-result hiçbir tenant
+        // kontrolü yapmıyordu (RemediationPlan zaten kendi TenantId'sine
+        // sahip olsa da hiç karşılaştırılmıyordu).
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-patchrun");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var otherFindingId = await SeedEligibleFindingAsync(factory);
+        var otherPlan = await CreateAndApprovePlanAsync(client, otherAdminToken, otherFindingId);
+
+        var otherDryRunResponse = await client.PostAsJsonAsync(
+            $"/api/remediation-plans/{otherPlan.Id}/dry-run", new TriggerDryRunRequest("C:/fake/repo"));
+        var otherPatchRun = await otherDryRunResponse.Content.ReadFromJsonAsync<PatchRunResponse>();
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var patchRunResponse = await client.GetAsync($"/api/patch-runs/{otherPatchRun!.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, patchRunResponse.StatusCode);
+
+        var validationResponse = await client.GetAsync($"/api/remediation-plans/{otherPlan.Id}/validation-result");
+        Assert.Equal(HttpStatusCode.NotFound, validationResponse.StatusCode);
     }
 }

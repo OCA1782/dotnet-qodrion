@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 
@@ -12,10 +14,15 @@ public static class PatchRunEndpoints
 {
     public static void MapPatchRunEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/patch-runs/{id:guid}", async (Guid id, QodrionDbContext db) =>
+        app.MapGet("/api/patch-runs/{id:guid}", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var patchRun = await db.PatchRuns.FindAsync(id);
-            if (patchRun is null)
+            if (patchRun is null || await TenantOwnership.PatchRunTenantIdAsync(db, id) != tenantId)
             {
                 return Results.NotFound();
             }
@@ -23,10 +30,14 @@ public static class PatchRunEndpoints
             return Results.Ok(await ToResponseAsync(patchRun));
         }).RequireAuthorization();
 
-        app.MapGet("/api/remediation-plans/{id:guid}/validation-result", async (Guid id, QodrionDbContext db) =>
+        app.MapGet("/api/remediation-plans/{id:guid}/validation-result", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
-            var planExists = await db.RemediationPlans.AnyAsync(p => p.Id == id);
-            if (!planExists)
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (await TenantOwnership.RemediationPlanTenantIdAsync(db, id) != tenantId)
             {
                 return Results.NotFound();
             }

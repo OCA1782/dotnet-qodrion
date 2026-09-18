@@ -67,10 +67,20 @@ public static class RemediationPlanEndpoints
             return Results.Created($"/api/remediation-plans/{plan.Id}", ToResponse(plan));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
-        app.MapGet("/api/remediation-plans/{id:guid}", async (Guid id, QodrionDbContext db) =>
+        app.MapGet("/api/remediation-plans/{id:guid}", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var plan = await db.RemediationPlans.FindAsync(id);
-            return plan is null ? Results.NotFound() : Results.Ok(ToResponse(plan));
+            if (plan is null || plan.TenantId != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            return Results.Ok(ToResponse(plan));
         }).RequireAuthorization();
 
         app.MapPost("/api/remediation-plans/{id:guid}/approve", async (

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
@@ -39,10 +40,14 @@ public static class ReportEndpoints
             return Results.Created($"/api/reports/{report.Id}", ToResponse(report));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
-        app.MapGet("/api/scans/{scanId:guid}/reports", async (Guid scanId, QodrionDbContext db) =>
+        app.MapGet("/api/scans/{scanId:guid}/reports", async (Guid scanId, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
-            var scanExists = await db.ScanRuns.AnyAsync(s => s.Id == scanId);
-            if (!scanExists)
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (await TenantOwnership.ScanRunTenantIdAsync(db, scanId) != tenantId)
             {
                 return Results.NotFound();
             }
@@ -55,16 +60,33 @@ public static class ReportEndpoints
             return Results.Ok(reports.Select(ToResponse));
         }).RequireAuthorization();
 
-        app.MapGet("/api/reports/{reportId:guid}", async (Guid reportId, QodrionDbContext db) =>
+        app.MapGet("/api/reports/{reportId:guid}", async (Guid reportId, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var report = await db.Reports.FindAsync(reportId);
-            return report is null ? Results.NotFound() : Results.Ok(ToResponse(report));
+            if (report is null || await TenantOwnership.ReportTenantIdAsync(db, reportId) != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            return Results.Ok(ToResponse(report));
         }).RequireAuthorization();
 
-        app.MapGet("/api/reports/{reportId:guid}/download", async (Guid reportId, QodrionDbContext db) =>
+        // QODR-0096 — tenant kontrolü olmadan bu uç, başka bir tenant'ın
+        // rapor dosyasının doğrudan indirilmesine izin veriyordu.
+        app.MapGet("/api/reports/{reportId:guid}/download", async (Guid reportId, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var report = await db.Reports.FindAsync(reportId);
-            if (report is null)
+            if (report is null || await TenantOwnership.ReportTenantIdAsync(db, reportId) != tenantId)
             {
                 return Results.NotFound();
             }

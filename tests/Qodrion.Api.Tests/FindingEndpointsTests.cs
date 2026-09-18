@@ -12,7 +12,7 @@ namespace Qodrion.Api.Tests;
 
 public class FindingEndpointsTests
 {
-    private static async Task<(HttpClient client, string adminToken)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
+    private static async Task<(HttpClient client, string adminToken, Guid tenantId)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
     {
         var client = factory.CreateClient();
         await client.PostAsJsonAsync("/api/setup/first-admin",
@@ -22,16 +22,30 @@ public class FindingEndpointsTests
             new LoginRequest("admin", "Str0ngP@ssw0rd!"));
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
 
-        return (client, login!.Token);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
+        var me = await client.GetFromJsonAsync<MeResponse>("/api/me");
+
+        return (client, login.Token, me!.TenantId);
     }
 
-    private static async Task<(ScanRun scanRun, Finding critical, Finding low)> SeedScanWithFindingsAsync(CustomWebApplicationFactory factory)
+    /// <summary>
+    /// QODR-0096 — `tenantId` her zaman çağıranın GERÇEK tenant'ı olmalı
+    /// (kendi verisini görebilmesini test etmek için); başka bir tenant'ın
+    /// verisini simüle etmek için `seedTenantRow: true` ile rastgele bir
+    /// `tenantId` geçilir (o tenant henüz DB'de yok).
+    /// </summary>
+    private static async Task<(ScanRun scanRun, Finding critical, Finding low)> SeedScanWithFindingsAsync(
+        CustomWebApplicationFactory factory, Guid tenantId, bool seedTenantRow = false)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
 
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        if (seedTenantRow)
+        {
+            db.Tenants.Add(new Tenant { Id = tenantId, Name = "OtherCo" });
+        }
+
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
         var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
         var critical = new Finding
         {
@@ -62,7 +76,7 @@ public class FindingEndpointsTests
             AnalyzerVersion = "1.0.0",
         };
 
-        db.AddRange(tenant, project, scanRun, critical, low);
+        db.AddRange(project, scanRun, critical, low);
         await db.SaveChangesAsync();
 
         return (scanRun, critical, low);
@@ -72,10 +86,10 @@ public class FindingEndpointsTests
     public async Task ListFindings_FiltersBySeverity()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var (scanRun, critical, low) = await SeedScanWithFindingsAsync(factory);
+        var (scanRun, critical, low) = await SeedScanWithFindingsAsync(factory, tenantId);
 
         var response = await client.GetAsync($"/api/scans/{scanRun.Id}/findings?severity=Critical");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -90,7 +104,7 @@ public class FindingEndpointsTests
     public async Task ListFindings_ForUnknownScan_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.GetAsync($"/api/scans/{Guid.NewGuid()}/findings");
@@ -98,13 +112,28 @@ public class FindingEndpointsTests
     }
 
     [Fact]
+    public async Task ListFindings_ForAnotherTenantsScan_ReturnsNotFound()
+    {
+        // QODR-0096 — daha önce GET /api/scans/{scanId}/findings hiçbir
+        // tenant kontrolü yapmıyordu, sadece scan'in var olduğunu.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (otherScanRun, _, _) = await SeedScanWithFindingsAsync(factory, Guid.NewGuid(), seedTenantRow: true);
+
+        var response = await client.GetAsync($"/api/scans/{otherScanRun.Id}/findings");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ListFindings_WithInvalidSeverity_ReturnsBadRequest()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var (scanRun, _, _) = await SeedScanWithFindingsAsync(factory);
+        var (scanRun, _, _) = await SeedScanWithFindingsAsync(factory, tenantId);
 
         var response = await client.GetAsync($"/api/scans/{scanRun.Id}/findings?severity=NotARealSeverity");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -114,10 +143,10 @@ public class FindingEndpointsTests
     public async Task GetFinding_ReturnsDetail()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var (_, critical, _) = await SeedScanWithFindingsAsync(factory);
+        var (_, critical, _) = await SeedScanWithFindingsAsync(factory, tenantId);
 
         var response = await client.GetAsync($"/api/findings/{critical.Id}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -132,10 +161,23 @@ public class FindingEndpointsTests
     public async Task GetFinding_ForUnknownId_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.GetAsync($"/api/findings/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetFinding_ForAnotherTenantsFinding_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, otherCritical, _) = await SeedScanWithFindingsAsync(factory, Guid.NewGuid(), seedTenantRow: true);
+
+        var response = await client.GetAsync($"/api/findings/{otherCritical.Id}");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -153,16 +195,15 @@ public class FindingEndpointsTests
     public async Task GetHeatmap_With250Findings_AggregatesAllOfThemRegardlessOfPageSize()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
 
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
         var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
-        db.AddRange(tenant, project, scanRun);
+        db.AddRange(project, scanRun);
 
         const int securityCriticalCount = 220;
         const int legacyLowCount = 30;
@@ -216,10 +257,23 @@ public class FindingEndpointsTests
     public async Task GetHeatmap_ForUnknownScan_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.GetAsync($"/api/scans/{Guid.NewGuid()}/findings/heatmap");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetHeatmap_ForAnotherTenantsScan_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (otherScanRun, _, _) = await SeedScanWithFindingsAsync(factory, Guid.NewGuid(), seedTenantRow: true);
+
+        var response = await client.GetAsync($"/api/scans/{otherScanRun.Id}/findings/heatmap");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 

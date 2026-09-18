@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
@@ -65,6 +66,35 @@ public class RemediationPlanEndpointsTests
         await db.SaveChangesAsync();
 
         return finding.Id;
+    }
+
+    /// <summary>QODR-0096 — bkz. `UserEndpointsTests.SeedOtherTenantAdminAndLoginAsync` ile aynı desen.</summary>
+    private static async Task<string> SeedOtherTenantAdminAndLoginAsync(CustomWebApplicationFactory factory, string username)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+        var hasher = new PasswordHasher<User>();
+        var otherAdmin = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = otherTenant.Id,
+            DisplayName = "Other Admin",
+            Username = username,
+            PasswordHash = string.Empty,
+            Role = UserRole.Admin,
+            Status = UserStatus.Active,
+        };
+        otherAdmin.PasswordHash = hasher.HashPassword(otherAdmin, "Str0ngP@ssw0rd!");
+
+        db.AddRange(otherTenant, otherAdmin);
+        await db.SaveChangesAsync();
+
+        var client = factory.CreateClient();
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        return login!.Token;
     }
 
     private static async Task<Guid> SeedIneligibleFindingAsync(CustomWebApplicationFactory factory)

@@ -14,14 +14,19 @@ public static class FindingEndpoints
         app.MapGet("/api/scans/{scanId:guid}/findings", async (
             Guid scanId,
             QodrionDbContext db,
+            ClaimsPrincipal principal,
             string? severity,
             string? category,
             string? status,
             int skip = 0,
             int take = 50) =>
         {
-            var scanExists = await db.ScanRuns.AnyAsync(s => s.Id == scanId);
-            if (!scanExists)
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (await TenantOwnership.ScanRunTenantIdAsync(db, scanId) != tenantId)
             {
                 return Results.NotFound();
             }
@@ -64,10 +69,14 @@ public static class FindingEndpoints
             return Results.Ok(findings.Select(ToResponse));
         }).RequireAuthorization();
 
-        app.MapGet("/api/scans/{scanId:guid}/findings/heatmap", async (Guid scanId, QodrionDbContext db) =>
+        app.MapGet("/api/scans/{scanId:guid}/findings/heatmap", async (Guid scanId, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
-            var scanExists = await db.ScanRuns.AnyAsync(s => s.Id == scanId);
-            if (!scanExists)
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (await TenantOwnership.ScanRunTenantIdAsync(db, scanId) != tenantId)
             {
                 return Results.NotFound();
             }
@@ -81,10 +90,20 @@ public static class FindingEndpoints
             return Results.Ok(cells);
         }).RequireAuthorization();
 
-        app.MapGet("/api/findings/{findingId:guid}", async (Guid findingId, QodrionDbContext db) =>
+        app.MapGet("/api/findings/{findingId:guid}", async (Guid findingId, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var finding = await db.Findings.FindAsync(findingId);
-            return finding is null ? Results.NotFound() : Results.Ok(ToResponse(finding));
+            if (finding is null || await TenantOwnership.FindingTenantIdAsync(db, findingId) != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            return Results.Ok(ToResponse(finding));
         }).RequireAuthorization();
 
         app.MapPatch("/api/findings/{findingId:guid}/status", async (

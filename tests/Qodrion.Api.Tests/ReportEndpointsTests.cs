@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
@@ -13,7 +14,7 @@ namespace Qodrion.Api.Tests;
 
 public class ReportEndpointsTests
 {
-    private static async Task<(HttpClient client, string adminToken)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
+    private static async Task<(HttpClient client, string adminToken, Guid tenantId)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
     {
         var client = factory.CreateClient();
         await client.PostAsJsonAsync("/api/setup/first-admin",
@@ -23,16 +24,47 @@ public class ReportEndpointsTests
             new LoginRequest("admin", "Str0ngP@ssw0rd!"));
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
 
-        return (client, login!.Token);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
+        var me = await client.GetFromJsonAsync<MeResponse>("/api/me");
+
+        return (client, login.Token, me!.TenantId);
     }
 
-    private static async Task<Guid> SeedScanRunAsync(CustomWebApplicationFactory factory)
+    /// <summary>QODR-0096 — bkz. `UserEndpointsTests.SeedOtherTenantAdminAndLoginAsync` ile aynı desen.</summary>
+    private static async Task<string> SeedOtherTenantAdminAndLoginAsync(CustomWebApplicationFactory factory, string username)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
 
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+        var hasher = new PasswordHasher<User>();
+        var otherAdmin = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = otherTenant.Id,
+            DisplayName = "Other Admin",
+            Username = username,
+            PasswordHash = string.Empty,
+            Role = UserRole.Admin,
+            Status = UserStatus.Active,
+        };
+        otherAdmin.PasswordHash = hasher.HashPassword(otherAdmin, "Str0ngP@ssw0rd!");
+
+        db.AddRange(otherTenant, otherAdmin);
+        await db.SaveChangesAsync();
+
+        var client = factory.CreateClient();
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        return login!.Token;
+    }
+
+    private static async Task<Guid> SeedScanRunAsync(CustomWebApplicationFactory factory, Guid tenantId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
         var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed, FinishedAtUtc = DateTime.UtcNow };
         var finding = new Finding
         {
@@ -49,7 +81,7 @@ public class ReportEndpointsTests
             AnalyzerVersion = "1.0.0",
         };
 
-        db.AddRange(tenant, project, scanRun, finding);
+        db.AddRange(project, scanRun, finding);
         await db.SaveChangesAsync();
         return scanRun.Id;
     }
@@ -74,10 +106,10 @@ public class ReportEndpointsTests
     public async Task Admin_CanCreateReport_AndItEventuallyCompletes()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var scanRunId = await SeedScanRunAsync(factory);
+        var scanRunId = await SeedScanRunAsync(factory, tenantId);
 
         var createResponse = await client.PostAsJsonAsync("/api/reports", new StartReportRequest(scanRunId, "Markdown"));
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
@@ -103,10 +135,10 @@ public class ReportEndpointsTests
     public async Task Admin_CanCreatePdfReport_AndDownloadValidPdf()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var scanRunId = await SeedScanRunAsync(factory);
+        var scanRunId = await SeedScanRunAsync(factory, tenantId);
 
         var createResponse = await client.PostAsJsonAsync("/api/reports", new StartReportRequest(scanRunId, "Pdf"));
         var created = await createResponse.Content.ReadFromJsonAsync<ReportResponse>();
@@ -125,7 +157,7 @@ public class ReportEndpointsTests
     public async Task CreateReport_ForUnknownScanRun_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.PostAsJsonAsync("/api/reports", new StartReportRequest(Guid.NewGuid(), "Markdown"));
@@ -136,10 +168,10 @@ public class ReportEndpointsTests
     public async Task CreateReport_WithInvalidFormat_ReturnsBadRequest()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var scanRunId = await SeedScanRunAsync(factory);
+        var scanRunId = await SeedScanRunAsync(factory, tenantId);
 
         var response = await client.PostAsJsonAsync("/api/reports", new StartReportRequest(scanRunId, "Excel"));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -149,10 +181,10 @@ public class ReportEndpointsTests
     public async Task Viewer_CanListAndDownload_ButCannotCreateReport()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var scanRunId = await SeedScanRunAsync(factory);
+        var scanRunId = await SeedScanRunAsync(factory, tenantId);
 
         await client.PostAsJsonAsync("/api/users", new CreateUserRequest("Viewer One", "viewer1", "Str0ngP@ssw0rd!", "Viewer"));
         var viewerLogin = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("viewer1", "Str0ngP@ssw0rd!"));
@@ -170,10 +202,10 @@ public class ReportEndpointsTests
     public async Task Download_WhenReportNotYetCompleted_ReturnsConflict()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var scanRunId = await SeedScanRunAsync(factory);
+        var scanRunId = await SeedScanRunAsync(factory, tenantId);
 
         Guid reportId;
         using (var scope = factory.Services.CreateScope())
@@ -193,7 +225,7 @@ public class ReportEndpointsTests
     public async Task Report_WhenScanRunNoLongerExists_BecomesFailedWithReason()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         Guid reportId;
@@ -209,19 +241,41 @@ public class ReportEndpointsTests
             await queue.EnqueueAsync(reportId);
         }
 
-        var finalReport = await PollUntilTerminalAsync(client, reportId);
-        Assert.Equal("Failed", finalReport.Status);
+        // QODR-0096 — bu raporun ScanRun'ı (ve dolayısıyla tenant'ı) hiç
+        // yoktu, artık GET /api/reports/{id} bunu -- doğru şekilde --
+        // kimseye (403/404 ayrımını sızdırmadan 404) göstermiyor. Bu
+        // yüzden arka plan job'ının onu Failed'e çevirdiğini doğrudan
+        // DbContext üzerinden doğruluyoruz.
+        var finalReport = await PollUntilTerminalViaDbAsync(factory, reportId);
+        Assert.Equal(ReportStatus.Failed, finalReport.Status);
         Assert.NotNull(finalReport.FailureReason);
+    }
+
+    private static async Task<Report> PollUntilTerminalViaDbAsync(CustomWebApplicationFactory factory, Guid reportId)
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            var report = await db.Reports.FindAsync(reportId);
+            if (report!.Status is ReportStatus.Completed or ReportStatus.Failed)
+            {
+                return report;
+            }
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException($"Report {reportId} did not reach a terminal state in time.");
     }
 
     [Fact]
     public async Task Retry_OnFailedReport_MovesBackToQueued_AndEventuallyCompletes()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var scanRunId = await SeedScanRunAsync(factory);
+        var scanRunId = await SeedScanRunAsync(factory, tenantId);
 
         Guid reportId;
         using (var scope = factory.Services.CreateScope())
@@ -252,10 +306,10 @@ public class ReportEndpointsTests
     public async Task Retry_OnNonFailedReport_ReturnsConflict()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var scanRunId = await SeedScanRunAsync(factory);
+        var scanRunId = await SeedScanRunAsync(factory, tenantId);
 
         Guid reportId;
         using (var scope = factory.Services.CreateScope())
@@ -275,10 +329,54 @@ public class ReportEndpointsTests
     public async Task GetReport_ForUnknownId_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.GetAsync($"/api/reports/{Guid.NewGuid()}");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReport_ForAnotherTenantsReport_ReturnsNotFound()
+    {
+        // QODR-0096 — daha önce GET /api/reports/{reportId} ve
+        // .../download ile GET /api/scans/{scanId}/reports hiçbir tenant
+        // kontrolü yapmıyordu; başka bir tenant'ın rapor dosyası doğrudan
+        // indirilebiliyordu.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-report");
+        var otherTenantId = await GetTenantIdAsync(factory, otherAdminToken);
+
+        var otherScanRunId = await SeedScanRunAsync(factory, otherTenantId);
+
+        Guid otherReportId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            var report = new Report { Id = Guid.NewGuid(), ScanRunId = otherScanRunId, Format = ReportFormat.Markdown, Status = ReportStatus.Completed, FilePath = null };
+            db.Reports.Add(report);
+            await db.SaveChangesAsync();
+            otherReportId = report.Id;
+        }
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var getResponse = await client.GetAsync($"/api/reports/{otherReportId}");
+        Assert.Equal(HttpStatusCode.NotFound, getResponse.StatusCode);
+
+        var downloadResponse = await client.GetAsync($"/api/reports/{otherReportId}/download");
+        Assert.Equal(HttpStatusCode.NotFound, downloadResponse.StatusCode);
+
+        var listResponse = await client.GetAsync($"/api/scans/{otherScanRunId}/reports");
+        Assert.Equal(HttpStatusCode.NotFound, listResponse.StatusCode);
+    }
+
+    private static async Task<Guid> GetTenantIdAsync(CustomWebApplicationFactory factory, string token)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var me = await client.GetFromJsonAsync<MeResponse>("/api/me");
+        return me!.TenantId;
     }
 }
