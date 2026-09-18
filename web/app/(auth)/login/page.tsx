@@ -9,13 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { firstAdminSetup, getAuthStatus, login } from "@/lib/api";
+import { createTenant, firstAdminSetup, getAuthStatus, login } from "@/lib/api";
 import { setToken } from "@/lib/auth";
+
+type Mode = "login" | "setup" | "signup";
 
 export default function LoginPage() {
   const router = useRouter();
   const [checkingStatus, setCheckingStatus] = useState(true);
-  const [setupRequired, setSetupRequired] = useState(false);
+  const [mode, setMode] = useState<Mode>("login");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -29,7 +31,7 @@ export default function LoginPage() {
     getAuthStatus().then((result) => {
       if (cancelled) return;
       if (result.ok && result.data) {
-        setSetupRequired(result.data.setupRequired);
+        setMode(result.data.setupRequired ? "setup" : "login");
       } else {
         setError("Qodrion API'ye ulaşılamadı. Servisin çalıştığından emin olun.");
       }
@@ -78,8 +80,33 @@ export default function LoginPage() {
       return;
     }
 
-    setSetupRequired(false);
+    setMode("login");
     setError("Admin oluşturuldu; lütfen giriş yapın.");
+  }
+
+  async function handleSignupSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+
+    const signupResult = await createTenant({ tenantName, displayName, username, password });
+    if (!signupResult.ok) {
+      setSubmitting(false);
+      setError(signupResult.message ?? "Organizasyon oluşturulamadı.");
+      return;
+    }
+
+    const loginResult = await login(username, password);
+    setSubmitting(false);
+
+    if (loginResult.ok && loginResult.data) {
+      setToken(loginResult.data.token);
+      router.push("/");
+      return;
+    }
+
+    setMode("login");
+    setError("Organizasyon oluşturuldu; lütfen giriş yapın.");
   }
 
   if (checkingStatus) {
@@ -96,10 +123,12 @@ export default function LoginPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{setupRequired ? "İlk Admin Kurulumu" : "Giriş Yap"}</CardTitle>
+          <CardTitle>
+            {mode === "setup" ? "İlk Admin Kurulumu" : mode === "signup" ? "Yeni Organizasyon Oluştur" : "Giriş Yap"}
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          {setupRequired ? (
+          {mode === "setup" && (
             <form onSubmit={handleSetupSubmit} className="flex flex-col gap-3">
               <label className="flex flex-col gap-1 text-sm">
                 Kurulum adı
@@ -126,7 +155,48 @@ export default function LoginPage() {
                 {submitting ? "Oluşturuluyor..." : "Admin Oluştur ve Giriş Yap"}
               </Button>
             </form>
-          ) : (
+          )}
+
+          {mode === "signup" && (
+            <form onSubmit={handleSignupSubmit} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-sm">
+                Organizasyon adı
+                <Input value={tenantName} onChange={(e) => setTenantName(e.target.value)} required />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Ad Soyad
+                <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Kullanıcı adı
+                <Input value={username} onChange={(e) => setUsername(e.target.value)} required />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Şifre
+                <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              </label>
+              {error && (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "Oluşturuluyor..." : "Organizasyon Oluştur ve Giriş Yap"}
+              </Button>
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline"
+                onClick={() => {
+                  setError(null);
+                  setMode("login");
+                }}
+              >
+                Zaten bir hesabın var mı? Giriş yap
+              </button>
+            </form>
+          )}
+
+          {mode === "login" && (
             <form onSubmit={handleLoginSubmit} className="flex flex-col gap-3">
               <label className="flex flex-col gap-1 text-sm">
                 Kullanıcı adı
@@ -144,6 +214,16 @@ export default function LoginPage() {
               <Button type="submit" disabled={submitting}>
                 {submitting ? "Giriş yapılıyor..." : "Giriş Yap"}
               </Button>
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline"
+                onClick={() => {
+                  setError(null);
+                  setMode("signup");
+                }}
+              >
+                Yeni bir organizasyon mu kuruyorsunuz? Oluştur
+              </button>
             </form>
           )}
         </CardContent>

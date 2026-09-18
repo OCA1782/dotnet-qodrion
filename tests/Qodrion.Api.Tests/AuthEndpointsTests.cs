@@ -66,4 +66,66 @@ public class AuthEndpointsTests
         var response = await client.GetAsync("/api/me");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    [Fact]
+    public async Task CreateTenant_SucceedsRepeatedly_UnlikeFirstAdminSetup()
+    {
+        // QODR-0095 — POST /api/tenants has no "already done" gate, unlike
+        // /api/setup/first-admin (which only ever succeeds once, globally).
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/api/setup/first-admin",
+            new FirstAdminSetupRequest("Qodrion Local", "Admin User", "admin", "Str0ngP@ssw0rd!"));
+
+        var firstTenantResponse = await client.PostAsJsonAsync("/api/tenants",
+            new FirstAdminSetupRequest("Acme Inc", "Acme Admin", "acme-admin", "Str0ngP@ssw0rd!"));
+        Assert.Equal(HttpStatusCode.Created, firstTenantResponse.StatusCode);
+
+        var secondTenantResponse = await client.PostAsJsonAsync("/api/tenants",
+            new FirstAdminSetupRequest("Globex Corp", "Globex Admin", "globex-admin", "Str0ngP@ssw0rd!"));
+        Assert.Equal(HttpStatusCode.Created, secondTenantResponse.StatusCode);
+
+        var firstTenant = await firstTenantResponse.Content.ReadFromJsonAsync<MeResponse>();
+        var secondTenant = await secondTenantResponse.Content.ReadFromJsonAsync<MeResponse>();
+        Assert.NotEqual(firstTenant!.TenantId, secondTenant!.TenantId);
+    }
+
+    [Fact]
+    public async Task CreateTenant_NewAdminCanLogin_AndJwtCarriesTheNewTenantId()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var createResponse = await client.PostAsJsonAsync("/api/tenants",
+            new FirstAdminSetupRequest("Acme Inc", "Acme Admin", "acme-admin-2", "Str0ngP@ssw0rd!"));
+        var created = await createResponse.Content.ReadFromJsonAsync<MeResponse>();
+
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest("acme-admin-2", "Str0ngP@ssw0rd!"));
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+
+        client.DefaultRequestHeaders.Authorization = new("Bearer", login!.Token);
+        var meResponse = await client.GetAsync("/api/me");
+        var me = await meResponse.Content.ReadFromJsonAsync<MeResponse>();
+
+        Assert.Equal(created!.TenantId, me!.TenantId);
+    }
+
+    [Fact]
+    public async Task CreateTenant_WithAlreadyUsedUsername_ReturnsConflict()
+    {
+        // Username is globally unique (not per-tenant) -- proven directly here.
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/api/setup/first-admin",
+            new FirstAdminSetupRequest("Qodrion Local", "Admin User", "admin", "Str0ngP@ssw0rd!"));
+
+        var response = await client.PostAsJsonAsync("/api/tenants",
+            new FirstAdminSetupRequest("Someone Else's Org", "Someone Else", "admin", "Str0ngP@ssw0rd!"));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
 }

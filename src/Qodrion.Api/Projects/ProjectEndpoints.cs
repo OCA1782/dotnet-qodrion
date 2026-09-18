@@ -17,19 +17,34 @@ public static class ProjectEndpoints
     {
         var group = app.MapGroup("/api/projects").RequireAuthorization();
 
-        group.MapGet("", async (QodrionDbContext db) =>
+        // QODR-0095 — daha önce hiçbir tenant filtresi yoktu: herhangi bir
+        // authenticated kullanıcı tüm tenant'ların proje listesini/detayını
+        // görebiliyordu. Bu, ikinci bir tenant'ın gerçekten var olabildiği
+        // bu görevde ilk kez gerçek bir sızıntı haline geliyordu.
+        group.MapGet("", async (QodrionDbContext db, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var projects = await db.Projects
+                .Where(p => p.TenantId == tenantId)
                 .OrderByDescending(p => p.CreatedAtUtc)
                 .Select(p => new ProjectResponse(p.Id, p.Name, p.Domain.ToString(), p.Criticality.ToString(), p.TechStackJson, p.CreatedAtUtc))
                 .ToListAsync();
             return Results.Ok(projects);
         });
 
-        group.MapGet("/{id:guid}", async (Guid id, QodrionDbContext db) =>
+        group.MapGet("/{id:guid}", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var project = await db.Projects.FindAsync(id);
-            if (project is null)
+            if (project is null || project.TenantId != tenantId)
             {
                 return Results.NotFound();
             }

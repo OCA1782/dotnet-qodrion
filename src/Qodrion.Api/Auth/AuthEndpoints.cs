@@ -27,38 +27,31 @@ public static class AuthEndpoints
                 return Results.Conflict(new { message = "First admin setup already completed." });
             }
 
-            if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
+            var (result, error) = await CreateTenantAndAdminAsync(request, db, audit, source: "first-admin-setup");
+            if (error is not null)
             {
-                return Results.BadRequest(new { message = "Username and password are required." });
+                return error;
             }
 
-            var tenant = new Tenant { Id = Guid.NewGuid(), Name = request.TenantName };
-            var hasher = new PasswordHasher<User>();
+            return Results.Created($"/api/users/{result!.Id}", result);
+        });
 
-            var admin = new User
+        // QODR-0095 — `first-admin-setup` yalnızca sistemde hiç kullanıcı
+        // yokken (global kontrol) çalışır; bu, ikinci bir tenant'ın
+        // sonradan var olabilmesinin tek yolu değil. Bu endpoint,
+        // gate'lenmemiş — her zaman izin verilen — yeni bir tenant +
+        // admin oluşturur. Unauthenticated (first-admin-setup gibi):
+        // yeni tenant'ın henüz hiçbir kullanıcısı olmadığı için
+        // olağan bir şekilde kimlik doğrulanamaz.
+        group.MapPost("/tenants", async (FirstAdminSetupRequest request, QodrionDbContext db, IAuditLogger audit) =>
+        {
+            var (result, error) = await CreateTenantAndAdminAsync(request, db, audit, source: "tenant-signup");
+            if (error is not null)
             {
-                Id = Guid.NewGuid(),
-                TenantId = tenant.Id,
-                DisplayName = request.DisplayName,
-                Username = request.Username,
-                PasswordHash = string.Empty,
-                Role = UserRole.Admin,
-                Status = UserStatus.Active,
-            };
-            admin.PasswordHash = hasher.HashPassword(admin, request.Password);
+                return error;
+            }
 
-            db.Tenants.Add(tenant);
-            db.Users.Add(admin);
-            PolicyPackSeeder.SeedBuiltInPack(db, tenant.Id);
-            db.GateThresholdConfigs.Add(new GateThresholdConfig { Id = Guid.NewGuid(), TenantId = tenant.Id });
-            await db.SaveChangesAsync();
-
-            await audit.LogAsync(tenant.Id, "UserCreated", nameof(User), admin.Id.ToString(), actorId: null,
-                metadata: new { admin.Username, Role = admin.Role.ToString(), Source = "first-admin-setup" });
-
-            return Results.Created($"/api/users/{admin.Id}", new MeResponse(
-                admin.Id, admin.TenantId, admin.DisplayName, admin.Username,
-                admin.Role.ToString(), admin.Status.ToString()));
+            return Results.Created($"/api/users/{result!.Id}", result);
         });
 
         group.MapPost("/auth/login", async (LoginRequest request, QodrionDbContext db, JwtTokenService tokenService) =>
@@ -96,5 +89,58 @@ public static class AuthEndpoints
                 user.Id, user.TenantId, user.DisplayName, user.Username,
                 user.Role.ToString(), user.Status.ToString()));
         }).RequireAuthorization();
+    }
+
+    /// <summary>
+    /// QODR-0095 — hem `/setup/first-admin` hem `/tenants` tarafından
+    /// paylaşılır: yeni bir `Tenant` + o tenant'ın ilk `Admin` kullanıcısını
+    /// + built-in policy pack'i + varsayılan gate eşiklerini tek bir atomik
+    /// `SaveChangesAsync` içinde oluşturur. `Username` global olarak unique
+    /// olduğundan (tenant'a özgü değil), iki farklı tenant bile aynı
+    /// kullanıcı adını paylaşamaz — bu, `first-admin-setup`'ın tek
+    /// tenant'lık MVP'de hiç karşılaşmadığı ama `/tenants` için gerçek bir
+    /// senaryo olan bir çakışma kontrolü gerektirir.
+    /// </summary>
+    private static async Task<(MeResponse? Result, IResult? Error)> CreateTenantAndAdminAsync(
+        FirstAdminSetupRequest request, QodrionDbContext db, IAuditLogger audit, string source)
+    {
+        if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
+        {
+            return (null, Results.BadRequest(new { message = "Username and password are required." }));
+        }
+
+        if (await db.Users.AnyAsync(u => u.Username == request.Username))
+        {
+            return (null, Results.Conflict(new { message = "Username already exists." }));
+        }
+
+        var tenant = new Tenant { Id = Guid.NewGuid(), Name = request.TenantName };
+        var hasher = new PasswordHasher<User>();
+
+        var admin = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenant.Id,
+            DisplayName = request.DisplayName,
+            Username = request.Username,
+            PasswordHash = string.Empty,
+            Role = UserRole.Admin,
+            Status = UserStatus.Active,
+        };
+        admin.PasswordHash = hasher.HashPassword(admin, request.Password);
+
+        db.Tenants.Add(tenant);
+        db.Users.Add(admin);
+        PolicyPackSeeder.SeedBuiltInPack(db, tenant.Id);
+        db.GateThresholdConfigs.Add(new GateThresholdConfig { Id = Guid.NewGuid(), TenantId = tenant.Id });
+        await db.SaveChangesAsync();
+
+        await audit.LogAsync(tenant.Id, "UserCreated", nameof(User), admin.Id.ToString(), actorId: null,
+            metadata: new { admin.Username, Role = admin.Role.ToString(), Source = source });
+
+        var result = new MeResponse(
+            admin.Id, admin.TenantId, admin.DisplayName, admin.Username,
+            admin.Role.ToString(), admin.Status.ToString());
+        return (result, null);
     }
 }

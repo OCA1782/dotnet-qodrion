@@ -74,6 +74,25 @@ export function firstAdminSetup(input: {
   });
 }
 
+// QODR-0095 — `first-admin-setup`'ın aksine hiçbir gate yok, her zaman
+// yeni bir tenant + admin oluşturur.
+export function createTenant(input: {
+  tenantName: string;
+  displayName: string;
+  username: string;
+  password: string;
+}) {
+  return apiFetch<MeResponse>("/api/tenants", {
+    method: "POST",
+    body: JSON.stringify({
+      tenantName: input.tenantName,
+      displayName: input.displayName,
+      username: input.username,
+      password: input.password,
+    }),
+  });
+}
+
 export function login(username: string, password: string) {
   return apiFetch<LoginResponse>("/api/auth/login", {
     method: "POST",
