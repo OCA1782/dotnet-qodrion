@@ -45,11 +45,15 @@ public static class RemediationPlanEndpoints
                 });
             }
 
-            var tenant = await db.Tenants.FirstAsync();
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var plan = new RemediationPlan
             {
                 Id = Guid.NewGuid(),
-                TenantId = tenant.Id,
+                TenantId = tenantId,
                 FindingIdsJson = JsonSerializer.Serialize(request.FindingIds),
                 Strategy = string.IsNullOrWhiteSpace(request.Strategy) ? "AutoTemplate" : request.Strategy,
             };
@@ -57,7 +61,7 @@ public static class RemediationPlanEndpoints
             db.RemediationPlans.Add(plan);
             await db.SaveChangesAsync();
 
-            await audit.LogAsync(tenant.Id, "RemediationPlanCreated", nameof(RemediationPlan), plan.Id.ToString(),
+            await audit.LogAsync(tenantId, "RemediationPlanCreated", nameof(RemediationPlan), plan.Id.ToString(),
                 principal.GetUserId(), metadata: new { request.FindingIds, plan.Strategy });
 
             return Results.Created($"/api/remediation-plans/{plan.Id}", ToResponse(plan));

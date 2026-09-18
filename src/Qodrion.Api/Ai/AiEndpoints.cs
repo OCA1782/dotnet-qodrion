@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
@@ -12,9 +13,14 @@ public static class AiEndpoints
     public static void MapAiEndpoints(this WebApplication app)
     {
         app.MapPost("/api/ai/explain-finding", async (
-            ExplainFindingRequest request, QodrionDbContext db, IAiProvider aiProvider,
+            ExplainFindingRequest request, QodrionDbContext db, IAiProvider aiProvider, ClaimsPrincipal principal,
             ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             if (!await db.Findings.AnyAsync(f => f.Id == request.FindingId, cancellationToken))
             {
                 return Results.NotFound();
@@ -31,15 +37,20 @@ public static class AiEndpoints
                 completion.Text, contextResult.Context, contextResult.RedactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
+                db, tenantId, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
 
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
         }).RequireAuthorization();
 
         app.MapPost("/api/ai/suggest-remediation", async (
-            SuggestRemediationRequest request, QodrionDbContext db, IAiProvider aiProvider,
+            SuggestRemediationRequest request, QodrionDbContext db, IAiProvider aiProvider, ClaimsPrincipal principal,
             ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             if (!await db.Findings.AnyAsync(f => f.Id == request.FindingId, cancellationToken))
             {
                 return Results.NotFound();
@@ -56,15 +67,20 @@ public static class AiEndpoints
                 completion.Text, contextResult.Context, contextResult.RedactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
+                db, tenantId, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
 
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         app.MapPost("/api/ai/generate-report-narrative", async (
-            GenerateReportNarrativeRequest request, QodrionDbContext db, IAiProvider aiProvider,
+            GenerateReportNarrativeRequest request, QodrionDbContext db, IAiProvider aiProvider, ClaimsPrincipal principal,
             ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             if (!await db.ScanRuns.AnyAsync(s => s.Id == request.ScanRunId, cancellationToken))
             {
                 return Results.NotFound();
@@ -99,7 +115,7 @@ public static class AiEndpoints
                 completion.Text, contexts, redactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, findingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
+                db, tenantId, findingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
 
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
         }).RequireAuthorization(Policies.AdminOrReviewer);
@@ -110,9 +126,14 @@ public static class AiEndpoints
         // gerçek rapora enjeksiyonu ayrı bir görevdir (QODR-0079) — bu endpoint
         // diğer AI endpoint'leri gibi bağımsız da çağrılabilir.
         app.MapPost("/api/ai/generate-modernization-roadmap", async (
-            GenerateModernizationRoadmapRequest request, QodrionDbContext db, IAiProvider aiProvider,
+            GenerateModernizationRoadmapRequest request, QodrionDbContext db, IAiProvider aiProvider, ClaimsPrincipal principal,
             ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             if (!await db.ScanRuns.AnyAsync(s => s.Id == request.ScanRunId, cancellationToken))
             {
                 return Results.NotFound();
@@ -155,7 +176,7 @@ public static class AiEndpoints
                 completion.Text, contexts, redactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, legacyFindingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
+                db, tenantId, legacyFindingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
 
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
         }).RequireAuthorization(Policies.AdminOrReviewer);
@@ -167,13 +188,18 @@ public static class AiEndpoints
         // QODR-0074'teki tenant izolasyonu kararı).
         app.MapGet("/api/ai/prompt-runs", async (
             QodrionDbContext db,
+            ClaimsPrincipal principal,
             string? templateId,
             string? status,
             int skip = 0,
             int take = 50) =>
         {
-            var tenant = await db.Tenants.FirstAsync();
-            var query = db.PromptRuns.Where(p => p.TenantId == tenant.Id);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var query = db.PromptRuns.Where(p => p.TenantId == tenantId);
 
             if (!string.IsNullOrWhiteSpace(templateId))
             {

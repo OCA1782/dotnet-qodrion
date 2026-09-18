@@ -61,12 +61,15 @@ public static class ProjectEndpoints
                 return Results.BadRequest(new { message = $"Invalid criticality: {request.Criticality}" });
             }
 
-            var tenant = await db.Tenants.FirstAsync();
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
 
             var project = new Project
             {
                 Id = Guid.NewGuid(),
-                TenantId = tenant.Id,
+                TenantId = tenantId,
                 Name = request.Name,
                 LocalPathHash = HashPath(request.Path),
                 Domain = domain,
@@ -77,7 +80,7 @@ public static class ProjectEndpoints
             db.Projects.Add(project);
             await db.SaveChangesAsync();
 
-            await audit.LogAsync(tenant.Id, "ProjectCreated", nameof(Project), project.Id.ToString(),
+            await audit.LogAsync(tenantId, "ProjectCreated", nameof(Project), project.Id.ToString(),
                 principal.GetUserId(), metadata: new { project.Name, Domain = domain.ToString(), Criticality = criticality.ToString() });
 
             // Gerçek path yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.

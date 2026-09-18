@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Qodrion.Api.Auth;
+using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Users;
 using Xunit;
 
@@ -20,6 +24,41 @@ public class UserEndpointsTests
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
 
         return (client, login!.Token);
+    }
+
+    /// <summary>
+    /// QODR-0094 — `POST /api/setup/first-admin` can only ever succeed once
+    /// (global `db.Users.AnyAsync()` gate), so a second tenant's admin is
+    /// seeded directly via DbContext here (a real multi-tenant signup flow
+    /// is QODR-0095's scope). Login itself needs no seam here — it's
+    /// already tenant-agnostic (`Username` is globally unique).
+    /// </summary>
+    private static async Task<string> SeedOtherTenantAdminAndLoginAsync(CustomWebApplicationFactory factory, string username)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+        var hasher = new PasswordHasher<User>();
+        var otherAdmin = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = otherTenant.Id,
+            DisplayName = "Other Admin",
+            Username = username,
+            PasswordHash = string.Empty,
+            Role = UserRole.Admin,
+            Status = UserStatus.Active,
+        };
+        otherAdmin.PasswordHash = hasher.HashPassword(otherAdmin, "Str0ngP@ssw0rd!");
+
+        db.AddRange(otherTenant, otherAdmin);
+        await db.SaveChangesAsync();
+
+        var client = factory.CreateClient();
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        return login!.Token;
     }
 
     [Fact]
@@ -90,5 +129,69 @@ public class UserEndpointsTests
             new LoginRequest("reviewer3", "Str0ngP@ssw0rd!"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, loginResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task ListUsers_DoesNotIncludeAnotherTenantsUsers()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-1");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var response = await client.GetAsync("/api/users");
+        var users = await response.Content.ReadFromJsonAsync<List<UserResponse>>();
+
+        Assert.DoesNotContain(users!, u => u.Username == "other-admin-1");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var otherResponse = await client.GetAsync("/api/users");
+        var otherUsers = await otherResponse.Content.ReadFromJsonAsync<List<UserResponse>>();
+
+        Assert.DoesNotContain(otherUsers!, u => u.Username == "admin");
+        Assert.Contains(otherUsers!, u => u.Username == "other-admin-1");
+    }
+
+    [Fact]
+    public async Task CreateUser_AssignsCallingAdminsOwnTenant_NotSomeOtherTenant()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-2");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var createResponse = await client.PostAsJsonAsync("/api/users",
+            new CreateUserRequest("Other Reviewer", "other-reviewer", "Str0ngP@ssw0rd!", "Reviewer"));
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        // The new user must land in the OTHER tenant, not the original admin's.
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var listResponse = await client.GetAsync("/api/users");
+        var users = await listResponse.Content.ReadFromJsonAsync<List<UserResponse>>();
+        Assert.DoesNotContain(users!, u => u.Username == "other-reviewer");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var otherListResponse = await client.GetAsync("/api/users");
+        var otherUsers = await otherListResponse.Content.ReadFromJsonAsync<List<UserResponse>>();
+        Assert.Contains(otherUsers!, u => u.Username == "other-reviewer");
+    }
+
+    [Fact]
+    public async Task Admin_CannotChangeRoleOrStatusOfAnotherTenantsUser()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-3");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var meResponse = await client.GetAsync("/api/me");
+        var otherAdminId = (await meResponse.Content.ReadFromJsonAsync<MeResponse>())!.Id;
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var roleResponse = await client.PatchAsJsonAsync($"/api/users/{otherAdminId}/role", new UpdateRoleRequest("Viewer"));
+        Assert.Equal(HttpStatusCode.NotFound, roleResponse.StatusCode);
+
+        var statusResponse = await client.PatchAsJsonAsync($"/api/users/{otherAdminId}/status", new UpdateStatusRequest("Inactive"));
+        Assert.Equal(HttpStatusCode.NotFound, statusResponse.StatusCode);
     }
 }

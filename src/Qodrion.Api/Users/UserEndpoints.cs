@@ -14,9 +14,17 @@ public static class UserEndpoints
     {
         var group = app.MapGroup("/api/users").RequireAuthorization(Policies.AdminOnly);
 
-        group.MapGet("", async (QodrionDbContext db) =>
+        group.MapGet("", async (QodrionDbContext db, ClaimsPrincipal principal) =>
         {
+            // QODR-0094 — daha önce hiçbir tenant filtresi yoktu: herhangi
+            // bir Admin tüm tenant'ların kullanıcı listesini görebiliyordu.
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var users = await db.Users
+                .Where(u => u.TenantId == tenantId)
                 .OrderBy(u => u.Username)
                 .Select(u => new UserResponse(u.Id, u.DisplayName, u.Username, u.Role.ToString(), u.Status.ToString(), u.CreatedAtUtc))
                 .ToListAsync();
@@ -25,6 +33,11 @@ public static class UserEndpoints
 
         group.MapPost("", async (CreateUserRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role))
             {
                 return Results.BadRequest(new { message = $"Invalid role: {request.Role}" });
@@ -35,13 +48,12 @@ public static class UserEndpoints
                 return Results.Conflict(new { message = "Username already exists." });
             }
 
-            var tenant = await db.Tenants.FirstAsync();
             var hasher = new PasswordHasher<User>();
 
             var user = new User
             {
                 Id = Guid.NewGuid(),
-                TenantId = tenant.Id,
+                TenantId = tenantId,
                 DisplayName = request.DisplayName,
                 Username = request.Username,
                 PasswordHash = string.Empty,
@@ -53,7 +65,7 @@ public static class UserEndpoints
             db.Users.Add(user);
             await db.SaveChangesAsync();
 
-            await audit.LogAsync(tenant.Id, "UserCreated", nameof(User), user.Id.ToString(),
+            await audit.LogAsync(tenantId, "UserCreated", nameof(User), user.Id.ToString(),
                 principal.GetUserId(), metadata: new { user.Username, Role = user.Role.ToString() });
 
             return Results.Created($"/api/users/{user.Id}", new UserResponse(
@@ -62,13 +74,23 @@ public static class UserEndpoints
 
         group.MapPatch("/{id:guid}/role", async (Guid id, UpdateRoleRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
         {
+            // QODR-0094 — daha önce tenant kontrolü yoktu: herhangi bir
+            // Admin, başka bir tenant'taki bir kullanıcının rolünü
+            // değiştirebiliyordu. Var olmayan bir ID ile aynı `404`'ü
+            // döndürüyoruz — başka bir tenant'taki bir ID'nin var olup
+            // olmadığını sızdırmamak için.
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role))
             {
                 return Results.BadRequest(new { message = $"Invalid role: {request.Role}" });
             }
 
             var user = await db.Users.FindAsync(id);
-            if (user is null)
+            if (user is null || user.TenantId != tenantId)
             {
                 return Results.NotFound();
             }
@@ -86,13 +108,18 @@ public static class UserEndpoints
 
         group.MapPatch("/{id:guid}/status", async (Guid id, UpdateStatusRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             if (!Enum.TryParse<UserStatus>(request.Status, ignoreCase: true, out var status))
             {
                 return Results.BadRequest(new { message = $"Invalid status: {request.Status}" });
             }
 
             var user = await db.Users.FindAsync(id);
-            if (user is null)
+            if (user is null || user.TenantId != tenantId)
             {
                 return Results.NotFound();
             }

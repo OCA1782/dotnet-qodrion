@@ -263,6 +263,10 @@ public class PolicyPackImportExportTests
         // GetActivePackAsync had no tenant filter at all and ordered by CreatedAtUtc
         // descending, so a *different* tenant's more-recently-activated pack could be
         // returned instead of the caller's own tenant's pack.
+        // QODR-0094 note: since the endpoint now resolves "the tenant" from the
+        // caller's JWT claim (not db.Tenants.FirstAsync()), this also proves
+        // claim-based resolution genuinely works, not just that a Where(TenantId==)
+        // filter exists.
         using var factory = new CustomWebApplicationFactory();
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);

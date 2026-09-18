@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
-using Microsoft.EntityFrameworkCore;
 
 namespace Qodrion.Api.Ai;
 
@@ -62,8 +61,18 @@ public static class AiCompletionPostProcessor
         return (responseRedaction.Text, status, contextRedactionApplied || responseRedaction.RedactionApplied);
     }
 
+    /// <summary>
+    /// QODR-0094 — `tenantId` çağırandan gelir: HTTP endpoint context'inde
+    /// (`AiEndpoints`) `principal.GetTenantId()`'den, arka plan rapor
+    /// üretimi context'inde (`ReportContentBuilder`, `ClaimsPrincipal`
+    /// erişimi olmayan `ReportGenerationWorker` içinde çalışır) zaten
+    /// yüklenmiş olan `scanRun.Project.TenantId`'den. Bu metot kendi
+    /// başına tenant çözemez — tek bir kod yolunun her iki context'te de
+    /// doğru çalışmasını sağlar.
+    /// </summary>
     public static async Task<PromptRun> PersistPromptRunAsync(
         QodrionDbContext db,
+        Guid tenantId,
         IReadOnlyList<Guid> findingIds,
         PromptTemplateResult template,
         AiCompletionResult completion,
@@ -72,12 +81,10 @@ public static class AiCompletionPostProcessor
         PromptRunStatus status,
         CancellationToken cancellationToken)
     {
-        var tenant = await db.Tenants.FirstAsync(cancellationToken);
-
         var promptRun = new PromptRun
         {
             Id = Guid.NewGuid(),
-            TenantId = tenant.Id,
+            TenantId = tenantId,
             FindingIdsJson = JsonSerializer.Serialize(findingIds),
             TemplateId = template.TemplateId,
             TemplateVersion = template.TemplateVersion,

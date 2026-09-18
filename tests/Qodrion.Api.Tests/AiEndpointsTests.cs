@@ -322,6 +322,10 @@ public class AiEndpointsTests
     [Fact]
     public async Task ListPromptRuns_DoesNotLeakAnotherTenantsPromptRuns()
     {
+        // QODR-0094 note: the endpoint now resolves "the tenant" from the
+        // caller's JWT claim (not db.Tenants.FirstAsync()), so this also
+        // proves claim-based resolution genuinely works, not just that a
+        // Where(TenantId==) filter exists.
         using var factory = new CustomWebApplicationFactory();
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);

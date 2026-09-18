@@ -23,10 +23,14 @@ public static class PolicyEndpoints
 {
     public static void MapPolicyEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/policies/active", async (QodrionDbContext db, CancellationToken cancellationToken) =>
+        app.MapGet("/api/policies/active", async (QodrionDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
-            var pack = await GetActivePackAsync(db, tenant.Id, cancellationToken);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var pack = await GetActivePackAsync(db, tenantId, cancellationToken);
             if (pack is null)
             {
                 return Results.NotFound(new { message = "No active policy pack found." });
@@ -44,8 +48,12 @@ public static class PolicyEndpoints
             ClaimsPrincipal principal,
             CancellationToken cancellationToken) =>
         {
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
-            var pack = await GetActivePackAsync(db, tenant.Id, cancellationToken);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var pack = await GetActivePackAsync(db, tenantId, cancellationToken);
             if (pack is null)
             {
                 return Results.NotFound(new { message = "No active policy pack found." });
@@ -94,11 +102,15 @@ public static class PolicyEndpoints
                 return Results.BadRequest(new { message = parseResult.Error });
             }
 
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var pack = new PolicyPack
             {
                 Id = Guid.NewGuid(),
-                TenantId = tenant.Id,
+                TenantId = tenantId,
                 Name = parseResult.Name!,
                 Version = parseResult.Version!,
                 ContentYaml = yaml,
@@ -121,17 +133,21 @@ public static class PolicyEndpoints
             await db.SaveChangesAsync(cancellationToken);
 
             var actorId = principal.GetUserId();
-            await audit.LogAsync(tenant.Id, "PolicyPackImported", nameof(PolicyPack), pack.Id.ToString(), actorId,
+            await audit.LogAsync(tenantId, "PolicyPackImported", nameof(PolicyPack), pack.Id.ToString(), actorId,
                 metadata: new { pack.Name, pack.Version, RuleCount = parseResult.Rules.Count });
 
             return Results.Ok(ToPackSummary(pack));
         }).RequireAuthorization(Policies.AdminOnly);
 
-        app.MapGet("/api/policies/packs", async (QodrionDbContext db, CancellationToken cancellationToken) =>
+        app.MapGet("/api/policies/packs", async (QodrionDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var packs = await db.PolicyPacks
-                .Where(p => p.TenantId == tenant.Id)
+                .Where(p => p.TenantId == tenantId)
                 .OrderBy(p => p.CreatedAtUtc)
                 .ToListAsync(cancellationToken);
 
@@ -141,19 +157,23 @@ public static class PolicyEndpoints
         app.MapPost("/api/policies/packs/{id:guid}/activate", async (
             Guid id, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var targetPack = await db.PolicyPacks
-                .FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenant.Id, cancellationToken);
+                .FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenantId, cancellationToken);
             if (targetPack is null)
             {
                 return Results.NotFound();
             }
 
-            await ActivatePackAsync(db, tenant.Id, targetPack, cancellationToken);
+            await ActivatePackAsync(db, tenantId, targetPack, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
 
             var actorId = principal.GetUserId();
-            await audit.LogAsync(tenant.Id, "PolicyPackActivated", nameof(PolicyPack), targetPack.Id.ToString(), actorId,
+            await audit.LogAsync(tenantId, "PolicyPackActivated", nameof(PolicyPack), targetPack.Id.ToString(), actorId,
                 metadata: new { targetPack.Name, targetPack.Version });
 
             return Results.Ok(ToPackSummary(targetPack));
@@ -164,18 +184,22 @@ public static class PolicyEndpoints
         // edilmemiş bir YAML önizlemesi) gelen kural listesini, tenant'ın
         // aktif pack'inin kurallarıyla karşılaştıran tek bir diff hesaplama
         // yardımcı metodu (bkz. aşağıdaki `ComputeDiff`) paylaşılır.
-        app.MapGet("/api/policies/packs/{id:guid}/diff", async (Guid id, QodrionDbContext db, CancellationToken cancellationToken) =>
+        app.MapGet("/api/policies/packs/{id:guid}/diff", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var targetPack = await db.PolicyPacks
                 .Include(p => p.Rules)
-                .FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenant.Id, cancellationToken);
+                .FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenantId, cancellationToken);
             if (targetPack is null)
             {
                 return Results.NotFound();
             }
 
-            var activePack = await GetActivePackAsync(db, tenant.Id, cancellationToken);
+            var activePack = await GetActivePackAsync(db, tenantId, cancellationToken);
             var currentSnapshots = activePack is null ? new List<RuleSnapshot>() : ToSnapshots(activePack.Rules);
             var proposedSnapshots = ToSnapshots(targetPack.Rules);
 
@@ -183,8 +207,13 @@ public static class PolicyEndpoints
         }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
 
         app.MapPost("/api/policies/packs/preview-diff", async (
-            HttpRequest request, QodrionDbContext db, CancellationToken cancellationToken) =>
+            HttpRequest request, QodrionDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             using var reader = new StreamReader(request.Body);
             var yaml = await reader.ReadToEndAsync(cancellationToken);
 
@@ -194,20 +223,23 @@ public static class PolicyEndpoints
                 return Results.BadRequest(new { message = parseResult.Error });
             }
 
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
-            var activePack = await GetActivePackAsync(db, tenant.Id, cancellationToken);
+            var activePack = await GetActivePackAsync(db, tenantId, cancellationToken);
             var currentSnapshots = activePack is null ? new List<RuleSnapshot>() : ToSnapshots(activePack.Rules);
             var proposedSnapshots = ToSnapshots(parseResult.Rules!);
 
             return Results.Ok(ComputeDiff(currentSnapshots, proposedSnapshots));
         }).RequireAuthorization(Policies.AdminOnly);
 
-        app.MapGet("/api/policies/packs/{id:guid}/export", async (Guid id, QodrionDbContext db, CancellationToken cancellationToken) =>
+        app.MapGet("/api/policies/packs/{id:guid}/export", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var pack = await db.PolicyPacks
                 .Include(p => p.Rules)
-                .FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenant.Id, cancellationToken);
+                .FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenantId, cancellationToken);
             if (pack is null)
             {
                 return Results.NotFound();
@@ -228,12 +260,16 @@ public static class PolicyEndpoints
         app.MapPost("/api/policies/change-requests", async (
             CreatePolicyChangeRequestRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             if (!Enum.TryParse<PolicyChangeType>(request.Type, ignoreCase: true, out var type))
             {
                 return Results.BadRequest(new { message = $"Unknown change type: '{request.Type}'." });
             }
 
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
             string targetId;
             string proposedChangeJson;
 
@@ -249,7 +285,7 @@ public static class PolicyEndpoints
                     return Results.BadRequest(new { message = "Reason is required to propose disabling a rule." });
                 }
 
-                var activePack = await GetActivePackAsync(db, tenant.Id, cancellationToken);
+                var activePack = await GetActivePackAsync(db, tenantId, cancellationToken);
                 if (activePack is null || activePack.Rules.All(r => r.RuleId != request.RuleId))
                 {
                     return Results.NotFound(new { message = $"Rule '{request.RuleId}' was not found in the active policy pack." });
@@ -266,7 +302,7 @@ public static class PolicyEndpoints
                 }
 
                 var packExists = await db.PolicyPacks.AnyAsync(
-                    p => p.Id == request.PolicyPackId && p.TenantId == tenant.Id, cancellationToken);
+                    p => p.Id == request.PolicyPackId && p.TenantId == tenantId, cancellationToken);
                 if (!packExists)
                 {
                     return Results.NotFound();
@@ -280,7 +316,7 @@ public static class PolicyEndpoints
             var changeRequest = new PolicyChangeRequest
             {
                 Id = Guid.NewGuid(),
-                TenantId = tenant.Id,
+                TenantId = tenantId,
                 Type = type,
                 TargetId = targetId,
                 ProposedChangeJson = proposedChangeJson,
@@ -290,22 +326,26 @@ public static class PolicyEndpoints
             db.PolicyChangeRequests.Add(changeRequest);
             await db.SaveChangesAsync(cancellationToken);
 
-            await audit.LogAsync(tenant.Id, "PolicyChangeRequested", nameof(PolicyChangeRequest), changeRequest.Id.ToString(), actorId,
+            await audit.LogAsync(tenantId, "PolicyChangeRequested", nameof(PolicyChangeRequest), changeRequest.Id.ToString(), actorId,
                 metadata: new { Type = type.ToString(), targetId });
 
-            var created = await ToChangeRequestResponsesAsync([changeRequest], db, tenant.Id, cancellationToken);
+            var created = await ToChangeRequestResponsesAsync([changeRequest], db, tenantId, cancellationToken);
             return Results.Created($"/api/policies/change-requests/{changeRequest.Id}", created[0]);
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
-        app.MapGet("/api/policies/change-requests", async (QodrionDbContext db, CancellationToken cancellationToken) =>
+        app.MapGet("/api/policies/change-requests", async (QodrionDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
-            var tenant = await db.Tenants.FirstAsync(cancellationToken);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var requests = await db.PolicyChangeRequests
-                .Where(r => r.TenantId == tenant.Id)
+                .Where(r => r.TenantId == tenantId)
                 .OrderByDescending(r => r.CreatedAtUtc)
                 .ToListAsync(cancellationToken);
 
-            return Results.Ok(await ToChangeRequestResponsesAsync(requests, db, tenant.Id, cancellationToken));
+            return Results.Ok(await ToChangeRequestResponsesAsync(requests, db, tenantId, cancellationToken));
         }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
 
         app.MapPost("/api/policies/change-requests/{id:guid}/approve", async (

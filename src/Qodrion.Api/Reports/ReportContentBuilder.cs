@@ -93,9 +93,14 @@ public static class ReportContentBuilder
                     f.RuleId, f.FilePath, f.LineStart, f.LineEnd, f.EvidenceType, f.EvidenceHash, f.AnalyzerName))
                 .ToList());
 
+        // QODR-0094 — arka planda çalışan bu kod yolunun bir ClaimsPrincipal'ı
+        // yok; tenant, HTTP endpoint'lerinin aksine zaten yüklenmiş olan
+        // scanRun.Project'ten çözülür. Project teorik olarak null olabilir
+        // (orphaned scan run) — bu durumda AI hiç çağrılmaz.
+        var tenantId = scanRun.Project?.TenantId;
         var modernizationRoadmap = await BuildModernizationRoadmapAsync(
-            db, findings, aiProvider, logger, cancellationToken);
-        var narrative = await BuildNarrativeAsync(db, findings, aiProvider, logger, cancellationToken);
+            db, tenantId, findings, aiProvider, logger, cancellationToken);
+        var narrative = await BuildNarrativeAsync(db, tenantId, findings, aiProvider, logger, cancellationToken);
 
         return new ReportContentModel(
             executiveSummary, technicalHealth, criticalFindings, quickWins,
@@ -111,11 +116,11 @@ public static class ReportContentBuilder
     /// olmaz, yalnızca bu bölüm "üretilemedi" durumunda kalır.
     /// </summary>
     private static async Task<ModernizationRoadmapSection> BuildModernizationRoadmapAsync(
-        QodrionDbContext db, IReadOnlyList<Finding> findings, IAiProvider aiProvider, ILogger logger,
+        QodrionDbContext db, Guid? tenantId, IReadOnlyList<Finding> findings, IAiProvider aiProvider, ILogger logger,
         CancellationToken cancellationToken)
     {
         var legacyFindings = findings.Where(f => f.Category == FindingCategory.Legacy).ToList();
-        if (legacyFindings.Count == 0)
+        if (legacyFindings.Count == 0 || tenantId is null)
         {
             return new ModernizationRoadmapSection(false, null, "SkippedNoLegacyFindings");
         }
@@ -144,7 +149,7 @@ public static class ReportContentBuilder
             completion.Text, contexts, redactionApplied);
 
         await PersistPromptRunAsync(
-            db, legacyFindings.Select(f => f.Id).ToList(), template, completion, responseText,
+            db, tenantId.Value, legacyFindings.Select(f => f.Id).ToList(), template, completion, responseText,
             finalRedactionApplied, status, cancellationToken);
 
         return new ModernizationRoadmapSection(true, responseText, "Generated");
@@ -158,10 +163,10 @@ public static class ReportContentBuilder
     /// başarısız kılmaz.
     /// </summary>
     private static async Task<NarrativeSection> BuildNarrativeAsync(
-        QodrionDbContext db, IReadOnlyList<Finding> findings, IAiProvider aiProvider, ILogger logger,
+        QodrionDbContext db, Guid? tenantId, IReadOnlyList<Finding> findings, IAiProvider aiProvider, ILogger logger,
         CancellationToken cancellationToken)
     {
-        if (findings.Count == 0)
+        if (findings.Count == 0 || tenantId is null)
         {
             return new NarrativeSection(null, "SkippedNoFindings");
         }
@@ -186,7 +191,7 @@ public static class ReportContentBuilder
             completion.Text, contexts, redactionApplied);
 
         await PersistPromptRunAsync(
-            db, findings.Select(f => f.Id).ToList(), template, completion, responseText,
+            db, tenantId.Value, findings.Select(f => f.Id).ToList(), template, completion, responseText,
             finalRedactionApplied, status, cancellationToken);
 
         return new NarrativeSection(responseText, "Generated");
