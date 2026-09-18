@@ -15,7 +15,7 @@ namespace Qodrion.Api.Tests;
 
 public class PatchRunEndpointsTests
 {
-    private static async Task<(HttpClient client, string adminToken)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
+    private static async Task<(HttpClient client, string adminToken, Guid tenantId)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
     {
         var client = factory.CreateClient();
         await client.PostAsJsonAsync("/api/setup/first-admin",
@@ -25,16 +25,18 @@ public class PatchRunEndpointsTests
             new LoginRequest("admin", "Str0ngP@ssw0rd!"));
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
 
-        return (client, login!.Token);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
+        var me = await client.GetFromJsonAsync<MeResponse>("/api/me");
+
+        return (client, login.Token, me!.TenantId);
     }
 
-    private static async Task<Guid> SeedEligibleFindingAsync(CustomWebApplicationFactory factory)
+    private static async Task<Guid> SeedEligibleFindingAsync(CustomWebApplicationFactory factory, Guid tenantId)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
 
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
         var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
         var finding = new Finding
         {
@@ -52,7 +54,7 @@ public class PatchRunEndpointsTests
             AnalyzerVersion = "1.0.0",
         };
 
-        db.AddRange(tenant, project, scanRun, finding);
+        db.AddRange(project, scanRun, finding);
         await db.SaveChangesAsync();
 
         return finding.Id;
@@ -101,9 +103,9 @@ public class PatchRunEndpointsTests
     public async Task DryRun_OnApprovedPlan_CreatesQueuedPatchRun_AndAuditLogsDryRunStarted()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
         var plan = await CreateAndApprovePlanAsync(client, adminToken, findingId);
 
         var dryRunResponse = await client.PostAsJsonAsync(
@@ -123,9 +125,9 @@ public class PatchRunEndpointsTests
     public async Task DryRun_OnPendingApprovalPlan_ReturnsConflict()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans", new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
@@ -140,9 +142,9 @@ public class PatchRunEndpointsTests
     public async Task DryRun_OnRejectedPlan_ReturnsConflict()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans", new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
@@ -159,7 +161,7 @@ public class PatchRunEndpointsTests
     public async Task DryRun_ForUnknownPlan_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.PostAsJsonAsync(
@@ -172,10 +174,10 @@ public class PatchRunEndpointsTests
     public async Task GetPatchRun_ReturnsDiffTextReadFromDiskViaDiffRef()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
         var plan = await CreateAndApprovePlanAsync(client, adminToken, findingId);
 
         Guid patchRunId;
@@ -220,7 +222,7 @@ public class PatchRunEndpointsTests
     public async Task GetPatchRun_ForUnknownId_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.GetAsync($"/api/patch-runs/{Guid.NewGuid()}");
@@ -231,9 +233,9 @@ public class PatchRunEndpointsTests
     public async Task ValidationResult_ForPlanWithoutPatchRun_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
         var plan = await CreateAndApprovePlanAsync(client, adminToken, findingId);
 
         var response = await client.GetAsync($"/api/remediation-plans/{plan.Id}/validation-result");
@@ -244,7 +246,7 @@ public class PatchRunEndpointsTests
     public async Task ValidationResult_ForUnknownPlan_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.GetAsync($"/api/remediation-plans/{Guid.NewGuid()}/validation-result");
@@ -259,11 +261,12 @@ public class PatchRunEndpointsTests
         // kontrolü yapmıyordu (RemediationPlan zaten kendi TenantId'sine
         // sahip olsa da hiç karşılaştırılmıyordu).
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-patchrun");
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
-        var otherFindingId = await SeedEligibleFindingAsync(factory);
+        var otherMe = await client.GetFromJsonAsync<MeResponse>("/api/me");
+        var otherFindingId = await SeedEligibleFindingAsync(factory, otherMe!.TenantId);
         var otherPlan = await CreateAndApprovePlanAsync(client, otherAdminToken, otherFindingId);
 
         var otherDryRunResponse = await client.PostAsJsonAsync(

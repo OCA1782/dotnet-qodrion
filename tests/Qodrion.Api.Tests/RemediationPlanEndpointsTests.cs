@@ -15,7 +15,7 @@ namespace Qodrion.Api.Tests;
 
 public class RemediationPlanEndpointsTests
 {
-    private static async Task<(HttpClient client, string adminToken)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
+    private static async Task<(HttpClient client, string adminToken, Guid tenantId)> CreateClientWithAdminAsync(CustomWebApplicationFactory factory)
     {
         var client = factory.CreateClient();
         await client.PostAsJsonAsync("/api/setup/first-admin",
@@ -25,7 +25,10 @@ public class RemediationPlanEndpointsTests
             new LoginRequest("admin", "Str0ngP@ssw0rd!"));
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
 
-        return (client, login!.Token);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
+        var me = await client.GetFromJsonAsync<MeResponse>("/api/me");
+
+        return (client, login.Token, me!.TenantId);
     }
 
     private static async Task<string> CreateUserAndLoginAsync(HttpClient client, string adminToken, string username, string role)
@@ -38,13 +41,18 @@ public class RemediationPlanEndpointsTests
         return login!.Token;
     }
 
-    private static async Task<Guid> SeedEligibleFindingAsync(CustomWebApplicationFactory factory, string ruleId = "QD-DOTNET-SEC-001")
+    private static async Task<Guid> SeedEligibleFindingAsync(
+        CustomWebApplicationFactory factory, Guid tenantId, string ruleId = "QD-DOTNET-SEC-001", bool seedTenantRow = false)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
 
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        if (seedTenantRow)
+        {
+            db.Tenants.Add(new Tenant { Id = tenantId, Name = "OtherCo" });
+        }
+
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
         var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
         var finding = new Finding
         {
@@ -62,7 +70,7 @@ public class RemediationPlanEndpointsTests
             AnalyzerVersion = "1.0.0",
         };
 
-        db.AddRange(tenant, project, scanRun, finding);
+        db.AddRange(project, scanRun, finding);
         await db.SaveChangesAsync();
 
         return finding.Id;
@@ -97,13 +105,12 @@ public class RemediationPlanEndpointsTests
         return login!.Token;
     }
 
-    private static async Task<Guid> SeedIneligibleFindingAsync(CustomWebApplicationFactory factory)
+    private static async Task<Guid> SeedIneligibleFindingAsync(CustomWebApplicationFactory factory, Guid tenantId)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
 
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
         var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
         var finding = new Finding
         {
@@ -120,7 +127,7 @@ public class RemediationPlanEndpointsTests
             AnalyzerVersion = "1.0.0",
         };
 
-        db.AddRange(tenant, project, scanRun, finding);
+        db.AddRange(project, scanRun, finding);
         await db.SaveChangesAsync();
 
         return finding.Id;
@@ -130,10 +137,10 @@ public class RemediationPlanEndpointsTests
     public async Task CreatePlan_WithEligibleFinding_Succeeds_AndAuditLogIsWritten()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
 
         var response = await client.PostAsJsonAsync("/api/remediation-plans",
             new CreateRemediationPlanRequest([findingId], null));
@@ -153,10 +160,10 @@ public class RemediationPlanEndpointsTests
     public async Task CreatePlan_WithIneligibleFinding_ReturnsBadRequest()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var findingId = await SeedIneligibleFindingAsync(factory);
+        var findingId = await SeedIneligibleFindingAsync(factory, tenantId);
 
         var response = await client.PostAsJsonAsync("/api/remediation-plans",
             new CreateRemediationPlanRequest([findingId], null));
@@ -168,7 +175,7 @@ public class RemediationPlanEndpointsTests
     public async Task CreatePlan_WithUnknownFinding_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.PostAsJsonAsync("/api/remediation-plans",
@@ -181,10 +188,10 @@ public class RemediationPlanEndpointsTests
     public async Task Approver_CanApprovePlan_AndAuditLogIsWritten()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
             new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
@@ -208,10 +215,10 @@ public class RemediationPlanEndpointsTests
     public async Task Reviewer_CannotApproveOrRejectPlan_ReturnsForbidden()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
             new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
@@ -231,10 +238,10 @@ public class RemediationPlanEndpointsTests
     public async Task Reject_WithoutReason_ReturnsBadRequest()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
             new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
@@ -249,10 +256,10 @@ public class RemediationPlanEndpointsTests
     public async Task ApproveOrReject_OnNonPendingPlan_ReturnsConflict()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var findingId = await SeedEligibleFindingAsync(factory);
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
             new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
@@ -271,11 +278,60 @@ public class RemediationPlanEndpointsTests
     public async Task GetPlan_ForUnknownId_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();
-        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var response = await client.GetAsync($"/api/remediation-plans/{Guid.NewGuid()}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreatePlan_WithAnotherTenantsFinding_ReturnsNotFound()
+    {
+        // QODR-0097 — daha önce bulunan finding'lerin ÇAĞIRANIN tenant'ına
+        // ait olup olmadığı kontrol edilmiyordu: başka bir tenant'ın
+        // bulgusu bu tenant'ın remediation planına "adopte edilebiliyordu".
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var otherFindingId = await SeedEligibleFindingAsync(factory, Guid.NewGuid(), seedTenantRow: true);
+
+        var response = await client.PostAsJsonAsync("/api/remediation-plans",
+            new CreateRemediationPlanRequest([otherFindingId], null));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ApproveRejectDryRun_ForAnotherTenantsPlan_ReturnsNotFound()
+    {
+        // QODR-0097 — daha önce bu üç uç da tenant kontrolü yapmıyordu
+        // (RemediationPlan zaten kendi TenantId'sine sahip, ama hiç
+        // karşılaştırılmıyordu).
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-plan");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var me = await client.GetFromJsonAsync<MeResponse>("/api/me");
+        var otherFindingId = await SeedEligibleFindingAsync(factory, me!.TenantId);
+        var otherCreateResponse = await client.PostAsJsonAsync("/api/remediation-plans",
+            new CreateRemediationPlanRequest([otherFindingId], null));
+        var otherPlan = await otherCreateResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var approveResponse = await client.PostAsync($"/api/remediation-plans/{otherPlan!.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.NotFound, approveResponse.StatusCode);
+
+        var rejectResponse = await client.PostAsJsonAsync(
+            $"/api/remediation-plans/{otherPlan.Id}/reject", new RejectRemediationPlanRequest("Not mine"));
+        Assert.Equal(HttpStatusCode.NotFound, rejectResponse.StatusCode);
+
+        var dryRunResponse = await client.PostAsJsonAsync(
+            $"/api/remediation-plans/{otherPlan.Id}/dry-run", new TriggerDryRunRequest("C:/fake/repo"));
+        Assert.Equal(HttpStatusCode.NotFound, dryRunResponse.StatusCode);
     }
 }

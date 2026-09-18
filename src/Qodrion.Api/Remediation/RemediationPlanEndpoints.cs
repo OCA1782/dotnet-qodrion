@@ -18,6 +18,10 @@ public static class RemediationPlanEndpoints
 {
     public static void MapRemediationPlanEndpoints(this WebApplication app)
     {
+        // QODR-0097 — daha önce bulunan finding'lerin ÇAĞIRANIN
+        // tenant'ına ait olup olmadığı kontrol edilmiyordu: başka bir
+        // tenant'ın bulgusu, bu tenant'ın remediation planına "adopte
+        // edilebiliyordu".
         app.MapPost("/api/remediation-plans", async (
             CreateRemediationPlanRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
         {
@@ -26,8 +30,18 @@ public static class RemediationPlanEndpoints
                 return Results.BadRequest(new { message = "At least one finding is required." });
             }
 
-            var findings = await db.Findings.Where(f => request.FindingIds.Contains(f.Id)).ToListAsync();
-            if (findings.Count != request.FindingIds.Distinct().Count())
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var findings = await db.Findings
+                .Include(f => f.ScanRun)
+                .ThenInclude(s => s!.Project)
+                .Where(f => request.FindingIds.Contains(f.Id))
+                .ToListAsync();
+            if (findings.Count != request.FindingIds.Distinct().Count()
+                || findings.Any(f => f.ScanRun?.Project?.TenantId != tenantId))
             {
                 return Results.NotFound(new { message = "One or more findings were not found." });
             }
@@ -43,11 +57,6 @@ public static class RemediationPlanEndpoints
                 {
                     message = $"The following rules are not eligible for automated remediation: {string.Join(", ", ineligibleRuleIds)}",
                 });
-            }
-
-            if (principal.GetTenantId() is not { } tenantId)
-            {
-                return Results.Unauthorized();
             }
 
             var plan = new RemediationPlan
@@ -83,11 +92,18 @@ public static class RemediationPlanEndpoints
             return Results.Ok(ToResponse(plan));
         }).RequireAuthorization();
 
+        // QODR-0097 — daha önce tenant kontrolü yoktu (plan zaten kendi
+        // TenantId'sine sahip, ama hiç karşılaştırılmıyordu).
         app.MapPost("/api/remediation-plans/{id:guid}/approve", async (
             Guid id, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var plan = await db.RemediationPlans.FindAsync(id);
-            if (plan is null)
+            if (plan is null || plan.TenantId != tenantId)
             {
                 return Results.NotFound();
             }
@@ -108,11 +124,17 @@ public static class RemediationPlanEndpoints
             return Results.Ok(ToResponse(plan));
         }).RequireAuthorization(Policies.AdminOrApprover);
 
+        // QODR-0097 — daha önce tenant kontrolü yoktu.
         app.MapPost("/api/remediation-plans/{id:guid}/reject", async (
             Guid id, RejectRemediationPlanRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var plan = await db.RemediationPlans.FindAsync(id);
-            if (plan is null)
+            if (plan is null || plan.TenantId != tenantId)
             {
                 return Results.NotFound();
             }
@@ -137,12 +159,18 @@ public static class RemediationPlanEndpoints
             return Results.Ok(ToResponse(plan));
         }).RequireAuthorization(Policies.AdminOrApprover);
 
+        // QODR-0097 — daha önce tenant kontrolü yoktu.
         app.MapPost("/api/remediation-plans/{id:guid}/dry-run", async (
             Guid id, TriggerDryRunRequest request, QodrionDbContext db, IAuditLogger audit,
             IRemediationDryRunPublisher publisher, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var plan = await db.RemediationPlans.FindAsync(id);
-            if (plan is null)
+            if (plan is null || plan.TenantId != tenantId)
             {
                 return Results.NotFound();
             }

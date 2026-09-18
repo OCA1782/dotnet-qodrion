@@ -10,11 +10,19 @@ public static class ReportEndpoints
 {
     public static void MapReportEndpoints(this WebApplication app)
     {
+        // QODR-0097 — daha önce tenant kontrolü yoktu: herhangi bir
+        // authenticated Admin/Reviewer başka bir tenant'ın ScanRun'ı için
+        // rapor üretimi başlatabiliyordu.
         app.MapPost("/api/reports", async (
-            StartReportRequest request, QodrionDbContext db, ReportGenerationQueue queue) =>
+            StartReportRequest request, QodrionDbContext db, ReportGenerationQueue queue, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var scanRun = await db.ScanRuns.FindAsync(request.ScanRunId);
-            if (scanRun is null)
+            if (scanRun is null || await TenantOwnership.ScanRunTenantIdAsync(db, request.ScanRunId) != tenantId)
             {
                 return Results.NotFound(new { message = "ScanRun not found." });
             }
@@ -108,11 +116,17 @@ public static class ReportEndpoints
             return Results.File(bytes, contentType, Path.GetFileName(report.FilePath));
         }).RequireAuthorization();
 
+        // QODR-0097 — daha önce tenant kontrolü yoktu.
         app.MapPost("/api/reports/{reportId:guid}/retry", async (
-            Guid reportId, QodrionDbContext db, ReportGenerationQueue queue) =>
+            Guid reportId, QodrionDbContext db, ReportGenerationQueue queue, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var report = await db.Reports.FindAsync(reportId);
-            if (report is null)
+            if (report is null || await TenantOwnership.ReportTenantIdAsync(db, reportId) != tenantId)
             {
                 return Results.NotFound();
             }

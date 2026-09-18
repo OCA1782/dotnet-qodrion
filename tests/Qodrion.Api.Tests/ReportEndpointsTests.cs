@@ -372,6 +372,48 @@ public class ReportEndpointsTests
         Assert.Equal(HttpStatusCode.NotFound, listResponse.StatusCode);
     }
 
+    [Fact]
+    public async Task CreateReport_ForAnotherTenantsScanRun_ReturnsNotFound()
+    {
+        // QODR-0097 — daha önce tenant kontrolü yoktu: herhangi bir
+        // authenticated Admin/Reviewer başka bir tenant'ın ScanRun'ı için
+        // rapor üretimi başlatabiliyordu.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-report-create");
+        var otherTenantId = await GetTenantIdAsync(factory, otherAdminToken);
+        var otherScanRunId = await SeedScanRunAsync(factory, otherTenantId);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var response = await client.PostAsJsonAsync("/api/reports", new StartReportRequest(otherScanRunId, "Markdown"));
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Retry_OnAnotherTenantsReport_ReturnsNotFound()
+    {
+        // QODR-0097 — daha önce tenant kontrolü yoktu.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-report-retry");
+        var otherTenantId = await GetTenantIdAsync(factory, otherAdminToken);
+        var otherScanRunId = await SeedScanRunAsync(factory, otherTenantId);
+
+        Guid otherReportId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            var report = new Report { Id = Guid.NewGuid(), ScanRunId = otherScanRunId, Format = ReportFormat.Markdown, Status = ReportStatus.Failed, FailureReason = "Simulated" };
+            db.Reports.Add(report);
+            await db.SaveChangesAsync();
+            otherReportId = report.Id;
+        }
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var response = await client.PostAsync($"/api/reports/{otherReportId}/retry", null);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     private static async Task<Guid> GetTenantIdAsync(CustomWebApplicationFactory factory, string token)
     {
         var client = factory.CreateClient();

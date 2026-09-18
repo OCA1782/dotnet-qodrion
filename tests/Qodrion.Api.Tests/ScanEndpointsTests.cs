@@ -275,4 +275,32 @@ public class ScanEndpointsTests
             tempDir.Delete();
         }
     }
+
+    [Fact]
+    public async Task StartScan_ForAnotherTenantsProject_ReturnsNotFound()
+    {
+        // QODR-0097 — daha önce tenant kontrolü yoktu: herhangi bir
+        // authenticated Admin/Reviewer başka bir tenant'ın projesi için
+        // scan başlatabiliyordu.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-scan-mutation");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var otherProject = await CreateProjectAsync(client, tempDir.FullName);
+
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{otherProject.Id}/scans", new StartScanRequest(tempDir.FullName));
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
 }

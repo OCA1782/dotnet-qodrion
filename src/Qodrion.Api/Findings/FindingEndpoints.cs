@@ -106,6 +106,10 @@ public static class FindingEndpoints
             return Results.Ok(ToResponse(finding));
         }).RequireAuthorization();
 
+        // QODR-0097 — daha önce tenant kontrolü yoktu: herhangi bir
+        // Admin/Reviewer/Approver başka bir tenant'ın bulgusunun lifecycle
+        // status'unu değiştirebiliyordu (ör. Suppressed/AcceptedRisk'e
+        // çekebiliyordu).
         app.MapPatch("/api/findings/{findingId:guid}/status", async (
             Guid findingId,
             UpdateFindingStatusRequest request,
@@ -113,11 +117,16 @@ public static class FindingEndpoints
             IAuditLogger audit,
             ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var finding = await db.Findings
                 .Include(f => f.ScanRun)
                 .ThenInclude(s => s!.Project)
                 .FirstOrDefaultAsync(f => f.Id == findingId);
-            if (finding is null)
+            if (finding is null || finding.ScanRun?.Project?.TenantId != tenantId)
             {
                 return Results.NotFound();
             }
@@ -201,7 +210,6 @@ public static class FindingEndpoints
 
             await db.SaveChangesAsync();
 
-            var tenantId = finding.ScanRun?.Project?.TenantId ?? Guid.Empty;
             await audit.LogAsync(tenantId, "FindingStatusChanged", nameof(Finding), finding.Id.ToString(),
                 principal.GetUserId(), metadata: new { From = previousStatus.ToString(), To = newStatus.ToString(), request.Reason });
 

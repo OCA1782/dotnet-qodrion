@@ -12,11 +12,19 @@ public static class ScanEndpoints
 {
     public static void MapScanEndpoints(this WebApplication app)
     {
+        // QODR-0097 — daha önce tenant kontrolü yoktu: herhangi bir
+        // authenticated Admin/Reviewer başka bir tenant'ın projesi için
+        // scan başlatabiliyordu.
         app.MapPost("/api/projects/{projectId:guid}/scans", async (
-            Guid projectId, StartScanRequest request, QodrionDbContext db, IScanRequestPublisher publisher) =>
+            Guid projectId, StartScanRequest request, QodrionDbContext db, IScanRequestPublisher publisher, ClaimsPrincipal principal) =>
         {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var project = await db.Projects.FindAsync(projectId);
-            if (project is null)
+            if (project is null || project.TenantId != tenantId)
             {
                 return Results.NotFound();
             }
