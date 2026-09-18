@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
@@ -8,8 +9,11 @@ public static class AuditEndpoints
 {
     public static void MapAuditEndpoints(this WebApplication app)
     {
+        // QODR-0098 — daha önce tenant kontrolü yoktu: herhangi bir
+        // Admin/Approver tüm tenant'ların denetim kaydını görebiliyordu.
         app.MapGet("/api/audit-logs", async (
             QodrionDbContext db,
+            ClaimsPrincipal principal,
             Guid? actorId,
             string? action,
             string? entityType,
@@ -18,7 +22,12 @@ public static class AuditEndpoints
             int skip = 0,
             int take = 50) =>
         {
-            var query = db.AuditLogs.AsQueryable();
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var query = db.AuditLogs.Where(a => a.TenantId == tenantId);
 
             if (actorId.HasValue)
             {

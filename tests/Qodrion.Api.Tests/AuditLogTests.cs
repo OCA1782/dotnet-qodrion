@@ -1,8 +1,12 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
+using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Users;
 using Xunit;
 
@@ -21,6 +25,35 @@ public class AuditLogTests
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
 
         return (client, login!.Token);
+    }
+
+    /// <summary>QODR-0096 — bkz. `UserEndpointsTests.SeedOtherTenantAdminAndLoginAsync` ile aynı desen.</summary>
+    private static async Task<string> SeedOtherTenantAdminAndLoginAsync(CustomWebApplicationFactory factory, string username)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+        var hasher = new PasswordHasher<User>();
+        var otherAdmin = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = otherTenant.Id,
+            DisplayName = "Other Admin",
+            Username = username,
+            PasswordHash = string.Empty,
+            Role = UserRole.Admin,
+            Status = UserStatus.Active,
+        };
+        otherAdmin.PasswordHash = hasher.HashPassword(otherAdmin, "Str0ngP@ssw0rd!");
+
+        db.AddRange(otherTenant, otherAdmin);
+        await db.SaveChangesAsync();
+
+        var client = factory.CreateClient();
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        return login!.Token;
     }
 
     [Fact]
@@ -80,5 +113,29 @@ public class AuditLogTests
         var entry = Assert.Single(logs!);
         Assert.Equal("UserRoleChanged", entry.Action);
         Assert.NotNull(entry.ActorId);
+    }
+
+    [Fact]
+    public async Task GetAuditLogs_DoesNotIncludeAnotherTenantsEntries()
+    {
+        // QODR-0098 — daha önce GET /api/audit-logs hiçbir tenant filtresi
+        // yapmıyordu: herhangi bir Admin/Approver TÜM tenant'ların denetim
+        // kaydını görebiliyordu.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-audit");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        await client.PostAsJsonAsync("/api/users",
+            new CreateUserRequest("Other Tenant Reviewer", "other-reviewer", "Str0ngP@ssw0rd!", "Reviewer"));
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var response = await client.GetAsync("/api/audit-logs?action=UserCreated");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var logs = await response.Content.ReadFromJsonAsync<List<AuditLogResponse>>();
+        Assert.DoesNotContain(logs!, l => l.MetadataJson != null && l.MetadataJson.Contains("other-reviewer"));
+        // Yalnızca kendi tenant'ının first-admin-setup UserCreated kaydı görünür.
+        Assert.Single(logs!);
     }
 }
