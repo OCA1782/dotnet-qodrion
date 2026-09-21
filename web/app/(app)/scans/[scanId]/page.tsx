@@ -16,7 +16,7 @@ import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useScanFindings } from "@/lib/queries/use-findings";
 import { useScanRiskScore } from "@/lib/queries/use-project-scans";
-import { useScan } from "@/lib/queries/use-scan";
+import { useCancelScan, useScan } from "@/lib/queries/use-scan";
 
 const IN_PROGRESS_STATUSES = new Set(["Queued", "DiscoveryRunning", "AnalyzerRunning", "RiskScoring"]);
 const SCORED_STATUSES = new Set(["Completed", "PartialCompleted"]);
@@ -34,6 +34,9 @@ function parseFailureReason(scoreSummaryJson: string | null): string | null {
 export default function ScanDetailPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = use(params);
   const scanQuery = useScan(scanId);
+  const currentUser = useCurrentUser();
+  const cancelScan = useCancelScan(scanId);
+  const canManage = Boolean(currentUser.data?.ok && canManageProjects(currentUser.data.data?.role));
 
   if (scanQuery.isLoading) {
     return (
@@ -69,16 +72,34 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
             <p className="text-sm text-muted-foreground">
               Bu sayfa 2 saniyede bir otomatik güncellenir.
             </p>
+            {canManage && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                disabled={cancelScan.isPending}
+                onClick={() => cancelScan.mutate()}
+              >
+                {cancelScan.isPending ? "İptal ediliyor..." : "İptal Et"}
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
 
       {scan.status === "Failed" && (
         <Alert variant="destructive">
-          <AlertDescription>
-            Scan başarısız oldu.
-            {parseFailureReason(scan.scoreSummaryJson) && (
-              <> Sebep: {parseFailureReason(scan.scoreSummaryJson)}</>
+          <AlertDescription className="flex flex-col gap-2">
+            <span>
+              Scan başarısız oldu.
+              {parseFailureReason(scan.scoreSummaryJson) && (
+                <> Sebep: {parseFailureReason(scan.scoreSummaryJson)}</>
+              )}
+            </span>
+            {canManage && (
+              <Button asChild variant="outline" size="sm" className="w-fit">
+                <Link href={`/projects/${scan.projectId}/scan/new`}>Yeniden Dene</Link>
+              </Button>
             )}
           </AlertDescription>
         </Alert>

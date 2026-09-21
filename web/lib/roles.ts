@@ -39,3 +39,12 @@ export function isAdminOrApprover(role: string | undefined): boolean {
 export function canAccessSettings(role: string | undefined): boolean {
   return role !== undefined && CAN_ACCESS_SETTINGS_ROLES.has(role);
 }
+
+/**
+ * QODR-0106 — `GET /api/users` zaten `Policies.AdminOnly`; finding
+ * assignment de tutarlı olarak Admin-only (atanabilecek kullanıcı
+ * listesini yalnızca Admin çekebildiği için).
+ */
+export function isAdmin(role: string | undefined): boolean {
+  return role === "Admin";
+}

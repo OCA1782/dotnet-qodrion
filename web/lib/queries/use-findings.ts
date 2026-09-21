@@ -4,6 +4,7 @@ import {
   getFinding,
   getScanFindingsHeatmap,
   listScanFindings,
+  updateFindingAssignee,
   updateFindingStatus,
   type FindingFilters,
 } from "@/lib/api";
@@ -37,6 +38,17 @@ export function useUpdateFindingStatus(scanId: string) {
       updateFindingStatus(input.findingId, input),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["scan-findings", scanId] });
+      queryClient.invalidateQueries({ queryKey: ["finding", variables.findingId] });
+    },
+  });
+}
+
+export function useUpdateFindingAssignee() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { findingId: string; userId: string | null }) =>
+      updateFindingAssignee(input.findingId, input.userId),
+    onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["finding", variables.findingId] });
     },
   });

@@ -286,4 +286,102 @@ public class FindingEndpointsTests
         var response = await client.GetAsync($"/api/scans/{Guid.NewGuid()}/findings/heatmap");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Admin_CanAssignAndUnassignFinding_AndAuditLogIsWritten()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, critical, _) = await SeedScanWithFindingsAsync(factory, tenantId);
+
+        var createUserResponse = await client.PostAsJsonAsync("/api/users",
+            new Qodrion.Api.Users.CreateUserRequest("Reviewer One", "reviewer1", "Str0ngP@ssw0rd!", "Reviewer"));
+        var reviewer = await createUserResponse.Content.ReadFromJsonAsync<Qodrion.Api.Users.UserResponse>();
+
+        var assignResponse = await client.PatchAsJsonAsync($"/api/findings/{critical.Id}/assignee",
+            new UpdateFindingAssigneeRequest(reviewer!.Id));
+        Assert.Equal(HttpStatusCode.OK, assignResponse.StatusCode);
+        var assigned = await assignResponse.Content.ReadFromJsonAsync<FindingResponse>();
+        Assert.Equal(reviewer.Id, assigned!.AssignedToUserId);
+
+        var logsResponse = await client.GetAsync("/api/audit-logs?action=FindingAssigneeChanged");
+        var logs = await logsResponse.Content.ReadFromJsonAsync<List<Qodrion.Api.Audit.AuditLogResponse>>();
+        Assert.Single(logs!);
+
+        var unassignResponse = await client.PatchAsJsonAsync($"/api/findings/{critical.Id}/assignee",
+            new UpdateFindingAssigneeRequest(null));
+        Assert.Equal(HttpStatusCode.OK, unassignResponse.StatusCode);
+        var unassigned = await unassignResponse.Content.ReadFromJsonAsync<FindingResponse>();
+        Assert.Null(unassigned!.AssignedToUserId);
+    }
+
+    [Fact]
+    public async Task AssignFinding_ToAnotherTenantsUser_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, critical, _) = await SeedScanWithFindingsAsync(factory, tenantId);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+        var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+        var otherUser = new User
+        {
+            Id = Guid.NewGuid(),
+            TenantId = otherTenant.Id,
+            DisplayName = "Other User",
+            Username = "other-user-finding-assign",
+            PasswordHash = string.Empty,
+            Role = UserRole.Reviewer,
+            Status = UserStatus.Active,
+        };
+        db.AddRange(otherTenant, otherUser);
+        await db.SaveChangesAsync();
+
+        var response = await client.PatchAsJsonAsync($"/api/findings/{critical.Id}/assignee",
+            new UpdateFindingAssigneeRequest(otherUser.Id));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Reviewer_CannotAssignFinding_ReturnsForbidden()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, critical, _) = await SeedScanWithFindingsAsync(factory, tenantId);
+
+        await client.PostAsJsonAsync("/api/users",
+            new Qodrion.Api.Users.CreateUserRequest("Reviewer One", "reviewer2", "Str0ngP@ssw0rd!", "Reviewer"));
+        var reviewerLogin = await client.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest("reviewer2", "Str0ngP@ssw0rd!"));
+        var reviewerToken = (await reviewerLogin.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", reviewerToken);
+        var response = await client.PatchAsJsonAsync($"/api/findings/{critical.Id}/assignee",
+            new UpdateFindingAssigneeRequest(null));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AssignFinding_ForAnotherTenantsFinding_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, _) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, otherCritical, _) = await SeedScanWithFindingsAsync(factory, Guid.NewGuid(), seedTenantRow: true);
+
+        var response = await client.PatchAsJsonAsync($"/api/findings/{otherCritical.Id}/assignee",
+            new UpdateFindingAssigneeRequest(null));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
 }

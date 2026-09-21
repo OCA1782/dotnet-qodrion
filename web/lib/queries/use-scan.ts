@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getScan, startScan } from "@/lib/api";
+import { cancelScan, getScan, startScan } from "@/lib/api";
 
 const TERMINAL_STATUSES = new Set(["Completed", "PartialCompleted", "Failed", "Cancelled"]);
 
@@ -26,6 +26,16 @@ export function useStartScan(projectId: string) {
     mutationFn: (path: string) => startScan(projectId, path),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["project-scans", projectId] });
+    },
+  });
+}
+
+export function useCancelScan(scanId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => cancelScan(scanId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["scan", scanId] });
     },
   });
 }

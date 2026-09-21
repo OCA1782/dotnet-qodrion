@@ -127,6 +127,17 @@ public class ScanResultConsumer(
             return;
         }
 
+        // QODR-0105 — kullanıcı bu scan'i iptal etmiş; Worker'dan geç
+        // gelen bu sonuç görmezden gelinir (durum değiştirilmez, bulgu/
+        // risk skoru persist edilmez).
+        if (scanRun.Status == ScanStatus.Cancelled)
+        {
+            logger.LogInformation(
+                "ScanCompleted: ScanRun daha önce iptal edilmiş, geç gelen sonuç yok sayıldı (ScanRunId={ScanRunId}).",
+                message.ScanRunId);
+            return;
+        }
+
         if (!Enum.TryParse<ScanStatus>(message.Status, ignoreCase: true, out var status))
         {
             logger.LogWarning("ScanCompleted: bilinmeyen Status={Status} (ScanRunId={ScanRunId}).", message.Status, message.ScanRunId);

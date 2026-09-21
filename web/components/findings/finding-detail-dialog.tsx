@@ -13,12 +13,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
-import { canManageProjects, canReviewFindings, isAdminOrApprover } from "@/lib/roles";
+import { canManageProjects, canReviewFindings, isAdmin, isAdminOrApprover } from "@/lib/roles";
 import { useExplainFinding, useSuggestRemediation } from "@/lib/queries/use-ai";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
-import { useFinding, useUpdateFindingStatus } from "@/lib/queries/use-findings";
+import { useFinding, useUpdateFindingAssignee, useUpdateFindingStatus } from "@/lib/queries/use-findings";
+import { useUsers } from "@/lib/queries/use-users";
+import type { FindingResponse } from "@/lib/api";
 
 type PendingAction = "AcceptedRisk" | "Suppressed" | null;
 
@@ -152,6 +155,8 @@ export function FindingDetailDialog({
               canSuggestRemediation={canManageProjects(role)}
             />
 
+            {isAdmin(role) && <FindingAssigneeControl key={finding.id} finding={finding} />}
+
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
@@ -219,6 +224,55 @@ export function FindingDetailDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+const UNASSIGNED = "unassigned";
+
+/**
+ * QODR-0106 — `GET /api/users` zaten Admin-only olduğu için bu kontrol
+ * de tutarlı olarak yalnızca Admin'e gösterilir (bkz. `isAdmin`).
+ */
+function FindingAssigneeControl({ finding }: { finding: FindingResponse }) {
+  const usersQuery = useUsers();
+  const updateAssignee = useUpdateFindingAssignee();
+  const [error, setError] = useState<string | null>(null);
+
+  const users = usersQuery.data?.ok ? (usersQuery.data.data ?? []) : [];
+
+  async function handleChange(value: string) {
+    setError(null);
+    const userId = value === UNASSIGNED ? null : value;
+    const result = await updateAssignee.mutateAsync({ findingId: finding.id, userId });
+    if (!result.ok) {
+      setError(result.message ?? "Atama güncellenemedi.");
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border p-3">
+      <label className="flex flex-col gap-1 text-sm">
+        Atanan
+        <Select
+          value={finding.assignedToUserId ?? UNASSIGNED}
+          onValueChange={handleChange}
+          disabled={updateAssignee.isPending}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue placeholder="Atanmadı" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={UNASSIGNED}>Atanmadı</SelectItem>
+            {users.map((user) => (
+              <SelectItem key={user.id} value={user.id}>
+                {user.displayName}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
   );
 }
 

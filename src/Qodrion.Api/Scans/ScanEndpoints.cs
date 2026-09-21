@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
@@ -10,6 +11,9 @@ namespace Qodrion.Api.Scans;
 
 public static class ScanEndpoints
 {
+    private static readonly HashSet<ScanStatus> InProgressStatuses =
+        [ScanStatus.Queued, ScanStatus.DiscoveryRunning, ScanStatus.AnalyzerRunning, ScanStatus.RiskScoring];
+
     public static void MapScanEndpoints(this WebApplication app)
     {
         // QODR-0097 — daha önce tenant kontrolü yoktu: herhangi bir
@@ -78,6 +82,39 @@ public static class ScanEndpoints
 
             return Results.Ok(ToResponse(scanRun));
         }).RequireAuthorization();
+
+        // QODR-0105 — Worker'ın DB erişimi yok (QODR-0008) ve teslim
+        // edilmiş bir RabbitMQ mesajı geri çekilemez; bu yüzden bu uç
+        // Worker'ı gerçekten durdurmuyor, yalnızca ScanRun'ı Cancelled
+        // işaretliyor. Geç gelen sonuç `ScanResultConsumer` tarafında
+        // görmezden gelinir (bkz. o dosya).
+        app.MapPost("/api/scans/{scanId:guid}/cancel", async (
+            Guid scanId, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+        {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var scanRun = await db.ScanRuns.FindAsync(scanId);
+            if (scanRun is null || await TenantOwnership.ScanRunTenantIdAsync(db, scanId) != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            if (!InProgressStatuses.Contains(scanRun.Status))
+            {
+                return Results.Conflict(new { message = $"Scan is not in progress (status: {scanRun.Status})." });
+            }
+
+            scanRun.Status = ScanStatus.Cancelled;
+            scanRun.FinishedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+
+            await audit.LogAsync(tenantId, "ScanCancelled", nameof(ScanRun), scanRun.Id.ToString(), principal.GetUserId());
+
+            return Results.Ok(ToResponse(scanRun));
+        }).RequireAuthorization(Policies.AdminOrReviewer);
 
         // QODR-0062 — Web Console Dashboard'ın "son scan durumu" sütunu
         // için eklendi (bkz. GET /api/scans/{scanId}/reports deseniyle

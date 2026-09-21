@@ -1,26 +1,29 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { GenerateReportControl } from "@/components/reports/generate-report-control";
 import { ReportNarrativeControl } from "@/components/scans/report-narrative-control";
-import { downloadReport, type ReportResponse } from "@/lib/api";
+import { downloadReport, fetchReportPreview, type ReportPreview, type ReportResponse } from "@/lib/api";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useRetryReport, useScanReports } from "@/lib/queries/use-reports";
 
 const IN_PROGRESS_STATUSES = new Set(["Queued", "Generating"]);
+const PREVIEWABLE_FORMATS = new Set(["Pdf", "Markdown"]);
 
 export default function ReportCenterPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = use(params);
   const reportsQuery = useScanReports(scanId);
   const currentUser = useCurrentUser();
+  const [previewedReport, setPreviewedReport] = useState<ReportResponse | null>(null);
 
   const canManage = Boolean(currentUser.data?.ok && canManageProjects(currentUser.data.data?.role));
   const reports = reportsQuery.data?.ok ? (reportsQuery.data.data ?? []) : [];
@@ -82,14 +85,76 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
               </TableHeader>
               <TableBody>
                 {reports.map((report) => (
-                  <ReportRow key={report.id} report={report} scanId={scanId} canManage={canManage} />
+                  <ReportRow
+                    key={report.id}
+                    report={report}
+                    scanId={scanId}
+                    canManage={canManage}
+                    onPreview={setPreviewedReport}
+                  />
                 ))}
               </TableBody>
             </Table>
           </CardContent>
         </Card>
       )}
+
+      <ReportPreviewDialog report={previewedReport} onClose={() => setPreviewedReport(null)} />
     </div>
+  );
+}
+
+function ReportPreviewDialog({ report, onClose }: { report: ReportResponse | null; onClose: () => void }) {
+  const [preview, setPreview] = useState<ReportPreview | null>(null);
+
+  useEffect(() => {
+    if (!report) return;
+    let cancelled = false;
+    void fetchReportPreview(report).then((result) => {
+      if (!cancelled) setPreview(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report?.id]);
+
+  function handleOpenChange(open: boolean) {
+    if (!open) {
+      if (preview?.ok && preview.kind === "pdf") {
+        URL.revokeObjectURL(preview.blobUrl);
+      }
+      setPreview(null);
+      onClose();
+    }
+  }
+
+  return (
+    <Dialog open={report !== null} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Rapor Önizleme — {report?.format}</DialogTitle>
+        </DialogHeader>
+
+        {!preview && <Skeleton className="h-96 w-full" />}
+
+        {preview && !preview.ok && (
+          <Alert variant="destructive">
+            <AlertDescription>{preview.message}</AlertDescription>
+          </Alert>
+        )}
+
+        {preview?.ok && preview.kind === "pdf" && (
+          <iframe src={preview.blobUrl} className="h-[70vh] w-full rounded-md border" title="Rapor önizleme" />
+        )}
+
+        {preview?.ok && preview.kind === "markdown" && (
+          <pre className="max-h-[70vh] overflow-auto rounded-md border bg-muted/30 p-4 text-xs whitespace-pre-wrap">
+            {preview.text}
+          </pre>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -97,10 +162,12 @@ function ReportRow({
   report,
   scanId,
   canManage,
+  onPreview,
 }: {
   report: ReportResponse;
   scanId: string;
   canManage: boolean;
+  onPreview: (report: ReportResponse) => void;
 }) {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const retryReport = useRetryReport(scanId);
@@ -135,7 +202,12 @@ function ReportRow({
       <TableCell className="text-sm text-muted-foreground">
         {report.generatedAtUtc ? new Date(report.generatedAtUtc).toLocaleString("tr-TR") : "—"}
       </TableCell>
-      <TableCell className="text-right">
+      <TableCell className="flex flex-wrap justify-end gap-2 text-right">
+        {report.status === "Completed" && PREVIEWABLE_FORMATS.has(report.format) && (
+          <Button size="sm" variant="outline" onClick={() => onPreview(report)}>
+            Önizle
+          </Button>
+        )}
         {report.status === "Completed" && (
           <Button size="sm" variant="outline" onClick={handleDownload}>
             İndir

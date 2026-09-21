@@ -17,13 +17,17 @@ public record FindingResponse(
     string AnalyzerVersion,
     string? RemediationHint,
     string LifecycleStatus,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    Guid? AssignedToUserId);
 
 /// <summary>
 /// `AcceptedRisk`/`Suppressed` hedefleri için `Reason` ve `ExpiresAt`
 /// zorunludur (bkz. v6.1 bölüm 8.5 geçiş kuralları).
 /// </summary>
 public record UpdateFindingStatusRequest(string Status, string? Reason, DateTime? ExpiresAt);
+
+/// <summary>QODR-0106 — `UserId: null` ataması kaldırır.</summary>
+public record UpdateFindingAssigneeRequest(Guid? UserId);
 
 /// <summary>
 /// `Reports/ReportContentModel.RiskHeatmapCell` ile aynı şekil, ayrı bir

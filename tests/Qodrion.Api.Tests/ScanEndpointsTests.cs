@@ -303,4 +303,99 @@ public class ScanEndpointsTests
             tempDir.Delete();
         }
     }
+
+    [Fact]
+    public async Task CancelScan_WhileQueued_SetsCancelledStatus_AndAuditLogIsWritten()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+            var scanResponse = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans", new StartScanRequest(tempDir.FullName));
+            var scanRun = await scanResponse.Content.ReadFromJsonAsync<ScanRunResponse>();
+
+            var cancelResponse = await client.PostAsync($"/api/scans/{scanRun!.Id}/cancel", null);
+            Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
+            var cancelled = await cancelResponse.Content.ReadFromJsonAsync<ScanRunResponse>();
+            Assert.Equal("Cancelled", cancelled!.Status);
+            Assert.NotNull(cancelled.FinishedAtUtc);
+
+            var logsResponse = await client.GetAsync("/api/audit-logs?action=ScanCancelled");
+            var logs = await logsResponse.Content.ReadFromJsonAsync<List<Qodrion.Api.Audit.AuditLogResponse>>();
+            Assert.Contains(logs!, l => l.EntityId == scanRun.Id.ToString());
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task CancelScan_OnTerminalScan_ReturnsConflict()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+            var scanResponse = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans", new StartScanRequest(tempDir.FullName));
+            var scanRun = await scanResponse.Content.ReadFromJsonAsync<ScanRunResponse>();
+
+            var firstCancel = await client.PostAsync($"/api/scans/{scanRun!.Id}/cancel", null);
+            Assert.Equal(HttpStatusCode.OK, firstCancel.StatusCode);
+
+            var secondCancel = await client.PostAsync($"/api/scans/{scanRun.Id}/cancel", null);
+            Assert.Equal(HttpStatusCode.Conflict, secondCancel.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task CancelScan_ForUnknownId_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.PostAsync($"/api/scans/{Guid.NewGuid()}/cancel", null);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CancelScan_ForAnotherTenantsScan_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-scan-cancel");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var otherProject = await CreateProjectAsync(client, tempDir.FullName);
+            var otherScanResponse = await client.PostAsJsonAsync(
+                $"/api/projects/{otherProject.Id}/scans", new StartScanRequest(tempDir.FullName));
+            var otherScan = await otherScanResponse.Content.ReadFromJsonAsync<ScanRunResponse>();
+
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+            var response = await client.PostAsync($"/api/scans/{otherScan!.Id}/cancel", null);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
 }

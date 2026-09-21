@@ -151,6 +151,12 @@ export function startScan(projectId: string, path: string) {
   });
 }
 
+export function cancelScan(scanId: string) {
+  return apiFetch<ScanRunResponse>(`/api/scans/${scanId}/cancel`, {
+    method: "POST",
+  });
+}
+
 export type RiskScoreResponse = {
   scanRunId: string;
   overallScore: number;
@@ -281,6 +287,7 @@ export type FindingResponse = {
   remediationHint: string | null;
   lifecycleStatus: string;
   createdAtUtc: string;
+  assignedToUserId: string | null;
 };
 
 export type FindingFilters = {
@@ -327,6 +334,13 @@ export function updateFindingStatus(
       reason: input.reason ?? null,
       expiresAt: input.expiresAt ?? null,
     }),
+  });
+}
+
+export function updateFindingAssignee(findingId: string, userId: string | null) {
+  return apiFetch<FindingResponse>(`/api/findings/${findingId}/assignee`, {
+    method: "PATCH",
+    body: JSON.stringify({ userId }),
   });
 }
 
@@ -405,6 +419,46 @@ export async function downloadReport(
   URL.revokeObjectURL(url);
 
   return { ok: true };
+}
+
+export type ReportPreview =
+  | { ok: true; kind: "pdf"; blobUrl: string }
+  | { ok: true; kind: "markdown"; text: string }
+  | { ok: false; message: string };
+
+/**
+ * QODR-0107 — yalnızca tarayıcıda gerçekten önizlenebilen formatlar
+ * (Pdf: yerleşik viewer, Markdown: ham metin). Docx için çağrılmaz —
+ * tarayıcılar bunu render edemez, "İndir" davranışı değişmeden kalır.
+ */
+export async function fetchReportPreview(report: Pick<ReportResponse, "id" | "format">): Promise<ReportPreview> {
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/reports/${report.id}/download`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    return { ok: false, message: "Qodrion API'ye ulaşılamadı." };
+  }
+
+  if (!response.ok) {
+    let message: string | undefined;
+    try {
+      const json = await response.json();
+      message = typeof json?.message === "string" ? json.message : undefined;
+    } catch {
+      message = undefined;
+    }
+    return { ok: false, message: message ?? "Rapor önizlemesi yüklenemedi." };
+  }
+
+  if (report.format === "Markdown") {
+    return { ok: true, kind: "markdown", text: await response.text() };
+  }
+
+  const blob = await response.blob();
+  return { ok: true, kind: "pdf", blobUrl: URL.createObjectURL(blob) };
 }
 
 export type RemediationPlanResponse = {

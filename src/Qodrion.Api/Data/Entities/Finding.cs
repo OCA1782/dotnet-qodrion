@@ -31,5 +31,8 @@ public class Finding
 
     public FindingLifecycleStatus LifecycleStatus { get; set; } = FindingLifecycleStatus.Open;
 
+    /// <summary>QODR-0106 — triage sahibi. Düz scalar kolon, `RemediationPlan.ApprovedByUserId` ile aynı desen.</summary>
+    public Guid? AssignedToUserId { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

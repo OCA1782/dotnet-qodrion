@@ -215,6 +215,42 @@ public static class FindingEndpoints
 
             return Results.Ok(ToResponse(finding));
         }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
+
+        // QODR-0106 — `GET /api/users` (atanabilecek kullanıcı listesini
+        // çekmek için gerekli) zaten AdminOnly; bu uç da tutarlı olarak
+        // Admin'e açık.
+        app.MapPatch("/api/findings/{findingId:guid}/assignee", async (
+            Guid findingId,
+            UpdateFindingAssigneeRequest request,
+            QodrionDbContext db,
+            IAuditLogger audit,
+            ClaimsPrincipal principal) =>
+        {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var finding = await db.Findings.FindAsync(findingId);
+            if (finding is null || await TenantOwnership.FindingTenantIdAsync(db, findingId) != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            if (request.UserId is { } userId && !await db.Users.AnyAsync(u => u.Id == userId && u.TenantId == tenantId))
+            {
+                return Results.BadRequest(new { message = "User not found in this tenant." });
+            }
+
+            var previousAssignee = finding.AssignedToUserId;
+            finding.AssignedToUserId = request.UserId;
+            await db.SaveChangesAsync();
+
+            await audit.LogAsync(tenantId, "FindingAssigneeChanged", nameof(Finding), finding.Id.ToString(),
+                principal.GetUserId(), metadata: new { From = previousAssignee, To = request.UserId });
+
+            return Results.Ok(ToResponse(finding));
+        }).RequireAuthorization(Policies.AdminOnly);
     }
 
     private static FindingResponse ToResponse(Finding f) => new(
@@ -234,5 +270,6 @@ public static class FindingEndpoints
         f.AnalyzerVersion,
         f.RemediationHint,
         f.LifecycleStatus.ToString(),
-        f.CreatedAtUtc);
+        f.CreatedAtUtc,
+        f.AssignedToUserId);
 }
