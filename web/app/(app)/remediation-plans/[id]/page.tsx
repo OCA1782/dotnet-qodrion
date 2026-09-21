@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SeverityBadge } from "@/components/findings/severity-badge";
+import { UnifiedDiffViewer } from "@/components/remediation/unified-diff-viewer";
 import { canManageProjects, isAdminOrApprover } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import {
@@ -263,9 +264,7 @@ function PatchRunViewer({ patchRunId }: { patchRunId: string }) {
 
         {patchRun.status === "DryRunSucceeded" && patchRun.diffText && (
           <>
-            <pre className="max-h-96 overflow-auto rounded-md border bg-muted/30 p-4 text-xs whitespace-pre-wrap">
-              {patchRun.diffText}
-            </pre>
+            <UnifiedDiffViewer diffText={patchRun.diffText} />
             <p className="text-xs text-muted-foreground">
               Geri almak için: değişiklikleri uyguladığınız çalışma kopyasında{" "}
               <code className="font-mono">git apply -R &lt;diff-dosyası&gt;</code> komutunu kullanabilirsiniz.

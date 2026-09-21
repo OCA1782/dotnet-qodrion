@@ -7,6 +7,8 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Findings;
+using Qodrion.Api.Projects;
 using Qodrion.Api.Users;
 using Xunit;
 
@@ -137,5 +139,71 @@ public class AuditLogTests
         Assert.DoesNotContain(logs!, l => l.MetadataJson != null && l.MetadataJson.Contains("other-reviewer"));
         // Yalnızca kendi tenant'ının first-admin-setup UserCreated kaydı görünür.
         Assert.Single(logs!);
+    }
+
+    [Fact]
+    public async Task GetAuditLogs_FilteredByProjectId_OnlyReturnsProjectAndItsFindingEntries()
+    {
+        // QODR-0101 — projectId filtresi yalnızca Project (doğrudan) ve
+        // Finding (ScanRun -> Project zinciriyle) entity type'larını
+        // kapsar; User gibi tenant-seviyesi kayıtlar doğal olarak dışarıda
+        // kalır (bkz. task dosyasındaki kapsam notu).
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDirA = Directory.CreateTempSubdirectory("qodrion-audit-a-");
+        var tempDirB = Directory.CreateTempSubdirectory("qodrion-audit-b-");
+        try
+        {
+            var projectAResponse = await client.PostAsJsonAsync("/api/projects",
+                new CreateProjectRequest("Project A", tempDirA.FullName, "Other", "Low", null));
+            var projectA = await projectAResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+
+            var projectBResponse = await client.PostAsJsonAsync("/api/projects",
+                new CreateProjectRequest("Project B", tempDirB.FullName, "Other", "Low", null));
+            var projectB = await projectBResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+
+            Guid findingId;
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+                var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = projectA!.Id, Status = ScanStatus.Completed };
+                var finding = new Finding
+                {
+                    Id = Guid.NewGuid(),
+                    ScanRunId = scanRun.Id,
+                    RuleId = "QD-DOTNET-SEC-001",
+                    Title = "Hardcoded secret",
+                    Category = FindingCategory.Security,
+                    Severity = FindingSeverity.High,
+                    Confidence = FindingConfidence.High,
+                    FilePath = "src/Settings.cs",
+                    EvidenceType = "regex-match",
+                    AnalyzerName = "GitleaksSecretScanner",
+                    AnalyzerVersion = "1.0.0",
+                };
+                db.AddRange(scanRun, finding);
+                await db.SaveChangesAsync();
+                findingId = finding.Id;
+            }
+
+            await client.PatchAsJsonAsync($"/api/findings/{findingId}/status",
+                new UpdateFindingStatusRequest("InReview", null, null));
+
+            var response = await client.GetAsync($"/api/audit-logs?projectId={projectA!.Id}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var logs = await response.Content.ReadFromJsonAsync<List<AuditLogResponse>>();
+
+            Assert.Contains(logs!, l => l.Action == "ProjectCreated" && l.EntityId == projectA.Id.ToString());
+            Assert.Contains(logs!, l => l.Action == "FindingStatusChanged" && l.EntityId == findingId.ToString());
+            Assert.DoesNotContain(logs!, l => l.Action == "ProjectCreated" && l.EntityId == projectB!.Id.ToString());
+            Assert.DoesNotContain(logs!, l => l.EntityType == "User");
+        }
+        finally
+        {
+            tempDirA.Delete();
+            tempDirB.Delete();
+        }
     }
 }

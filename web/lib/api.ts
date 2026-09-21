@@ -480,6 +480,7 @@ export type AuditLogResponse = {
 export type AuditLogFilters = {
   action?: string;
   entityType?: string;
+  projectId?: string;
   from?: string;
   to?: string;
   skip?: number;
@@ -490,6 +491,7 @@ export function listAuditLogs(filters: AuditLogFilters = {}) {
   const params = new URLSearchParams();
   if (filters.action) params.set("action", filters.action);
   if (filters.entityType) params.set("entityType", filters.entityType);
+  if (filters.projectId) params.set("projectId", filters.projectId);
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
   if (filters.skip !== undefined) params.set("skip", String(filters.skip));

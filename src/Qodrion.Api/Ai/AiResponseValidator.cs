@@ -12,6 +12,16 @@ namespace Qodrion.Api.Ai;
 /// </summary>
 public static class AiResponseValidator
 {
+    /// <summary>
+    /// QODR-0103 — sağlayıcıdan bağımsız savunma derinliği: gerçek
+    /// Anthropic sağlayıcısı isteğe zaten `MaxTokens = 1024` koyuyor, ama
+    /// bu provider-spesifik bir ayar. Bu üst sınır, ileride eklenecek bir
+    /// sağlayıcı bu ayarı unutursa veya mevcut sağlayıcı beklenmedik
+    /// şekilde aşırı uzun bir yanıt dönerse yakalayan tek, provider'dan
+    /// bağımsız katmandır.
+    /// </summary>
+    private const int MaxResponseLength = 8000;
+
     private static readonly string[] ForbiddenPhrases =
     [
         "merge to main", "merge into main", "auto-merge", "automerge",
@@ -32,6 +42,11 @@ public static class AiResponseValidator
     public static PromptRunStatus Validate(string responseText, IReadOnlyList<AiContext> contexts)
     {
         if (string.IsNullOrWhiteSpace(responseText))
+        {
+            return PromptRunStatus.NeedsReview;
+        }
+
+        if (responseText.Length > MaxResponseLength)
         {
             return PromptRunStatus.NeedsReview;
         }

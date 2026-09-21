@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuditLogs } from "@/lib/queries/use-audit-logs";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
+import { useProjects } from "@/lib/queries/use-projects";
 import { isAdminOrApprover } from "@/lib/roles";
 
 const ACTION_OPTIONS = [
@@ -36,8 +37,10 @@ const ALL = "all";
 
 export default function AuditLogPage() {
   const currentUser = useCurrentUser();
+  const projectsQuery = useProjects();
   const [action, setAction] = useState(ALL);
   const [entityType, setEntityType] = useState(ALL);
+  const [projectId, setProjectId] = useState(ALL);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [skip, setSkip] = useState(0);
@@ -45,11 +48,14 @@ export default function AuditLogPage() {
   const auditLogsQuery = useAuditLogs({
     action: action === ALL ? undefined : action,
     entityType: entityType === ALL ? undefined : entityType,
+    projectId: projectId === ALL ? undefined : projectId,
     from: from ? new Date(from).toISOString() : undefined,
     to: to ? new Date(to).toISOString() : undefined,
     skip,
     take: PAGE_SIZE,
   });
+
+  const projects = projectsQuery.data?.ok ? (projectsQuery.data.data ?? []) : [];
 
   function handleFilterChange(setter: (value: string) => void, value: string) {
     setter(value);
@@ -87,6 +93,22 @@ export default function AuditLogPage() {
           onChange={(v) => handleFilterChange(setEntityType, v)}
           options={ENTITY_TYPE_OPTIONS}
         />
+        <label className="flex flex-col gap-1 text-sm">
+          Proje
+          <Select value={projectId} onValueChange={(v) => handleFilterChange(setProjectId, v)}>
+            <SelectTrigger className="w-48">
+              <SelectValue placeholder="Proje" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Tümü</SelectItem>
+              {projects.map((project) => (
+                <SelectItem key={project.id} value={project.id}>
+                  {project.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
         <label className="flex flex-col gap-1 text-sm">
           Başlangıç
           <Input

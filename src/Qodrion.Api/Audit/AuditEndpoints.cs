@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
 
 namespace Qodrion.Api.Audit;
 
@@ -17,6 +18,7 @@ public static class AuditEndpoints
             Guid? actorId,
             string? action,
             string? entityType,
+            Guid? projectId,
             DateTime? from,
             DateTime? to,
             int skip = 0,
@@ -32,6 +34,24 @@ public static class AuditEndpoints
             if (actorId.HasValue)
             {
                 query = query.Where(a => a.ActorId == actorId);
+            }
+
+            // QODR-0101 — EntityType'ların yalnızca "Project" ve "Finding"
+            // olanları bir projeye net şekilde bağlanabiliyor (bkz. task
+            // dosyasındaki kapsam notu); diğerleri (User, RemediationPlan/
+            // PatchRun, Policy*) tenant-seviyesinde olduğu için proje
+            // filtresi aktifken doğal olarak listeden çıkar.
+            if (projectId.HasValue)
+            {
+                var projectIdText = projectId.Value.ToString();
+                var findingIdsForProject = await db.Findings
+                    .Where(f => f.ScanRun!.ProjectId == projectId.Value)
+                    .Select(f => f.Id.ToString())
+                    .ToListAsync();
+
+                query = query.Where(a =>
+                    (a.EntityType == nameof(Project) && a.EntityId == projectIdText) ||
+                    (a.EntityType == nameof(Finding) && findingIdsForProject.Contains(a.EntityId)));
             }
 
             if (!string.IsNullOrWhiteSpace(action))

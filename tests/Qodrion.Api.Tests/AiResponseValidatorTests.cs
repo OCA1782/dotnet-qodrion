@@ -103,4 +103,27 @@ public class AiResponseValidatorTests
 
         Assert.Equal(PromptRunStatus.NeedsReview, status);
     }
+
+    [Fact]
+    public void Validate_ResponseExceedingMaxLength_ReturnsNeedsReview()
+    {
+        // QODR-0103 — provider'dan bağımsız savunma derinliği: gerçek
+        // Anthropic sağlayıcısı MaxTokens=1024 koyuyor olsa da, validator
+        // kendi başına da bir üst sınır uygulamalı.
+        var response = "QD-DOTNET-SEC-001 " + new string('x', 8000);
+
+        var status = AiResponseValidator.Validate(response, Context);
+
+        Assert.Equal(PromptRunStatus.NeedsReview, status);
+    }
+
+    [Fact]
+    public void Validate_ResponseWithinMaxLength_ReturnsOk()
+    {
+        var response = "QD-DOTNET-SEC-001 " + new string('x', 100);
+
+        var status = AiResponseValidator.Validate(response, Context);
+
+        Assert.Equal(PromptRunStatus.Ok, status);
+    }
 }
