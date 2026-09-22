@@ -23,10 +23,24 @@ namespace Qodrion.Worker;
 /// </summary>
 public class ScanWorker(
     IOptions<RabbitMqOptions> options,
+    IOptions<CveLookupOptions> cveLookupOptions,
+    IOsvVulnerabilityClient osvVulnerabilityClient,
     IWindowsAgentBuildPublisher windowsAgentBuildPublisher,
     ILogger<ScanWorker> logger) : BackgroundService
 {
     private readonly RabbitMqOptions _options = options.Value;
+
+    // QODR-0112 — `CveLookupOptions.Enabled` (varsayılan kapalı) etkinse,
+    // `ScanOrchestrator.DefaultAnalyzers`'ın bir kopyasında
+    // `NuGetDependencyAnalyzer`'ı canlı OSV.dev sorgusu yapan yapılandırılmış
+    // bir örnekle değiştirir; kapalıyken `DefaultAnalyzers` birebir kullanılır.
+    private readonly IReadOnlyList<IAnalyzer> _analyzers = cveLookupOptions.Value.Enabled
+        ? ScanOrchestrator.DefaultAnalyzers
+            .Select(a => a is NuGetDependencyAnalyzer
+                ? new NuGetDependencyAnalyzer(enableLiveLookup: true, osvVulnerabilityClient)
+                : a)
+            .ToList()
+        : ScanOrchestrator.DefaultAnalyzers;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -91,7 +105,7 @@ public class ScanWorker(
                 var request = JsonSerializer.Deserialize<ScanRequested>(json);
                 if (request is not null)
                 {
-                    var result = await ScanOrchestrator.RunAsync(request.Path, request.IgnoreRules, cancellationToken: stoppingToken);
+                    var result = await ScanOrchestrator.RunAsync(request.Path, request.IgnoreRules, _analyzers, cancellationToken: stoppingToken);
                     var status = DetermineStatus(result);
 
                     var findings = result.Findings.Select(f => new ScanFindingMessage(

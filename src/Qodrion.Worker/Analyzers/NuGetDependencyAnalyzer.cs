@@ -7,10 +7,15 @@ namespace Qodrion.Worker.Analyzers;
 /// <summary>
 /// QD-DOTNET-DEP-001/002, QD-LEGACY-DEP-001 — NuGet paket envanteri,
 /// packages.config tespiti, statik (küçük/genişletilebilir) outdated ve
-/// vulnerable paket listeleriyle eşleştirme. Canlı NVD/NuGet Advisory
-/// API sorgusu MVP kapsamı dışıdır (bkz. QODR-0011 teknik notu).
+/// vulnerable paket listeleriyle eşleştirme. QODR-0112 — canlı OSV.dev
+/// sorgusu artık opt-in olarak destekleniyor (bkz. `CveLookupOptions`,
+/// varsayılan kapalı); etkinse taranan tüm benzersiz paketler için TEK
+/// bir batch sorgu yapılır ve sonuçlar `QD-DOTNET-DEP-003` bulgusu
+/// olarak eklenir — statik listeyle karıştırılmaz. Sorgu başarısız
+/// olursa (ağ hatası/timeout) sessizce atlanır; statik liste bulguları
+/// hiçbir zaman etkilenmez (fail-open, "local-first" ilkesiyle tutarlı).
 /// </summary>
-public class NuGetDependencyAnalyzer : IAnalyzer
+public class NuGetDependencyAnalyzer(bool enableLiveLookup = false, IOsvVulnerabilityClient? osvClient = null) : IAnalyzer
 {
     public string Name => "NuGetDependencyAnalyzer";
     public string Version => "1.0.0";
@@ -34,10 +39,13 @@ public class NuGetDependencyAnalyzer : IAnalyzer
 
     public bool CanAnalyze(ProjectTechStack techStack) => true;
 
-    public Task<IReadOnlyList<Finding>> AnalyzeAsync(AnalyzerContext context, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Finding>> AnalyzeAsync(AnalyzerContext context, CancellationToken cancellationToken)
     {
         var findings = new List<Finding>();
         var ignored = FileSystemWalker.BuildIgnoreSet(context.IgnoreRules);
+
+        // (paket, sürüm) -> ilk görüldüğü dosya (canlı sorgu bulgusunun FilePath'i için).
+        var seenPackages = new Dictionary<(string Id, string VersionText), string>();
 
         foreach (var file in FileSystemWalker.EnumerateFiles(context.RootPath, ignored))
         {
@@ -52,6 +60,7 @@ public class NuGetDependencyAnalyzer : IAnalyzer
                 foreach (var package in ParsePackagesConfig(file))
                 {
                     EvaluatePackage(package, file, findings);
+                    seenPackages.TryAdd(package, file);
                 }
             }
             else if (fileName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
@@ -59,11 +68,40 @@ public class NuGetDependencyAnalyzer : IAnalyzer
                 foreach (var package in ParsePackageReferences(file))
                 {
                     EvaluatePackage(package, file, findings);
+                    seenPackages.TryAdd(package, file);
                 }
             }
         }
 
-        return Task.FromResult<IReadOnlyList<Finding>>(findings);
+        if (enableLiveLookup && seenPackages.Count > 0)
+        {
+            await EvaluateLiveVulnerabilitiesAsync(seenPackages, findings, cancellationToken);
+        }
+
+        return findings;
+    }
+
+    private async Task EvaluateLiveVulnerabilitiesAsync(
+        Dictionary<(string Id, string VersionText), string> seenPackages, List<Finding> findings, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var client = osvClient ?? new OsvVulnerabilityClient(new HttpClient());
+            var queries = seenPackages.Keys.Select(p => (p.Id, p.VersionText)).ToList();
+            var vulnerabilities = await client.QueryVulnerabilitiesAsync(queries, cancellationToken);
+
+            foreach (var ((id, versionText), vulnIds) in vulnerabilities)
+            {
+                var file = seenPackages[(id, versionText)];
+                findings.Add(CreateFinding("QD-DOTNET-DEP-003", FindingCategory.ConfigDependency, Severity.Critical, file,
+                    $"OSV.dev'e göre bilinen zafiyet: {id} {versionText} ({string.Join(", ", vulnIds)})."));
+            }
+        }
+        catch (Exception)
+        {
+            // Canlı sorgu opt-in ve fail-open: ağ hatası/timeout, statik liste
+            // bulgularını hiçbir şekilde etkilemez, yalnızca canlı bulgular eksik kalır.
+        }
     }
 
     private void EvaluatePackage((string Id, string VersionText) package, string file, List<Finding> findings)
