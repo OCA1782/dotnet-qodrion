@@ -23,6 +23,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<PatchRun> PatchRuns => Set<PatchRun>();
     public DbSet<WindowsAgentStatus> WindowsAgentStatuses => Set<WindowsAgentStatus>();
     public DbSet<GateThresholdConfig> GateThresholdConfigs => Set<GateThresholdConfig>();
+    public DbSet<TenantAiConfig> TenantAiConfigs => Set<TenantAiConfig>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -245,6 +246,20 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(g => g.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(g => g.TenantId).IsUnique();
+        });
+
+        modelBuilder.Entity<TenantAiConfig>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Provider).IsRequired().HasMaxLength(50);
+            entity.Property(c => c.EncryptedApiKey).IsRequired();
+            entity.Property(c => c.Model).IsRequired().HasMaxLength(200);
+            entity
+                .HasOne(c => c.Tenant)
+                .WithMany()
+                .HasForeignKey(c => c.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(c => c.TenantId).IsUnique();
         });
     }
 

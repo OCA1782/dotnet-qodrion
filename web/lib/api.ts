@@ -269,6 +269,29 @@ export function updateGateThresholds(input: { warnThreshold: number; blockThresh
   });
 }
 
+/** QODR-0109 — `provider`/`model` `null` olabilir (hiç yapılandırılmamış). API key hiçbir zaman döndürülmez. */
+export type TenantAiConfigResponse = {
+  provider: string | null;
+  model: string | null;
+  hasApiKey: boolean;
+  updatedAtUtc: string | null;
+};
+
+export function getAiProviderConfig() {
+  return apiFetch<TenantAiConfigResponse>("/api/settings/ai-provider");
+}
+
+export function updateAiProviderConfig(input: { provider: string; apiKey: string; model: string }) {
+  return apiFetch<TenantAiConfigResponse>("/api/settings/ai-provider", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export function removeAiProviderConfig() {
+  return apiFetch<void>("/api/settings/ai-provider", { method: "DELETE" });
+}
+
 export type FindingResponse = {
   id: string;
   scanRunId: string;

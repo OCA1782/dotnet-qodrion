@@ -1,46 +1,43 @@
 using System.Text;
 using Anthropic;
 using Anthropic.Models.Messages;
-using Microsoft.Extensions.Options;
 
 namespace Qodrion.Api.Ai;
 
 /// <summary>
 /// QODR-0071 — `IAiProvider`'ın gerçek Anthropic (Claude) implementasyonu.
-/// Yalnızca `Ai:Provider` config değeri `"Anthropic"` iken DI'da kayıtlı
-/// olur (bkz. `Program.cs`); aksi halde `StubAiProvider` kullanılmaya
-/// devam eder. Ham SDK/HTTP hatalarını burada yutmaz — çağıran katman
-/// (`AiEndpoints`), sağlayıcıdan bağımsız tek bir yerde bunları
-/// güvenli bir HTTP yanıtına çevirir (bkz. `AiEndpoints.TryCompleteAsync`).
+/// QODR-0109 — constructor artık `IOptions&lt;AiOptions&gt;` almaz, çünkü
+/// bu sınıf artık iki bağlamda inşa edilir: (1) `Program.cs`'te global
+/// varsayılan sağlayıcı olarak (değerler `AiOptions`'tan çıkarılır), (2)
+/// `IAiProviderResolver` tarafından bir tenant'ın kendi (şifresi
+/// çözülmüş) key/model'iyle anlık olarak. Ham SDK/HTTP hatalarını burada
+/// yutmaz — çağıran katman (`AiEndpoints`), sağlayıcıdan bağımsız tek
+/// bir yerde bunları güvenli bir HTTP yanıtına çevirir (bkz.
+/// `AiEndpoints.TryCompleteAsync`).
 /// </summary>
 public class AnthropicAiProvider : IAiProvider
 {
     private readonly AnthropicClient _client;
     private readonly string _model;
 
-    public AnthropicAiProvider(IOptions<AiOptions> options)
+    public AnthropicAiProvider(string apiKey, string model, int timeoutSeconds = 30)
     {
-        var aiOptions = options.Value;
-
-        if (string.IsNullOrWhiteSpace(aiOptions.AnthropicApiKey))
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new InvalidOperationException(
-                "Ai:AnthropicApiKey is required when Ai:Provider is \"Anthropic\". " +
-                "Set it via an environment variable or user-secrets — never in a committed appsettings file.");
+            throw new InvalidOperationException("Anthropic API key is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(aiOptions.AnthropicModel))
+        if (string.IsNullOrWhiteSpace(model))
         {
-            throw new InvalidOperationException(
-                "Ai:AnthropicModel is required when Ai:Provider is \"Anthropic\" (e.g. a current Claude model name/alias).");
+            throw new InvalidOperationException("Anthropic model is required (e.g. a current Claude model name/alias).");
         }
 
         _client = new AnthropicClient
         {
-            ApiKey = aiOptions.AnthropicApiKey,
-            Timeout = TimeSpan.FromSeconds(aiOptions.TimeoutSeconds),
+            ApiKey = apiKey,
+            Timeout = TimeSpan.FromSeconds(timeoutSeconds),
         };
-        _model = aiOptions.AnthropicModel;
+        _model = model;
     }
 
     public async Task<AiCompletionResult> CompleteAsync(string prompt, CancellationToken cancellationToken = default)

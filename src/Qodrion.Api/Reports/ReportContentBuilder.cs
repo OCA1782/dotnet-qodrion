@@ -18,7 +18,7 @@ public static class ReportContentBuilder
     private const int TopCriticalFindingsLimit = 10;
 
     public static async Task<ReportContentModel> BuildAsync(
-        QodrionDbContext db, Guid scanRunId, IAiProvider aiProvider, ILogger logger,
+        QodrionDbContext db, Guid scanRunId, IAiProviderResolver aiProviderResolver, ILogger logger,
         CancellationToken cancellationToken = default)
     {
         var scanRun = await db.ScanRuns
@@ -98,6 +98,9 @@ public static class ReportContentBuilder
         // scanRun.Project'ten çözülür. Project teorik olarak null olabilir
         // (orphaned scan run) — bu durumda AI hiç çağrılmaz.
         var tenantId = scanRun.Project?.TenantId;
+        var aiProvider = tenantId is { } resolvedTenantId
+            ? await aiProviderResolver.ResolveAsync(resolvedTenantId, cancellationToken)
+            : null;
         var modernizationRoadmap = await BuildModernizationRoadmapAsync(
             db, tenantId, findings, aiProvider, logger, cancellationToken);
         var narrative = await BuildNarrativeAsync(db, tenantId, findings, aiProvider, logger, cancellationToken);
@@ -116,7 +119,7 @@ public static class ReportContentBuilder
     /// olmaz, yalnızca bu bölüm "üretilemedi" durumunda kalır.
     /// </summary>
     private static async Task<ModernizationRoadmapSection> BuildModernizationRoadmapAsync(
-        QodrionDbContext db, Guid? tenantId, IReadOnlyList<Finding> findings, IAiProvider aiProvider, ILogger logger,
+        QodrionDbContext db, Guid? tenantId, IReadOnlyList<Finding> findings, IAiProvider? aiProvider, ILogger logger,
         CancellationToken cancellationToken)
     {
         var legacyFindings = findings.Where(f => f.Category == FindingCategory.Legacy).ToList();
@@ -139,7 +142,7 @@ public static class ReportContentBuilder
 
         var template = PromptTemplateRegistry.BuildModernizationRoadmapPrompt(
             contexts, legacyObsolescenceIndex, legacyObsolescenceCategory);
-        var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
+        var completion = await TryCompleteAsync(aiProvider!, template.PromptText, logger, cancellationToken);
         if (completion is null)
         {
             return new ModernizationRoadmapSection(true, null, "GenerationFailed");
@@ -163,7 +166,7 @@ public static class ReportContentBuilder
     /// başarısız kılmaz.
     /// </summary>
     private static async Task<NarrativeSection> BuildNarrativeAsync(
-        QodrionDbContext db, Guid? tenantId, IReadOnlyList<Finding> findings, IAiProvider aiProvider, ILogger logger,
+        QodrionDbContext db, Guid? tenantId, IReadOnlyList<Finding> findings, IAiProvider? aiProvider, ILogger logger,
         CancellationToken cancellationToken)
     {
         if (findings.Count == 0 || tenantId is null)
@@ -181,7 +184,7 @@ public static class ReportContentBuilder
         var redactionApplied = contextResults.Any(r => r.RedactionApplied);
 
         var template = PromptTemplateRegistry.BuildGenerateReportNarrativePrompt(contexts);
-        var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
+        var completion = await TryCompleteAsync(aiProvider!, template.PromptText, logger, cancellationToken);
         if (completion is null)
         {
             return new NarrativeSection(null, "GenerationFailed");

@@ -16,6 +16,7 @@ public class AiOptions
 
     public const string StubProvider = "Stub";
     public const string AnthropicProvider = "Anthropic";
+    public const string OpenAiProvider = "OpenAI";
 
     public string Provider { get; set; } = StubProvider;
     public string? AnthropicApiKey { get; set; }
@@ -27,6 +28,10 @@ public class AiOptions
     /// config'te belirtilmesi zorunludur.
     /// </summary>
     public string? AnthropicModel { get; set; }
+
+    /// <summary>QODR-0109 — global varsayılan sağlayıcı olarak OpenAI de seçilebilir (`Provider: "OpenAI"`).</summary>
+    public string? OpenAiApiKey { get; set; }
+    public string? OpenAiModel { get; set; }
 
     public int TimeoutSeconds { get; set; } = 30;
 }

@@ -1,0 +1,153 @@
+"use client";
+
+import { useState } from "react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAiProviderConfig, useRemoveAiProviderConfig, useUpdateAiProviderConfig } from "@/lib/queries/use-ai-provider-config";
+
+const PROVIDER_OPTIONS = ["Anthropic", "OpenAI"];
+
+/**
+ * QODR-0109/0110 — her tenant kendi AI sağlayıcı/API key'ini
+ * girebilir; girmezse global varsayılan sağlayıcı (appsettings/env)
+ * kullanılmaya devam eder. `GateThresholdSection` ile aynı desen
+ * (Admin-only düzenleme, backend `PUT`/`DELETE /api/settings/ai-provider`
+ * zaten Admin-only).
+ */
+export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
+  const query = useAiProviderConfig();
+  const updateMutation = useUpdateAiProviderConfig();
+  const removeMutation = useRemoveAiProviderConfig();
+
+  const [provider, setProvider] = useState(PROVIDER_OPTIONS[0]);
+  const [apiKey, setApiKey] = useState("");
+  const [model, setModel] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  if (query.isLoading) {
+    return <Skeleton className="h-48 w-full" />;
+  }
+
+  if (!query.data?.ok || !query.data.data) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{query.data?.message ?? "AI sağlayıcı ayarları yüklenemedi."}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  const config = query.data.data;
+
+  async function handleSave() {
+    setError(null);
+    setSaved(false);
+
+    if (!apiKey.trim() || !model.trim()) {
+      setError("API key ve model zorunludur.");
+      return;
+    }
+
+    const result = await updateMutation.mutateAsync({ provider, apiKey: apiKey.trim(), model: model.trim() });
+    if (!result.ok) {
+      setError(result.message ?? "AI sağlayıcı ayarları kaydedilemedi.");
+      return;
+    }
+    setApiKey("");
+    setSaved(true);
+  }
+
+  async function handleRemove() {
+    setError(null);
+    setSaved(false);
+
+    const result = await removeMutation.mutateAsync();
+    if (!result.ok) {
+      setError(result.message ?? "AI sağlayıcı ayarları kaldırılamadı.");
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">AI Sağlayıcı</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <p className="text-sm text-muted-foreground">
+          Bu tenant için kendi Anthropic veya OpenAI API key&apos;inizi girin. Girmezseniz sistemin genel varsayılan
+          sağlayıcısı kullanılır. Kaydedilen bir key hiçbir zaman geri gösterilmez.
+        </p>
+
+        {config.hasApiKey ? (
+          <p className="text-sm">
+            Şu an kayıtlı: <span className="font-medium">{config.provider}</span> ({config.model})
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">Şu an bu tenant için özel bir sağlayıcı yapılandırılmamış.</p>
+        )}
+
+        {isAdmin && (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1 text-sm">
+                Sağlayıcı
+                <Select value={provider} onValueChange={setProvider}>
+                  <SelectTrigger className="w-40">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PROVIDER_OPTIONS.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {option}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Model
+                <Input
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  placeholder="ör. claude-sonnet-5 / gpt-5"
+                  className="h-9 w-56"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                API Key
+                <Input
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder={config.hasApiKey ? "Değiştirmek için yeni key girin" : "sk-..."}
+                  className="h-9 w-56"
+                />
+              </label>
+              <Button size="sm" onClick={handleSave} disabled={updateMutation.isPending}>
+                Kaydet
+              </Button>
+              {config.hasApiKey && (
+                <Button size="sm" variant="outline" onClick={handleRemove} disabled={removeMutation.isPending}>
+                  Kaldır
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!isAdmin && <p className="text-xs text-muted-foreground">Bu değerleri yalnızca Admin düzenleyebilir.</p>}
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {saved && <p className="text-xs text-emerald-600 dark:text-emerald-400">AI sağlayıcı ayarları güncellendi.</p>}
+      </CardContent>
+    </Card>
+  );
+}

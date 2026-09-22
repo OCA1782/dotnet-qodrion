@@ -21,3 +21,8 @@ public record PromptRunResponse(
     bool RedactionApplied,
     string Status,
     DateTime CreatedAtUtc);
+
+/// <summary>QODR-0109 — `HasApiKey` var, key'in kendisi asla döndürülmez.</summary>
+public record TenantAiConfigResponse(string? Provider, string? Model, bool HasApiKey, DateTime? UpdatedAtUtc);
+
+public record UpdateTenantAiConfigRequest(string Provider, string ApiKey, string Model);

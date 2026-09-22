@@ -37,7 +37,7 @@ public class ReportGenerationWorker(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
-        var aiProvider = scope.ServiceProvider.GetRequiredService<IAiProvider>();
+        var aiProviderResolver = scope.ServiceProvider.GetRequiredService<IAiProviderResolver>();
 
         var report = await db.Reports.FindAsync([reportId], cancellationToken);
         if (report is null)
@@ -51,7 +51,7 @@ public class ReportGenerationWorker(
 
         try
         {
-            var model = await ReportContentBuilder.BuildAsync(db, report.ScanRunId, aiProvider, logger, cancellationToken);
+            var model = await ReportContentBuilder.BuildAsync(db, report.ScanRunId, aiProviderResolver, logger, cancellationToken);
             var renderer = GetRenderer(report.Format);
             var filePath = await renderer.RenderAsync(model, _options.StorageRoot, cancellationToken);
 

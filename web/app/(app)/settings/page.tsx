@@ -2,6 +2,7 @@
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AiProviderSection } from "@/components/settings/ai-provider-section";
 import { PolicyTab } from "@/components/settings/policy-tab";
 import { RetentionTab } from "@/components/settings/retention-tab";
 import { UsersTab } from "@/components/settings/users-tab";
@@ -46,6 +47,7 @@ export default function SettingsPage() {
           <TabsTrigger value="policy">Policy</TabsTrigger>
           <TabsTrigger value="retention">Retention</TabsTrigger>
           <TabsTrigger value="windows-agent">Windows Agent</TabsTrigger>
+          <TabsTrigger value="ai-provider">AI Sağlayıcı</TabsTrigger>
         </TabsList>
         <TabsContent value="users">
           <UsersTab />
@@ -58,6 +60,9 @@ export default function SettingsPage() {
         </TabsContent>
         <TabsContent value="windows-agent">
           <WindowsAgentTab />
+        </TabsContent>
+        <TabsContent value="ai-provider">
+          <AiProviderSection isAdmin={isAdmin} />
         </TabsContent>
       </Tabs>
     </div>

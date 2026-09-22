@@ -13,7 +13,7 @@ public static class AiEndpoints
     public static void MapAiEndpoints(this WebApplication app)
     {
         app.MapPost("/api/ai/explain-finding", async (
-            ExplainFindingRequest request, QodrionDbContext db, IAiProvider aiProvider, ClaimsPrincipal principal,
+            ExplainFindingRequest request, QodrionDbContext db, IAiProviderResolver aiProviderResolver, ClaimsPrincipal principal,
             ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
             if (principal.GetTenantId() is not { } tenantId)
@@ -26,6 +26,7 @@ public static class AiEndpoints
                 return Results.NotFound();
             }
 
+            var aiProvider = await aiProviderResolver.ResolveAsync(tenantId, cancellationToken);
             var contextResult = await AiContextBuilder.BuildAsync(db, request.FindingId, cancellationToken);
             var template = PromptTemplateRegistry.BuildExplainFindingPrompt(contextResult.Context);
             var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
@@ -43,7 +44,7 @@ public static class AiEndpoints
         }).RequireAuthorization();
 
         app.MapPost("/api/ai/suggest-remediation", async (
-            SuggestRemediationRequest request, QodrionDbContext db, IAiProvider aiProvider, ClaimsPrincipal principal,
+            SuggestRemediationRequest request, QodrionDbContext db, IAiProviderResolver aiProviderResolver, ClaimsPrincipal principal,
             ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
             if (principal.GetTenantId() is not { } tenantId)
@@ -56,6 +57,7 @@ public static class AiEndpoints
                 return Results.NotFound();
             }
 
+            var aiProvider = await aiProviderResolver.ResolveAsync(tenantId, cancellationToken);
             var contextResult = await AiContextBuilder.BuildAsync(db, request.FindingId, cancellationToken);
             var template = PromptTemplateRegistry.BuildSuggestRemediationPrompt(contextResult.Context);
             var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
@@ -73,7 +75,7 @@ public static class AiEndpoints
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         app.MapPost("/api/ai/generate-report-narrative", async (
-            GenerateReportNarrativeRequest request, QodrionDbContext db, IAiProvider aiProvider, ClaimsPrincipal principal,
+            GenerateReportNarrativeRequest request, QodrionDbContext db, IAiProviderResolver aiProviderResolver, ClaimsPrincipal principal,
             ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
             if (principal.GetTenantId() is not { } tenantId)
@@ -105,6 +107,7 @@ public static class AiEndpoints
             var contexts = contextResults.Select(r => r.Context).ToList();
             var redactionApplied = contextResults.Any(r => r.RedactionApplied);
 
+            var aiProvider = await aiProviderResolver.ResolveAsync(tenantId, cancellationToken);
             var template = PromptTemplateRegistry.BuildGenerateReportNarrativePrompt(contexts);
             var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);
             if (completion is null)
@@ -126,7 +129,7 @@ public static class AiEndpoints
         // gerçek rapora enjeksiyonu ayrı bir görevdir (QODR-0079) — bu endpoint
         // diğer AI endpoint'leri gibi bağımsız da çağrılabilir.
         app.MapPost("/api/ai/generate-modernization-roadmap", async (
-            GenerateModernizationRoadmapRequest request, QodrionDbContext db, IAiProvider aiProvider, ClaimsPrincipal principal,
+            GenerateModernizationRoadmapRequest request, QodrionDbContext db, IAiProviderResolver aiProviderResolver, ClaimsPrincipal principal,
             ILogger<AiEndpointsLogCategory> logger, CancellationToken cancellationToken) =>
         {
             if (principal.GetTenantId() is not { } tenantId)
@@ -165,6 +168,7 @@ public static class AiEndpoints
             var legacyObsolescenceIndex = LegacyObsolescenceIndexCalculator.Calculate(allFindings);
             var legacyObsolescenceCategory = LegacyObsolescenceIndexCalculator.Categorize(legacyObsolescenceIndex);
 
+            var aiProvider = await aiProviderResolver.ResolveAsync(tenantId, cancellationToken);
             var template = PromptTemplateRegistry.BuildModernizationRoadmapPrompt(
                 contexts, legacyObsolescenceIndex, legacyObsolescenceCategory);
             var completion = await TryCompleteAsync(aiProvider, template.PromptText, logger, cancellationToken);

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Options;
 using Qodrion.Api.Ai;
 using Xunit;
 
@@ -9,42 +8,21 @@ public class AnthropicAiProviderTests
     [Fact]
     public void Constructor_MissingApiKey_ThrowsInvalidOperationException()
     {
-        var options = Options.Create(new AiOptions
-        {
-            Provider = AiOptions.AnthropicProvider,
-            AnthropicApiKey = null,
-            AnthropicModel = "test-model",
-        });
-
-        var ex = Assert.Throws<InvalidOperationException>(() => new AnthropicAiProvider(options));
-        Assert.Contains("AnthropicApiKey", ex.Message);
+        var ex = Assert.Throws<InvalidOperationException>(() => new AnthropicAiProvider(apiKey: "", model: "test-model"));
+        Assert.Contains("API key", ex.Message);
     }
 
     [Fact]
     public void Constructor_MissingModel_ThrowsInvalidOperationException()
     {
-        var options = Options.Create(new AiOptions
-        {
-            Provider = AiOptions.AnthropicProvider,
-            AnthropicApiKey = "test-key",
-            AnthropicModel = null,
-        });
-
-        var ex = Assert.Throws<InvalidOperationException>(() => new AnthropicAiProvider(options));
-        Assert.Contains("AnthropicModel", ex.Message);
+        var ex = Assert.Throws<InvalidOperationException>(() => new AnthropicAiProvider(apiKey: "test-key", model: ""));
+        Assert.Contains("model", ex.Message);
     }
 
     [Fact]
     public void Constructor_ApiKeyAndModelPresent_DoesNotThrow()
     {
-        var options = Options.Create(new AiOptions
-        {
-            Provider = AiOptions.AnthropicProvider,
-            AnthropicApiKey = "test-key",
-            AnthropicModel = "test-model",
-        });
-
-        var provider = new AnthropicAiProvider(options);
+        var provider = new AnthropicAiProvider(apiKey: "test-key", model: "test-model");
 
         Assert.NotNull(provider);
     }

@@ -100,15 +100,23 @@ builder.Services.AddHostedService<ReportRetentionJob>();
 // zorunluluğu dahil) inşa edilmesini sağlar — Stub varsayılanken hiç
 // oluşturulmaz.
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
+builder.Services.AddDataProtection();
 builder.Services.AddSingleton<StubAiProvider>();
-builder.Services.AddSingleton<AnthropicAiProvider>();
 builder.Services.AddSingleton<IAiProvider>(sp =>
 {
     var aiOptions = sp.GetRequiredService<IOptions<AiOptions>>().Value;
-    return string.Equals(aiOptions.Provider, AiOptions.AnthropicProvider, StringComparison.OrdinalIgnoreCase)
-        ? sp.GetRequiredService<AnthropicAiProvider>()
-        : sp.GetRequiredService<StubAiProvider>();
+    return aiOptions.Provider switch
+    {
+        AiOptions.AnthropicProvider => new AnthropicAiProvider(aiOptions.AnthropicApiKey!, aiOptions.AnthropicModel!, aiOptions.TimeoutSeconds),
+        AiOptions.OpenAiProvider => new OpenAiAiProvider(aiOptions.OpenAiApiKey!, aiOptions.OpenAiModel!),
+        _ => sp.GetRequiredService<StubAiProvider>(),
+    };
 });
+// QODR-0109 — `AiEndpoints`/`ReportGenerationWorker` bu resolver'ı
+// enjekte eder; yukarıdaki `IAiProvider` singleton'ı, hiçbir
+// `TenantAiConfig`'i olmayan tenant'lar için düşülen global varsayılan
+// olarak kalır (geriye dönük uyumlu).
+builder.Services.AddScoped<IAiProviderResolver, AiProviderResolver>();
 builder.Services.AddHostedService<PromptRunRetentionJob>();
 
 builder.Services.AddHostedService<WindowsAgentHeartbeatConsumer>();
@@ -146,6 +154,7 @@ app.MapRiskEndpoints();
 app.MapReportEndpoints();
 app.MapPolicyEndpoints();
 app.MapAiEndpoints();
+app.MapAiSettingsEndpoints();
 app.MapRemediationPlanEndpoints();
 app.MapPatchRunEndpoints();
 app.MapWindowsAgentEndpoints();

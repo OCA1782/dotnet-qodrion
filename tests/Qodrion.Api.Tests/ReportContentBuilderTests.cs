@@ -36,6 +36,13 @@ public class ReportContentBuilderTests
         }
     }
 
+    /// <summary>QODR-0109 — testler bir tenant config'i olmadan hep aynı sabit provider'ı döner.</summary>
+    private sealed class FixedAiProviderResolver(IAiProvider provider) : IAiProviderResolver
+    {
+        public Task<IAiProvider> ResolveAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(provider);
+    }
+
     private static QodrionDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<QodrionDbContext>()
@@ -114,7 +121,7 @@ public class ReportContentBuilderTests
         db.AddRange(tenant, project, scanRun, criticalSecurity, legacyFinding, quickWin, riskScore);
         await db.SaveChangesAsync();
 
-        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new StubAiProvider(), NullLogger.Instance);
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new FixedAiProviderResolver(new StubAiProvider()), NullLogger.Instance);
 
         Assert.Equal("Sample.Api", model.ExecutiveSummary.ProjectName);
         Assert.Equal(82, model.ExecutiveSummary.OverallRiskScore);
@@ -163,7 +170,7 @@ public class ReportContentBuilderTests
         await db.SaveChangesAsync();
 
         // No Legacy findings at all — UnreachableAiProvider proves no AI call happens.
-        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new UnreachableAiProvider(), NullLogger.Instance);
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new FixedAiProviderResolver(new UnreachableAiProvider()), NullLogger.Instance);
 
         Assert.Equal(0, model.ExecutiveSummary.OverallRiskScore);
         Assert.Equal("Pending", model.ExecutiveSummary.GateResult);
@@ -190,7 +197,7 @@ public class ReportContentBuilderTests
         await using var db = CreateContext();
 
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => ReportContentBuilder.BuildAsync(db, Guid.NewGuid(), new UnreachableAiProvider(), NullLogger.Instance));
+            () => ReportContentBuilder.BuildAsync(db, Guid.NewGuid(), new FixedAiProviderResolver(new UnreachableAiProvider()), NullLogger.Instance));
     }
 
     [Fact]
@@ -214,7 +221,7 @@ public class ReportContentBuilderTests
         await db.SaveChangesAsync();
 
         var countingProvider = new CallCountingAiProvider(new StubAiProvider());
-        await ReportContentBuilder.BuildAsync(db, scanRun.Id, countingProvider, NullLogger.Instance);
+        await ReportContentBuilder.BuildAsync(db, scanRun.Id, new FixedAiProviderResolver(countingProvider), NullLogger.Instance);
 
         Assert.Equal(2, countingProvider.CallCount);
     }
@@ -237,7 +244,7 @@ public class ReportContentBuilderTests
         db.AddRange(tenant, project, scanRun, securityFinding);
         await db.SaveChangesAsync();
 
-        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new StubAiProvider(), NullLogger.Instance);
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new FixedAiProviderResolver(new StubAiProvider()), NullLogger.Instance);
 
         Assert.Equal("SkippedNoLegacyFindings", model.ModernizationRoadmap.Status);
         Assert.Equal("Generated", model.Narrative.Status);
@@ -266,7 +273,7 @@ public class ReportContentBuilderTests
         db.AddRange(tenant, project, scanRun, finding);
         await db.SaveChangesAsync();
 
-        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new StubAiProvider(), NullLogger.Instance);
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new FixedAiProviderResolver(new StubAiProvider()), NullLogger.Instance);
 
         Assert.Equal("Generated", model.Narrative.Status);
         Assert.DoesNotContain("admin@example.com", model.Narrative.NarrativeText);
@@ -289,7 +296,7 @@ public class ReportContentBuilderTests
         db.AddRange(tenant, project, scanRun, legacyFinding);
         await db.SaveChangesAsync();
 
-        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new ThrowingAiProvider(), NullLogger.Instance);
+        var model = await ReportContentBuilder.BuildAsync(db, scanRun.Id, new FixedAiProviderResolver(new ThrowingAiProvider()), NullLogger.Instance);
 
         Assert.True(model.ModernizationRoadmap.HasLegacyFindings);
         Assert.Equal("GenerationFailed", model.ModernizationRoadmap.Status);
