@@ -207,6 +207,33 @@ public class ScanEndpointsTests
     }
 
     [Fact]
+    public async Task StartScan_WithIncrementalScanTrueAndNoPreviousBaseline_StillSucceeds()
+    {
+        // QODR-0117 — `IncrementalScan=true` iken hiçbir önceki scan'in
+        // FileHashesJson'ı yoksa (ilk scan), sessizce tam taramaya düşer
+        // (fail-open) — hata dönmemeli.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(tempDir.FullName, IncrementalScan: true));
+
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
     public async Task GetAvailableAnalyzers_ReturnsKnownAnalyzerNames()
     {
         using var factory = new CustomWebApplicationFactory();

@@ -35,6 +35,8 @@ public class SecurityAnalyzer : IAnalyzer
         var ignored = FileSystemWalker.BuildIgnoreSet(context.IgnoreRules);
         var csFiles = FileSystemWalker.EnumerateFiles(context.RootPath, ignored)
             .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            // QODR-0117 — incremental scan: bkz. GitleaksSecretScanner'daki aynı yorum.
+            .Where(f => context.ChangedFiles is null || context.ChangedFiles.Contains(f))
             .ToList();
 
         foreach (var file in csFiles)

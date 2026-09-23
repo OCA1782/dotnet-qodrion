@@ -197,6 +197,64 @@ public class RoslynArchitectureAnalyzerTests
         }
     }
 
+    [Fact]
+    public async Task ChangedFilesGiven_FileLocalFindingsAreFilteredButCircularCheckIsNot()
+    {
+        // QODR-0117 — ARCH-001..004 (file-local döngü) ChangedFiles'a göre
+        // filtrelenir; ARCH-005 (DetectCircularProjectReferences) HER ZAMAN
+        // tüm .csproj dosyalarını tarar — ChangedFiles'tan etkilenmemeli.
+        var dir = Directory.CreateTempSubdirectory("qodrion-arch-");
+        try
+        {
+            var projectA = Directory.CreateDirectory(Path.Combine(dir.FullName, "A"));
+            var projectB = Directory.CreateDirectory(Path.Combine(dir.FullName, "B"));
+
+            await File.WriteAllTextAsync(Path.Combine(projectA.FullName, "A.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <ItemGroup>
+                    <ProjectReference Include="..\B\B.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+            await File.WriteAllTextAsync(Path.Combine(projectB.FullName, "B.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <ItemGroup>
+                    <ProjectReference Include="..\A\A.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            var controllerPath = Path.Combine(projectA.FullName, "OrderController.cs");
+            await File.WriteAllTextAsync(controllerPath, """
+                namespace Sample.Api.Controllers;
+
+                public class OrderController
+                {
+                    private readonly OrderRepository _orderRepository;
+
+                    public OrderController(OrderRepository orderRepository)
+                    {
+                        _orderRepository = orderRepository;
+                    }
+
+                    public object Get(int id) => _orderRepository.FindById(id);
+                }
+                """);
+
+            // ChangedFiles boş küme olarak verilir — hiçbir .cs dosyası "değişti" değil.
+            var analyzer = new RoslynArchitectureAnalyzer();
+            var context = new AnalyzerContext(dir.FullName, AnyTechStack, [], ChangedFiles: new HashSet<string>());
+            var findings = await analyzer.AnalyzeAsync(context, CancellationToken.None);
+
+            Assert.DoesNotContain(findings, f => f.RuleId == "QD-DOTNET-ARCH-002");
+            Assert.Contains(findings, f => f.RuleId == "QD-DOTNET-ARCH-005");
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
     private static async Task<IReadOnlyList<Finding>> RunScanAsync(string rootPath)
     {
         var analyzer = new RoslynArchitectureAnalyzer();

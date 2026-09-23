@@ -105,7 +105,8 @@ public class ScanWorker(
                 var request = JsonSerializer.Deserialize<ScanRequested>(json);
                 if (request is not null)
                 {
-                    var result = await RunScanAsync(_analyzers, request, stoppingToken);
+                    var execution = await RunScanAsync(_analyzers, request, stoppingToken);
+                    var result = execution.Orchestration;
                     var status = DetermineStatus(result);
 
                     var findings = result.Findings.Select(f => new ScanFindingMessage(
@@ -119,7 +120,9 @@ public class ScanWorker(
                         status,
                         result.Reason,
                         result.TechStack is null ? null : JsonSerializer.Serialize(result.TechStack),
-                        findings);
+                        findings,
+                        execution.FileHashes is null ? null : JsonSerializer.Serialize(execution.FileHashes),
+                        execution.SkippedFiles);
 
                     var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completed));
                     await channel.BasicPublishAsync(
@@ -174,28 +177,57 @@ public class ScanWorker(
     /// bağlı bir zaman aşımı uygulanır — aşılırsa (host'un kendi kapanışı
     /// DEĞİL) `Supported=false` + açıklayıcı `Reason` ile "Failed" sonucu
     /// döner (yeni bir `ScanStatus` değeri eklenmeden mevcut akışa düşer).
+    ///
+    /// QODR-0117 — dosya içerik hash'leri HER zaman (incremental istenmiş
+    /// olsun ya da olmasın) hesaplanır ve dönülür (bir sonraki scan'in
+    /// referans noktası); `request.PreviousFileHashes` verilmişse bunlarla
+    /// karşılaştırılıp değişen dosyalar `ScanOrchestrator`'a `changedFiles`
+    /// olarak geçirilir, değişmeyenler `SkippedFiles` olarak raporlanır.
     /// </summary>
-    public static async Task<ScanOrchestrationResult> RunScanAsync(
+    public static async Task<ScanExecutionResult> RunScanAsync(
         IReadOnlyList<IAnalyzer> analyzers, ScanRequested request, CancellationToken stoppingToken)
     {
         var effectiveAnalyzers = FilterAnalyzers(analyzers, request.EnabledAnalyzers);
 
-        if (request.TimeoutSeconds is not { } timeoutSeconds)
-        {
-            return await ScanOrchestrator.RunAsync(request.Path, request.IgnoreRules, effectiveAnalyzers, cancellationToken: stoppingToken);
-        }
+        var currentFileHashes = FileHashCalculator.Compute(request.Path, request.IgnoreRules);
+        HashSet<string>? changedFiles = request.PreviousFileHashes is { Count: > 0 } previousHashes
+            ? FileHashCalculator.DiffChanged(currentFileHashes, previousHashes)
+            : null;
 
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-
+        ScanOrchestrationResult result;
         try
         {
-            return await ScanOrchestrator.RunAsync(request.Path, request.IgnoreRules, effectiveAnalyzers, cancellationToken: timeoutCts.Token);
+            if (request.TimeoutSeconds is not { } timeoutSeconds)
+            {
+                result = await ScanOrchestrator.RunAsync(
+                    request.Path, request.IgnoreRules, effectiveAnalyzers, changedFiles, stoppingToken);
+            }
+            else
+            {
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+                result = await ScanOrchestrator.RunAsync(
+                    request.Path, request.IgnoreRules, effectiveAnalyzers, changedFiles, timeoutCts.Token);
+            }
         }
         catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
         {
-            return new ScanOrchestrationResult(false, $"Scan {timeoutSeconds} saniye zaman aşımına uğradı.", null, [], []);
+            return new ScanExecutionResult(
+                new ScanOrchestrationResult(false, $"Scan {request.TimeoutSeconds} saniye zaman aşımına uğradı.", null, [], []),
+                FileHashes: null,
+                SkippedFiles: []);
         }
+
+        if (!result.Supported)
+        {
+            return new ScanExecutionResult(result, FileHashes: null, SkippedFiles: []);
+        }
+
+        var skippedFiles = changedFiles is null
+            ? []
+            : currentFileHashes.Keys.Where(f => !changedFiles.Contains(f)).ToList();
+
+        return new ScanExecutionResult(result, currentFileHashes, skippedFiles);
     }
 
     private static IReadOnlyList<IAnalyzer> FilterAnalyzers(IReadOnlyList<IAnalyzer> analyzers, IReadOnlyList<string>? enabledNames)
@@ -234,3 +266,16 @@ public class ScanWorker(
         }
     }
 }
+
+/// <summary>
+/// QODR-0117 — `ScanWorker.RunScanAsync`'in dönüş tipi: analyzer sonucuna
+/// (`Orchestration`) ek olarak, bir sonraki scan'in incremental
+/// isteyebilmesi için bu scan'de hesaplanan dosya hash haritasını
+/// (`FileHashes`, taranamayan projelerde `null`) ve bu scan'de
+/// değişmediği için file-local analyzer'ların yeniden işlemediği
+/// dosyaları (`SkippedFiles`) taşır.
+/// </summary>
+public record ScanExecutionResult(
+    ScanOrchestrationResult Orchestration,
+    IReadOnlyDictionary<string, string>? FileHashes,
+    IReadOnlyList<string> SkippedFiles);

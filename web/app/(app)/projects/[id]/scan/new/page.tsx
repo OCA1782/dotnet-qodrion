@@ -17,6 +17,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
   const [path, setPath] = useState("");
   const [selectedAnalyzers, setSelectedAnalyzers] = useState<string[]>([]);
   const [timeoutSeconds, setTimeoutSeconds] = useState("");
+  const [incrementalScan, setIncrementalScan] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const startScan = useStartScan(id);
   const availableAnalyzers = useAvailableAnalyzers();
@@ -34,6 +35,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
       path,
       enabledAnalyzers: selectedAnalyzers.length > 0 ? selectedAnalyzers : undefined,
       timeoutSeconds: parsedTimeout,
+      incrementalScan,
     });
 
     if (result.status === 401) {
@@ -100,6 +102,11 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
                 onChange={(e) => setTimeoutSeconds(e.target.value)}
                 placeholder="Örn. 300"
               />
+            </label>
+
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={incrementalScan} onCheckedChange={(checked) => setIncrementalScan(checked === true)} />
+              Incremental (değişmemiş dosyaları atla, varsa önceki taramaya göre)
             </label>
 
             {error && (

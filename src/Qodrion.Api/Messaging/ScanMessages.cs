@@ -9,10 +9,14 @@ namespace Qodrion.Api.Messaging;
 /// <summary>
 /// QODR-0115 — `EnabledAnalyzers` null/boşsa tüm analyzer'lar çalışır
 /// (geriye dönük uyumlu); `TimeoutSeconds` null ise sınırsız.
+/// QODR-0117 — `PreviousFileHashes` verilirse (dosya yolu → SHA256 içerik
+/// hash'i), file-local analyzer'lar yalnızca değişen/yeni dosyaları
+/// yeniden işler; null ise (varsayılan) tam tarama.
 /// </summary>
 public record ScanRequested(
     Guid ScanRunId, Guid ProjectId, string Path, string[] IgnoreRules,
-    IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null);
+    IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null,
+    IReadOnlyDictionary<string, string>? PreviousFileHashes = null);
 
 public record ScanFindingMessage(
     string RuleId,
@@ -29,10 +33,21 @@ public record ScanFindingMessage(
     string AnalyzerVersion,
     string? RemediationHint);
 
+/// <summary>
+/// QODR-0117 — `FileHashesJson` (dosya yolu → SHA256 içerik hash'i,
+/// JSON-serialized) HER scan'de doldurulur (bir sonraki scan'in
+/// incremental isteyebilmesi için referans noktası); `SkippedFiles`,
+/// bu scan'de değişmemiş olduğu için file-local analyzer'ların yeniden
+/// işlemediği dosyaları listeler (`ScanResultConsumer`'ın carry-forward
+/// mantığı için) — incremental istenmemişse veya önceki referans yoksa
+/// boş/null kalır.
+/// </summary>
 public record ScanCompleted(
     Guid ScanRunId,
     Guid ProjectId,
     string Status,
     string? Reason,
     string? TechStackJson,
-    IReadOnlyList<ScanFindingMessage> Findings);
+    IReadOnlyList<ScanFindingMessage> Findings,
+    string? FileHashesJson = null,
+    IReadOnlyList<string>? SkippedFiles = null);

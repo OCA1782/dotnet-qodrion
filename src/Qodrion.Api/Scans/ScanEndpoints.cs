@@ -78,9 +78,26 @@ public static class ScanEndpoints
                 ? JsonSerializer.Deserialize<string[]>(project.IgnoreRulesJson) ?? []
                 : [];
 
+            // QODR-0117 — `IncrementalScan=true` ise, projenin en son
+            // `FileHashesJson`'ı dolu scan'i baz al; böyle bir referans yoksa
+            // (ilk scan) `previousFileHashes` null kalır ve Worker sessizce
+            // tam taramaya düşer (fail-open).
+            IReadOnlyDictionary<string, string>? previousFileHashes = null;
+            if (request.IncrementalScan)
+            {
+                var previousScan = await db.ScanRuns
+                    .Where(s => s.ProjectId == project.Id && s.Id != scanRun.Id && s.FileHashesJson != null)
+                    .OrderByDescending(s => s.CreatedAtUtc)
+                    .FirstOrDefaultAsync();
+                if (previousScan?.FileHashesJson is not null)
+                {
+                    previousFileHashes = JsonSerializer.Deserialize<Dictionary<string, string>>(previousScan.FileHashesJson);
+                }
+            }
+
             // Gerçek path yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
             await publisher.PublishAsync(new ScanRequested(
-                scanRun.Id, project.Id, request.Path, ignoreRules, request.EnabledAnalyzers, request.TimeoutSeconds));
+                scanRun.Id, project.Id, request.Path, ignoreRules, request.EnabledAnalyzers, request.TimeoutSeconds, previousFileHashes));
 
             return Results.Created($"/api/scans/{scanRun.Id}", ToResponse(scanRun));
         }).RequireAuthorization(Policies.AdminOrReviewer);

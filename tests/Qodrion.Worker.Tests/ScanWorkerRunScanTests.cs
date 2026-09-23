@@ -38,11 +38,11 @@ public class ScanWorkerRunScanTests
         {
             var request = new ScanRequested(Guid.NewGuid(), Guid.NewGuid(), path, []);
 
-            var result = await RunScanAsync(request);
+            var execution = await RunScanAsync(request);
 
-            Assert.True(result.Supported);
-            Assert.Contains(result.Findings, f => f.AnalyzerName == "GitleaksSecretScanner");
-            Assert.Contains(result.Findings, f => f.AnalyzerName == "DockerfileAnalyzer");
+            Assert.True(execution.Orchestration.Supported);
+            Assert.Contains(execution.Orchestration.Findings, f => f.AnalyzerName == "GitleaksSecretScanner");
+            Assert.Contains(execution.Orchestration.Findings, f => f.AnalyzerName == "DockerfileAnalyzer");
         }
         finally
         {
@@ -59,11 +59,11 @@ public class ScanWorkerRunScanTests
             var request = new ScanRequested(
                 Guid.NewGuid(), Guid.NewGuid(), path, [], EnabledAnalyzers: ["dockerfileanalyzer"]);
 
-            var result = await RunScanAsync(request);
+            var execution = await RunScanAsync(request);
 
-            Assert.True(result.Supported);
-            Assert.DoesNotContain(result.Findings, f => f.AnalyzerName == "GitleaksSecretScanner");
-            Assert.Contains(result.Findings, f => f.AnalyzerName == "DockerfileAnalyzer");
+            Assert.True(execution.Orchestration.Supported);
+            Assert.DoesNotContain(execution.Orchestration.Findings, f => f.AnalyzerName == "GitleaksSecretScanner");
+            Assert.Contains(execution.Orchestration.Findings, f => f.AnalyzerName == "DockerfileAnalyzer");
         }
         finally
         {
@@ -80,10 +80,10 @@ public class ScanWorkerRunScanTests
             var request = new ScanRequested(
                 Guid.NewGuid(), Guid.NewGuid(), path, [], EnabledAnalyzers: ["NonExistentAnalyzer"]);
 
-            var result = await RunScanAsync(request);
+            var execution = await RunScanAsync(request);
 
-            Assert.True(result.Supported);
-            Assert.Empty(result.Findings);
+            Assert.True(execution.Orchestration.Supported);
+            Assert.Empty(execution.Orchestration.Findings);
         }
         finally
         {
@@ -101,10 +101,11 @@ public class ScanWorkerRunScanTests
                 Guid.NewGuid(), Guid.NewGuid(), path, [], TimeoutSeconds: 10);
 
             IReadOnlyList<IAnalyzer> analyzers = [new SlowAnalyzer()];
-            var result = await ScanWorker.RunScanAsync(analyzers, request with { TimeoutSeconds = 1 }, CancellationToken.None);
+            var execution = await ScanWorker.RunScanAsync(analyzers, request with { TimeoutSeconds = 1 }, CancellationToken.None);
 
-            Assert.False(result.Supported);
-            Assert.Contains("zaman aşımına", result.Reason);
+            Assert.False(execution.Orchestration.Supported);
+            Assert.Contains("zaman aşımına", execution.Orchestration.Reason);
+            Assert.Null(execution.FileHashes);
         }
         finally
         {
@@ -120,9 +121,9 @@ public class ScanWorkerRunScanTests
         {
             var request = new ScanRequested(Guid.NewGuid(), Guid.NewGuid(), path, [], TimeoutSeconds: null);
 
-            var result = await RunScanAsync(request);
+            var execution = await RunScanAsync(request);
 
-            Assert.True(result.Supported);
+            Assert.True(execution.Orchestration.Supported);
         }
         finally
         {
@@ -130,7 +131,86 @@ public class ScanWorkerRunScanTests
         }
     }
 
-    private static Task<ScanOrchestrationResult> RunScanAsync(ScanRequested request) =>
+    [Fact]
+    public async Task RunScanAsync_Supported_AlwaysReturnsFileHashesForNextTime()
+    {
+        // QODR-0117 — incremental istenmese bile (PreviousFileHashes=null),
+        // her başarılı taramada dosya hash haritası hesaplanıp dönülür ki
+        // bir SONRAKİ tarama incremental isteyebilsin.
+        var path = await CreateSupportedProjectAsync();
+        try
+        {
+            var request = new ScanRequested(Guid.NewGuid(), Guid.NewGuid(), path, []);
+
+            var execution = await RunScanAsync(request);
+
+            Assert.NotNull(execution.FileHashes);
+            Assert.Contains(execution.FileHashes!.Keys, k => k.EndsWith("Dockerfile"));
+            Assert.Empty(execution.SkippedFiles);
+        }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunScanAsync_WithPreviousHashesAndNoChanges_SkipsAllFiles_AndFindsNothingFresh()
+    {
+        var path = await CreateSupportedProjectAsync();
+        try
+        {
+            var baseline = FileHashCalculator.Compute(path, []);
+            var request = new ScanRequested(
+                Guid.NewGuid(), Guid.NewGuid(), path, [], PreviousFileHashes: baseline);
+
+            var execution = await RunScanAsync(request);
+
+            Assert.True(execution.Orchestration.Supported);
+            Assert.Empty(execution.Orchestration.Findings);
+            Assert.Equal(baseline.Keys.Count, execution.SkippedFiles.Count);
+            Assert.Contains(execution.SkippedFiles, f => f.EndsWith("Dockerfile"));
+        }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RunScanAsync_WithPreviousHashesAndOneChangedFile_OnlyReAnalyzesThatFile()
+    {
+        var path = await CreateSupportedProjectAsync();
+        try
+        {
+            var baseline = FileHashCalculator.Compute(path, []);
+
+            // Dockerfile'ı değiştir (artık USER de var — QD-DOCKER-SEC-001 kaybolmalı,
+            // ama bu, dosya "değişti" olarak işaretlendiği için yeniden analiz sonucu olmalı).
+            await File.WriteAllTextAsync(Path.Combine(path, "Dockerfile"),
+                "FROM mcr.microsoft.com/dotnet/aspnet:8.0\nUSER app\nHEALTHCHECK CMD [\"true\"]\n");
+
+            var request = new ScanRequested(
+                Guid.NewGuid(), Guid.NewGuid(), path, [], PreviousFileHashes: baseline);
+
+            var execution = await RunScanAsync(request);
+
+            Assert.True(execution.Orchestration.Supported);
+            // Settings.cs (Gitleaks) değişmedi — bu turda TAZE üretilmedi (carry-forward API tarafında).
+            Assert.DoesNotContain(execution.Orchestration.Findings, f => f.AnalyzerName == "GitleaksSecretScanner");
+            // Dockerfile değişti — artık USER/HEALTHCHECK var, o bulgular kaybolmuş olmalı.
+            Assert.DoesNotContain(execution.Orchestration.Findings, f => f.RuleId == "QD-DOCKER-SEC-001");
+            Assert.DoesNotContain(execution.Orchestration.Findings, f => f.RuleId == "QD-DOCKER-SEC-002");
+            Assert.DoesNotContain(execution.SkippedFiles, f => f.EndsWith("Dockerfile"));
+            Assert.Contains(execution.SkippedFiles, f => f.EndsWith("Settings.cs"));
+        }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
+    private static Task<ScanExecutionResult> RunScanAsync(ScanRequested request) =>
         ScanWorker.RunScanAsync(AllAnalyzers, request, CancellationToken.None);
 
     private sealed class SlowAnalyzer : IAnalyzer

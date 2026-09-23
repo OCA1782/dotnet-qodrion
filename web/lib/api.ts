@@ -153,6 +153,7 @@ export function startScan(
   path: string,
   enabledAnalyzers?: string[],
   timeoutSeconds?: number,
+  incrementalScan?: boolean,
 ) {
   return apiFetch<ScanRunResponse>(`/api/projects/${projectId}/scans`, {
     method: "POST",
@@ -160,6 +161,7 @@ export function startScan(
       path,
       enabledAnalyzers: enabledAnalyzers && enabledAnalyzers.length > 0 ? enabledAnalyzers : null,
       timeoutSeconds: timeoutSeconds ?? null,
+      incrementalScan: incrementalScan ?? false,
     }),
   });
 }

@@ -6,8 +6,13 @@ namespace Qodrion.Api.Scans;
 /// QODR-0115 — `EnabledAnalyzers` null/boşsa tüm analyzer'lar çalışır
 /// (geriye dönük uyumlu, bkz. `KnownAnalyzerNames`); `TimeoutSeconds`
 /// verilirse 10-3600 aralığında olmalıdır.
+/// QODR-0117 — `IncrementalScan=true` ise, projenin en son
+/// `FileHashesJson`'ı dolu scan'i baz alınarak yalnızca değişen dosyalar
+/// yeniden analiz edilir; böyle bir referans yoksa (ilk scan) sessizce
+/// tam taramaya düşer (fail-open).
 /// </summary>
-public record StartScanRequest(string Path, IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null);
+public record StartScanRequest(
+    string Path, IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null, bool IncrementalScan = false);
 
 /// <summary>
 /// QODR-0115 — Worker'ın `ScanOrchestrator.DefaultAnalyzers`'ının isimleriyle

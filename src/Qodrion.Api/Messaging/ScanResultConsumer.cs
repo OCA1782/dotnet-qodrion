@@ -26,6 +26,29 @@ public class ScanResultConsumer(
 {
     private readonly RabbitMqOptions _options = options.Value;
 
+    // QODR-0117 — bu analyzer'ların bulguları, dosya değişmediği sürece
+    // aynen carry-forward edilebilir (Worker tarafında `AnalyzerContext.ChangedFiles`
+    // ile filtrelenen file-local analyzer'larla birebir eşleşir; bkz. o
+    // dosyaların QODR-0117 yorumları). `NuGetDependencyAnalyzer` (canlı OSV.dev
+    // sorgusu zamanla değişebilir) ve `TestDiscoveryAnalyzer` (çapraz-dosya)
+    // kasıtlı olarak dışarıda — onlar HER scan'de tam çalışır, her zaman taze.
+    private static readonly HashSet<string> IncrementalCapableAnalyzerNames =
+    [
+        "GitleaksSecretScanner",
+        "ConfigSecurityAnalyzer",
+        "DockerfileAnalyzer",
+        "LegacyDotNetAnalyzer",
+        "SecurityAnalyzer",
+        "RoslynArchitectureAnalyzer",
+    ];
+
+    // QODR-0117 — RoslynArchitectureAnalyzer'ın ürettiği QD-DOTNET-ARCH-005
+    // (circular reference), o analyzer'ın file-local KISMI değil; her
+    // scan'de TÜM .csproj dosyalarını tarayan whole-project bir kontrolden
+    // gelir ve ChangedFiles'tan etkilenmez — bu yüzden her zaman taze
+    // üretilir ve carry-forward'a asla dahil edilmemelidir (mükerrer önlenir).
+    private static readonly HashSet<string> AlwaysFreshRuleIds = ["QD-DOTNET-ARCH-005"];
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -188,6 +211,70 @@ public class ScanResultConsumer(
             };
             newFindings.Add(finding);
             db.Findings.Add(finding);
+        }
+
+        // QODR-0117 — incremental scan: `message.SkippedFiles`teki (bu
+        // scan'de değişmediği için file-local analyzer'ların yeniden
+        // işlemediği) dosyaların önceki scan'deki bulguları, LifecycleStatus/
+        // AssignedToUserId AYNEN korunarak bu yeni ScanRun'a taşınır. Böylece
+        // "sonuçta bu ScanRun'ın bulgu listesi" hâlâ tam ve doğru kalır.
+        if (message.SkippedFiles is { Count: > 0 } skippedFiles)
+        {
+            var previousScan = await db.ScanRuns
+                .Where(s => s.ProjectId == message.ProjectId && s.Id != scanRun.Id)
+                .OrderByDescending(s => s.CreatedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (previousScan is not null)
+            {
+                var skippedFileSet = skippedFiles.ToHashSet();
+                var carryForwardCandidates = await db.Findings
+                    .Where(f => f.ScanRunId == previousScan.Id
+                        && skippedFileSet.Contains(f.FilePath)
+                        && IncrementalCapableAnalyzerNames.Contains(f.AnalyzerName)
+                        && !AlwaysFreshRuleIds.Contains(f.RuleId)
+                        && f.LifecycleStatus != FindingLifecycleStatus.Fixed)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var old in carryForwardCandidates)
+                {
+                    if (disabledRuleIdSet.Contains(old.RuleId))
+                    {
+                        filteredByPolicyCount++;
+                        continue;
+                    }
+
+                    var carried = new Finding
+                    {
+                        Id = Guid.NewGuid(),
+                        ScanRunId = scanRun.Id,
+                        RuleId = old.RuleId,
+                        Title = old.Title,
+                        Category = old.Category,
+                        Severity = old.Severity,
+                        Confidence = old.Confidence,
+                        FilePath = old.FilePath,
+                        LineStart = old.LineStart,
+                        LineEnd = old.LineEnd,
+                        EvidenceType = old.EvidenceType,
+                        EvidenceHash = old.EvidenceHash,
+                        AnalyzerName = old.AnalyzerName,
+                        AnalyzerVersion = old.AnalyzerVersion,
+                        RemediationHint = old.RemediationHint,
+                        LifecycleStatus = old.LifecycleStatus,
+                        AssignedToUserId = old.AssignedToUserId,
+                    };
+                    newFindings.Add(carried);
+                    db.Findings.Add(carried);
+                }
+            }
+        }
+
+        // QODR-0117 — bir SONRAKİ scan'in incremental isteyebilmesi için
+        // referans noktası; incremental istenmemiş olsa bile doldurulur.
+        if (message.FileHashesJson is not null)
+        {
+            scanRun.FileHashesJson = message.FileHashesJson;
         }
 
         scanRun.ScoreSummaryJson = JsonSerializer.Serialize(new

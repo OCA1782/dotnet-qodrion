@@ -27,6 +27,12 @@ public class RoslynArchitectureAnalyzer : IAnalyzer
         var ignored = FileSystemWalker.BuildIgnoreSet(context.IgnoreRules);
         var csFiles = FileSystemWalker.EnumerateFiles(context.RootPath, ignored)
             .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            // QODR-0117 — incremental scan: bu döngü (ARCH-001..004) file-local
+            // olduğu için filtrelenebilir; aşağıdaki DetectCircularProjectReferences
+            // (ARCH-005) İSE her zaman TÜM .csproj dosyalarını tarar — bir
+            // döngünün var olup olmadığı, değişmemiş bir dosyanın bile
+            // grafikteki konumuna bağlı olabileceğinden hiç filtrelenmez.
+            .Where(f => context.ChangedFiles is null || context.ChangedFiles.Contains(f))
             .ToList();
 
         foreach (var file in csFiles)

@@ -30,6 +30,13 @@ public class ConfigSecurityAnalyzer : IAnalyzer
         foreach (var file in FileSystemWalker.EnumerateFiles(context.RootPath, ignored))
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // QODR-0117 — incremental scan: bkz. GitleaksSecretScanner'daki aynı yorum.
+            if (context.ChangedFiles is not null && !context.ChangedFiles.Contains(file))
+            {
+                continue;
+            }
+
             var fileName = Path.GetFileName(file);
 
             if (fileName.Equals("web.config", StringComparison.OrdinalIgnoreCase)

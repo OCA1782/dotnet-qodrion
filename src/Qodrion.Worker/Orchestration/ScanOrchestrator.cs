@@ -29,6 +29,7 @@ public static class ScanOrchestrator
         string rootPath,
         IEnumerable<string>? ignoreRules,
         IReadOnlyList<IAnalyzer>? analyzers = null,
+        IReadOnlySet<string>? changedFiles = null,
         CancellationToken cancellationToken = default)
     {
         var ignoreRulesArray = (ignoreRules ?? []).ToArray();
@@ -39,7 +40,7 @@ public static class ScanOrchestrator
             return new ScanOrchestrationResult(false, fingerprint.Reason, null, [], []);
         }
 
-        var context = new AnalyzerContext(rootPath, fingerprint.TechStack, ignoreRulesArray);
+        var context = new AnalyzerContext(rootPath, fingerprint.TechStack, ignoreRulesArray, changedFiles);
         var findings = new List<Finding>();
         var failedAnalyzers = new List<string>();
 

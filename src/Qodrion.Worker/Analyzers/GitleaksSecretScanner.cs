@@ -46,6 +46,14 @@ public partial class GitleaksSecretScanner : IAnalyzer
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // QODR-0117 — incremental scan: değişmemiş bir dosya bu
+            // analyzer file-local olduğu için tekrar taranmaz (bkz.
+            // ScanResultConsumer'daki carry-forward mantığı).
+            if (context.ChangedFiles is not null && !context.ChangedFiles.Contains(file))
+            {
+                continue;
+            }
+
             if (!TextFileExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
             {
                 continue;

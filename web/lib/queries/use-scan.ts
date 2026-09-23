@@ -27,11 +27,13 @@ export function useStartScan(projectId: string) {
       path,
       enabledAnalyzers,
       timeoutSeconds,
+      incrementalScan,
     }: {
       path: string;
       enabledAnalyzers?: string[];
       timeoutSeconds?: number;
-    }) => startScan(projectId, path, enabledAnalyzers, timeoutSeconds),
+      incrementalScan?: boolean;
+    }) => startScan(projectId, path, enabledAnalyzers, timeoutSeconds, incrementalScan),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["project-scans", projectId] });
     },
