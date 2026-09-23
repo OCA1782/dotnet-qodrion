@@ -6,7 +6,13 @@ namespace Qodrion.Worker.Messaging;
 /// (Category/Severity/Confidence/Status) iki proje arasında string olarak
 /// taşınır; her taraf kendi enum tipine parse eder.
 /// </summary>
-public record ScanRequested(Guid ScanRunId, Guid ProjectId, string Path, string[] IgnoreRules);
+/// <summary>
+/// QODR-0115 — `EnabledAnalyzers` null/boşsa tüm analyzer'lar çalışır
+/// (geriye dönük uyumlu); `TimeoutSeconds` null ise sınırsız.
+/// </summary>
+public record ScanRequested(
+    Guid ScanRunId, Guid ProjectId, string Path, string[] IgnoreRules,
+    IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null);
 
 public record ScanFindingMessage(
     string RuleId,

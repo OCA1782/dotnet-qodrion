@@ -45,6 +45,11 @@ public static class ScanOrchestrator
 
         foreach (var analyzer in analyzers ?? DefaultAnalyzers)
         {
+            // QODR-0115 — bir zaman aşımı/iptal, "başarısız analyzer" olarak
+            // yutulmamalı; çağıran taraf (ScanWorker) bunu net bir Timeout
+            // sonucuna çevirebilsin diye temiz bir şekilde dışarı fırlatılır.
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (!analyzer.CanAnalyze(fingerprint.TechStack))
             {
                 continue;
@@ -54,6 +59,10 @@ public static class ScanOrchestrator
             {
                 var result = await analyzer.AnalyzeAsync(context, cancellationToken);
                 findings.AddRange(result);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception)
             {

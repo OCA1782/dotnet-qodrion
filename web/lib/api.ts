@@ -144,10 +144,23 @@ export function getScan(scanId: string) {
   return apiFetch<ScanRunResponse>(`/api/scans/${scanId}`);
 }
 
-export function startScan(projectId: string, path: string) {
+export function getAvailableAnalyzers() {
+  return apiFetch<string[]>("/api/scans/available-analyzers");
+}
+
+export function startScan(
+  projectId: string,
+  path: string,
+  enabledAnalyzers?: string[],
+  timeoutSeconds?: number,
+) {
   return apiFetch<ScanRunResponse>(`/api/projects/${projectId}/scans`, {
     method: "POST",
-    body: JSON.stringify({ path }),
+    body: JSON.stringify({
+      path,
+      enabledAnalyzers: enabledAnalyzers && enabledAnalyzers.length > 0 ? enabledAnalyzers : null,
+      timeoutSeconds: timeoutSeconds ?? null,
+    }),
   });
 }
 

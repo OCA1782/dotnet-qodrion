@@ -16,6 +16,11 @@ public static class ScanEndpoints
 
     public static void MapScanEndpoints(this WebApplication app)
     {
+        // QODR-0115 — New Scan formundaki analyzer seçim listesini besler;
+        // sabit bir liste olduğundan tenant/proje bağlamına ihtiyaç duymaz.
+        app.MapGet("/api/scans/available-analyzers", () => Results.Ok(KnownAnalyzerNames.All))
+            .RequireAuthorization();
+
         // QODR-0097 — daha önce tenant kontrolü yoktu: herhangi bir
         // authenticated Admin/Reviewer başka bir tenant'ın projesi için
         // scan başlatabiliyordu.
@@ -43,6 +48,21 @@ public static class ScanEndpoints
                 return Results.BadRequest(new { message = "Path not found or inaccessible." });
             }
 
+            // QODR-0115 — Worker'ın tanıdığı analyzer adlarıyla eşleşmeyen bir
+            // isim, mesaj kuyruğa girdikten sonra sessizce görmezden
+            // gelineceğinden (bkz. ScanWorker.FilterAnalyzers), burada erkenden
+            // 400 ile reddedilir.
+            if (request.EnabledAnalyzers is { Count: > 0 } enabledAnalyzers &&
+                enabledAnalyzers.Any(name => !KnownAnalyzerNames.All.Contains(name, StringComparer.OrdinalIgnoreCase)))
+            {
+                return Results.BadRequest(new { message = "EnabledAnalyzers alanı bilinmeyen bir analyzer adı içeriyor." });
+            }
+
+            if (request.TimeoutSeconds is { } timeoutSeconds && (timeoutSeconds < 10 || timeoutSeconds > 3600))
+            {
+                return Results.BadRequest(new { message = "TimeoutSeconds 10-3600 aralığında olmalıdır." });
+            }
+
             var scanRun = new ScanRun
             {
                 Id = Guid.NewGuid(),
@@ -59,7 +79,8 @@ public static class ScanEndpoints
                 : [];
 
             // Gerçek path yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
-            await publisher.PublishAsync(new ScanRequested(scanRun.Id, project.Id, request.Path, ignoreRules));
+            await publisher.PublishAsync(new ScanRequested(
+                scanRun.Id, project.Id, request.Path, ignoreRules, request.EnabledAnalyzers, request.TimeoutSeconds));
 
             return Results.Created($"/api/scans/{scanRun.Id}", ToResponse(scanRun));
         }).RequireAuthorization(Policies.AdminOrReviewer);

@@ -105,7 +105,7 @@ public class ScanWorker(
                 var request = JsonSerializer.Deserialize<ScanRequested>(json);
                 if (request is not null)
                 {
-                    var result = await ScanOrchestrator.RunAsync(request.Path, request.IgnoreRules, _analyzers, cancellationToken: stoppingToken);
+                    var result = await RunScanAsync(_analyzers, request, stoppingToken);
                     var status = DetermineStatus(result);
 
                     var findings = result.Findings.Select(f => new ScanFindingMessage(
@@ -165,6 +165,49 @@ public class ScanWorker(
             : result.HasPartialFailure
                 ? "PartialCompleted"
                 : "Completed";
+
+    /// <summary>
+    /// QODR-0115 — RabbitMQ/DI'dan bağımsız, doğrudan test edilebilir statik
+    /// metot. `request.EnabledAnalyzers` verilmişse (isim eşleşmesi, büyük/
+    /// küçük harf duyarsız) çalışacak analyzer'ları filtreler; boş/null ise
+    /// tümü çalışır. `request.TimeoutSeconds` verilmişse `stoppingToken`'a
+    /// bağlı bir zaman aşımı uygulanır — aşılırsa (host'un kendi kapanışı
+    /// DEĞİL) `Supported=false` + açıklayıcı `Reason` ile "Failed" sonucu
+    /// döner (yeni bir `ScanStatus` değeri eklenmeden mevcut akışa düşer).
+    /// </summary>
+    public static async Task<ScanOrchestrationResult> RunScanAsync(
+        IReadOnlyList<IAnalyzer> analyzers, ScanRequested request, CancellationToken stoppingToken)
+    {
+        var effectiveAnalyzers = FilterAnalyzers(analyzers, request.EnabledAnalyzers);
+
+        if (request.TimeoutSeconds is not { } timeoutSeconds)
+        {
+            return await ScanOrchestrator.RunAsync(request.Path, request.IgnoreRules, effectiveAnalyzers, cancellationToken: stoppingToken);
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+
+        try
+        {
+            return await ScanOrchestrator.RunAsync(request.Path, request.IgnoreRules, effectiveAnalyzers, cancellationToken: timeoutCts.Token);
+        }
+        catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+        {
+            return new ScanOrchestrationResult(false, $"Scan {timeoutSeconds} saniye zaman aşımına uğradı.", null, [], []);
+        }
+    }
+
+    private static IReadOnlyList<IAnalyzer> FilterAnalyzers(IReadOnlyList<IAnalyzer> analyzers, IReadOnlyList<string>? enabledNames)
+    {
+        if (enabledNames is null || enabledNames.Count == 0)
+        {
+            return analyzers;
+        }
+
+        var nameSet = enabledNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return analyzers.Where(a => nameSet.Contains(a.Name)).ToList();
+    }
 
     /// <summary>
     /// QODR-0057 — eligibility kontrolü + yayın best-effort'tur: burada

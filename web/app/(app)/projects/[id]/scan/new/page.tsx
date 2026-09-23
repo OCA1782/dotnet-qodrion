@@ -7,21 +7,34 @@ import { useRouter } from "next/navigation";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { useStartScan } from "@/lib/queries/use-scan";
+import { useAvailableAnalyzers, useStartScan } from "@/lib/queries/use-scan";
 
 export default function NewScanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
   const [path, setPath] = useState("");
+  const [selectedAnalyzers, setSelectedAnalyzers] = useState<string[]>([]);
+  const [timeoutSeconds, setTimeoutSeconds] = useState("");
   const [error, setError] = useState<string | null>(null);
   const startScan = useStartScan(id);
+  const availableAnalyzers = useAvailableAnalyzers();
+
+  function toggleAnalyzer(name: string, checked: boolean) {
+    setSelectedAnalyzers((prev) => (checked ? [...prev, name] : prev.filter((n) => n !== name)));
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
 
-    const result = await startScan.mutateAsync(path);
+    const parsedTimeout = timeoutSeconds.trim() === "" ? undefined : Number(timeoutSeconds);
+    const result = await startScan.mutateAsync({
+      path,
+      enabledAnalyzers: selectedAnalyzers.length > 0 ? selectedAnalyzers : undefined,
+      timeoutSeconds: parsedTimeout,
+    });
 
     if (result.status === 401) {
       router.replace("/login");
@@ -56,6 +69,36 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
                 onChange={(e) => setPath(e.target.value)}
                 placeholder="C:\Projeler\OrnekProje"
                 required
+              />
+            </label>
+
+            <div className="flex flex-col gap-2 text-sm">
+              <span>Analyzer seçimi (boş bırakılırsa tümü çalışır)</span>
+              <div className="flex flex-col gap-2 rounded-md border p-3">
+                {availableAnalyzers.isLoading && (
+                  <span className="text-muted-foreground text-xs">Yükleniyor...</span>
+                )}
+                {availableAnalyzers.data?.data?.map((name) => (
+                  <label key={name} className="flex items-center gap-2">
+                    <Checkbox
+                      checked={selectedAnalyzers.includes(name)}
+                      onCheckedChange={(checked) => toggleAnalyzer(name, checked === true)}
+                    />
+                    {name}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <label className="flex flex-col gap-1 text-sm">
+              Zaman aşımı (saniye, opsiyonel — 10-3600 arası)
+              <Input
+                type="number"
+                min={10}
+                max={3600}
+                value={timeoutSeconds}
+                onChange={(e) => setTimeoutSeconds(e.target.value)}
+                placeholder="Örn. 300"
               />
             </label>
 

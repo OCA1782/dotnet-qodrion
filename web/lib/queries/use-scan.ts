@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { cancelScan, getScan, startScan } from "@/lib/api";
+import { cancelScan, getAvailableAnalyzers, getScan, startScan } from "@/lib/api";
 
 const TERMINAL_STATUSES = new Set(["Completed", "PartialCompleted", "Failed", "Cancelled"]);
 
@@ -23,10 +23,28 @@ export function useScan(scanId: string) {
 export function useStartScan(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (path: string) => startScan(projectId, path),
+    mutationFn: ({
+      path,
+      enabledAnalyzers,
+      timeoutSeconds,
+    }: {
+      path: string;
+      enabledAnalyzers?: string[];
+      timeoutSeconds?: number;
+    }) => startScan(projectId, path, enabledAnalyzers, timeoutSeconds),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["project-scans", projectId] });
     },
+  });
+}
+
+// QODR-0115 — sabit bir liste olduğundan tenant/proje bağlamına ihtiyaç
+// duymaz; New Scan formundaki analyzer seçim checkbox listesini besler.
+export function useAvailableAnalyzers() {
+  return useQuery({
+    queryKey: ["available-analyzers"],
+    queryFn: getAvailableAnalyzers,
+    staleTime: Infinity,
   });
 }
 

@@ -133,6 +133,94 @@ public class ScanEndpointsTests
     }
 
     [Fact]
+    public async Task StartScan_WithUnknownAnalyzerName_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(tempDir.FullName, EnabledAnalyzers: ["NotARealAnalyzer"]));
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(3601)]
+    public async Task StartScan_WithTimeoutOutsideAllowedRange_ReturnsBadRequest(int timeoutSeconds)
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(tempDir.FullName, TimeoutSeconds: timeoutSeconds));
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task StartScan_WithKnownAnalyzersAndValidTimeout_Succeeds()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(tempDir.FullName, EnabledAnalyzers: ["GitleaksSecretScanner"], TimeoutSeconds: 120));
+
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task GetAvailableAnalyzers_ReturnsKnownAnalyzerNames()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.GetAsync("/api/scans/available-analyzers");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var names = await response.Content.ReadFromJsonAsync<List<string>>();
+        Assert.Equal(KnownAnalyzerNames.All, names);
+    }
+
+    [Fact]
     public async Task Viewer_CannotStartScan()
     {
         using var factory = new CustomWebApplicationFactory();
