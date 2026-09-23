@@ -5,6 +5,7 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Governance;
 
 namespace Qodrion.Api.PolicyLite;
 
@@ -270,6 +271,11 @@ public static class PolicyEndpoints
                 return Results.BadRequest(new { message = $"Unknown change type: '{request.Type}'." });
             }
 
+            if (request.RequiredApprovalCount is { } requiredApprovalCount && (requiredApprovalCount < 1 || requiredApprovalCount > 10))
+            {
+                return Results.BadRequest(new { message = "RequiredApprovalCount 1-10 aralığında olmalıdır." });
+            }
+
             string targetId;
             string proposedChangeJson;
 
@@ -321,6 +327,7 @@ public static class PolicyEndpoints
                 TargetId = targetId,
                 ProposedChangeJson = proposedChangeJson,
                 ProposedByUserId = actorId,
+                RequiredApprovalCount = request.RequiredApprovalCount ?? 1,
             };
 
             db.PolicyChangeRequests.Add(changeRequest);
@@ -366,6 +373,25 @@ public static class PolicyEndpoints
             if (actorId is not null && actorId == changeRequest.ProposedByUserId)
             {
                 return Results.BadRequest(new { message = "You cannot approve a change request you proposed yourself." });
+            }
+
+            // QODR-0116 — "N-of-M": onay her zaman kaydedilir; eşik henüz
+            // karşılanmadıysa kayıt `Pending` kalır ve aşağıdaki
+            // uygulama adımına (rule toggle/pack activation) hiç girilmez.
+            var approvedCount = await GovernanceApprovalHelper.RecordApprovalAsync(
+                db, changeRequest.TenantId, GovernanceEntityType.PolicyChangeRequest, changeRequest.Id, actorId, cancellationToken);
+            if (approvedCount is null)
+            {
+                return Results.Conflict(new { message = "You have already approved this change request." });
+            }
+
+            if (approvedCount < changeRequest.RequiredApprovalCount)
+            {
+                await audit.LogAsync(changeRequest.TenantId, "PolicyChangeApprovalRecorded", nameof(PolicyChangeRequest), changeRequest.Id.ToString(), actorId,
+                    metadata: new { ApprovedCount = approvedCount, changeRequest.RequiredApprovalCount });
+
+                var partial = await ToChangeRequestResponsesAsync([changeRequest], db, changeRequest.TenantId, cancellationToken);
+                return Results.Ok(partial[0]);
             }
 
             if (changeRequest.Type == PolicyChangeType.RuleToggle)
@@ -525,11 +551,19 @@ public static class PolicyEndpoints
             ? new Dictionary<Guid, PolicyPack>()
             : await db.PolicyPacks.Where(p => targetPackIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken);
 
-        return requests.Select(r => ToChangeRequestResponse(r, activePack, targetPacks)).ToList();
+        // QODR-0116 — N+1'den kaçınmak için tüm isteklerin onay sayılarını tek sorguda toplu çeker.
+        var requestIds = requests.Select(r => r.Id).ToList();
+        var approvedCounts = await db.GovernanceApprovals
+            .Where(a => a.EntityType == GovernanceEntityType.PolicyChangeRequest && requestIds.Contains(a.EntityId))
+            .GroupBy(a => a.EntityId)
+            .Select(g => new { EntityId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.EntityId, g => g.Count, cancellationToken);
+
+        return requests.Select(r => ToChangeRequestResponse(r, activePack, targetPacks, approvedCounts.GetValueOrDefault(r.Id))).ToList();
     }
 
     private static PolicyChangeRequestResponse ToChangeRequestResponse(
-        PolicyChangeRequest request, PolicyPack? activePack, IReadOnlyDictionary<Guid, PolicyPack> targetPacks)
+        PolicyChangeRequest request, PolicyPack? activePack, IReadOnlyDictionary<Guid, PolicyPack> targetPacks, int approvedCount)
     {
         bool? proposedIsEnabled = null;
         string? ruleTitle = null;
@@ -567,7 +601,9 @@ public static class PolicyEndpoints
             proposedIsEnabled,
             ruleTitle,
             targetPackName,
-            targetPackVersion);
+            targetPackVersion,
+            approvedCount,
+            request.RequiredApprovalCount);
     }
 
     /// <summary>QODR-0086 — diff hesaplamasında hem DB'deki bir pack'in hem de henüz persist edilmemiş bir YAML önizlemesinin kurallarını ortak bir şekilde temsil eder.</summary>

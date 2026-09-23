@@ -25,8 +25,11 @@ public record PolicyPackSummaryResponse(Guid Id, string Name, string Version, bo
 /// <summary>
 /// QODR-0075 — `Type` "RuleToggle" ise `RuleId`+`IsEnabled` (disable için
 /// `Reason` zorunlu) zorunludur; "PackActivation" ise `PolicyPackId` zorunludur.
+/// QODR-0116 — `RequiredApprovalCount` opsiyoneldir (1-10, null/verilmezse 1
+/// — geriye dönük uyumlu tek-onaylı davranış).
 /// </summary>
-public record CreatePolicyChangeRequestRequest(string Type, string? RuleId, bool? IsEnabled, string? Reason, Guid? PolicyPackId);
+public record CreatePolicyChangeRequestRequest(
+    string Type, string? RuleId, bool? IsEnabled, string? Reason, Guid? PolicyPackId, int? RequiredApprovalCount = null);
 
 /// <summary>QODR-0075 — reddetmede gerekçe zorunludur (mevcut rule-disable deseniyle tutarlı).</summary>
 public record RejectPolicyChangeRequest(string Reason);
@@ -51,7 +54,9 @@ public record PolicyChangeRequestResponse(
     bool? ProposedIsEnabled,
     string? RuleTitle,
     string? TargetPackName,
-    string? TargetPackVersion);
+    string? TargetPackVersion,
+    int ApprovedCount,
+    int RequiredApprovalCount);
 
 /// <summary>
 /// QODR-0086 — bir pack'in kuralları ile tenant'ın aktif pack'inin

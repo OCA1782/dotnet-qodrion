@@ -30,7 +30,8 @@ export function usePlanFindings(findingIds: string[]) {
 
 export function useCreateRemediationPlan() {
   return useMutation({
-    mutationFn: (findingIds: string[]) => createRemediationPlan(findingIds),
+    mutationFn: ({ findingIds, requiredApprovalCount }: { findingIds: string[]; requiredApprovalCount?: number }) =>
+      createRemediationPlan(findingIds, undefined, requiredApprovalCount),
   });
 }
 

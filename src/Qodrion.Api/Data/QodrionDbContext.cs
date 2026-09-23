@@ -24,6 +24,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<WindowsAgentStatus> WindowsAgentStatuses => Set<WindowsAgentStatus>();
     public DbSet<GateThresholdConfig> GateThresholdConfigs => Set<GateThresholdConfig>();
     public DbSet<TenantAiConfig> TenantAiConfigs => Set<TenantAiConfig>();
+    public DbSet<GovernanceApproval> GovernanceApprovals => Set<GovernanceApproval>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -178,6 +179,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
             entity.Property(r => r.ProposedChangeJson).IsRequired();
             entity.Property(r => r.Status).HasConversion<string>();
             entity.Property(r => r.RejectionReason).HasMaxLength(1000);
+            entity.Property(r => r.RequiredApprovalCount).HasDefaultValue(1);
             entity
                 .HasOne(r => r.Tenant)
                 .WithMany()
@@ -211,6 +213,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
             entity.Property(p => p.Strategy).IsRequired().HasMaxLength(100);
             entity.Property(p => p.Status).HasConversion<string>();
             entity.Property(p => p.RejectionReason).HasMaxLength(1000);
+            entity.Property(p => p.RequiredApprovalCount).HasDefaultValue(1);
             entity
                 .HasOne(p => p.Tenant)
                 .WithMany()
@@ -260,6 +263,18 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(c => c.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(c => c.TenantId).IsUnique();
+        });
+
+        modelBuilder.Entity<GovernanceApproval>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.EntityType).HasConversion<string>();
+            entity
+                .HasOne(a => a.Tenant)
+                .WithMany()
+                .HasForeignKey(a => a.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(a => new { a.EntityType, a.EntityId, a.ApproverUserId }).IsUnique();
         });
     }
 

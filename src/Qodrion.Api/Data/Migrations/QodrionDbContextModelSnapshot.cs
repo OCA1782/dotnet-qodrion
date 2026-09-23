@@ -173,6 +173,38 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("GateThresholdConfigs");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.GovernanceApproval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ApprovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ApproverUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("EntityType", "EntityId", "ApproverUserId")
+                        .IsUnique();
+
+                    b.ToTable("GovernanceApprovals");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.PatchRun", b =>
                 {
                     b.Property<Guid>("Id")
@@ -225,6 +257,11 @@ namespace Qodrion.Api.Data.Migrations
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("RequiredApprovalCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime?>("ReviewedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -454,6 +491,11 @@ namespace Qodrion.Api.Data.Migrations
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("RequiredApprovalCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -743,6 +785,17 @@ namespace Qodrion.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.GateThresholdConfig", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.GovernanceApproval", b =>
                 {
                     b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
                         .WithMany()

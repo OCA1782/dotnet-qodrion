@@ -506,12 +506,15 @@ export type RemediationPlanResponse = {
   approvedByUserId: string | null;
   approvedAtUtc: string | null;
   createdAtUtc: string;
+  // QODR-0116 — "N-of-M" onay: approvedCount, requiredApprovalCount'a ulaşınca plan Approved'a geçer.
+  approvedCount: number;
+  requiredApprovalCount: number;
 };
 
-export function createRemediationPlan(findingIds: string[], strategy?: string) {
+export function createRemediationPlan(findingIds: string[], strategy?: string, requiredApprovalCount?: number) {
   return apiFetch<RemediationPlanResponse>("/api/remediation-plans", {
     method: "POST",
-    body: JSON.stringify({ findingIds, strategy: strategy ?? null }),
+    body: JSON.stringify({ findingIds, strategy: strategy ?? null, requiredApprovalCount: requiredApprovalCount ?? null }),
   });
 }
 
@@ -707,6 +710,9 @@ export type PolicyChangeRequestResponse = {
   ruleTitle: string | null;
   targetPackName: string | null;
   targetPackVersion: string | null;
+  // QODR-0116 — "N-of-M" onay: approvedCount, requiredApprovalCount'a ulaşınca kayıt Approved'a geçer.
+  approvedCount: number;
+  requiredApprovalCount: number;
 };
 
 // QODR-0086 — kural-seviyesi diff (pack activation önerileri + YAML import önizlemesi için).
@@ -736,17 +742,31 @@ export function listPolicyChangeRequests() {
   return apiFetch<PolicyChangeRequestResponse[]>("/api/policies/change-requests");
 }
 
-export function proposeRuleToggle(ruleId: string, isEnabled: boolean, reason?: string) {
+export function proposeRuleToggle(ruleId: string, isEnabled: boolean, reason?: string, requiredApprovalCount?: number) {
   return apiFetch<PolicyChangeRequestResponse>("/api/policies/change-requests", {
     method: "POST",
-    body: JSON.stringify({ type: "RuleToggle", ruleId, isEnabled, reason: reason ?? null, policyPackId: null }),
+    body: JSON.stringify({
+      type: "RuleToggle",
+      ruleId,
+      isEnabled,
+      reason: reason ?? null,
+      policyPackId: null,
+      requiredApprovalCount: requiredApprovalCount ?? null,
+    }),
   });
 }
 
-export function proposePackActivation(policyPackId: string) {
+export function proposePackActivation(policyPackId: string, requiredApprovalCount?: number) {
   return apiFetch<PolicyChangeRequestResponse>("/api/policies/change-requests", {
     method: "POST",
-    body: JSON.stringify({ type: "PackActivation", ruleId: null, isEnabled: null, reason: null, policyPackId }),
+    body: JSON.stringify({
+      type: "PackActivation",
+      ruleId: null,
+      isEnabled: null,
+      reason: null,
+      policyPackId,
+      requiredApprovalCount: requiredApprovalCount ?? null,
+    }),
   });
 }
 

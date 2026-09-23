@@ -212,6 +212,77 @@ public class RemediationPlanEndpointsTests
     }
 
     [Fact]
+    public async Task MultiApproverThreshold_FirstApprovalDoesNotApply_SecondDistinctApprovalDoes()
+    {
+        // QODR-0116 — N-of-M: RequiredApprovalCount=2 iken tek bir onay
+        // yeterli olmamalı; iki FARKLI approver onaylayınca plan gerçekten
+        // Approved'a geçmeli.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
+        var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
+            new CreateRemediationPlanRequest([findingId], null, RequiredApprovalCount: 2));
+        var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+        Assert.Equal(2, plan!.RequiredApprovalCount);
+        Assert.Equal(0, plan.ApprovedCount);
+
+        var approver1Token = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approver1Token);
+        var firstApproveResponse = await client.PostAsync($"/api/remediation-plans/{plan.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.OK, firstApproveResponse.StatusCode);
+        var afterFirst = await firstApproveResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+        Assert.Equal("PendingApproval", afterFirst!.Status);
+        Assert.Equal(1, afterFirst.ApprovedCount);
+
+        var approver2Token = await CreateUserAndLoginAsync(client, adminToken, "approver2", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approver2Token);
+        var secondApproveResponse = await client.PostAsync($"/api/remediation-plans/{plan.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.OK, secondApproveResponse.StatusCode);
+        var afterSecond = await secondApproveResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+        Assert.Equal("Approved", afterSecond!.Status);
+        Assert.Equal(2, afterSecond.ApprovedCount);
+    }
+
+    [Fact]
+    public async Task SameApprover_CannotApproveTwice_ReturnsConflict()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
+        var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
+            new CreateRemediationPlanRequest([findingId], null, RequiredApprovalCount: 2));
+        var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
+        var firstApproveResponse = await client.PostAsync($"/api/remediation-plans/{plan!.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.OK, firstApproveResponse.StatusCode);
+
+        var secondApproveResponse = await client.PostAsync($"/api/remediation-plans/{plan.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.Conflict, secondApproveResponse.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(11)]
+    public async Task CreatePlan_WithRequiredApprovalCountOutsideAllowedRange_ReturnsBadRequest(int requiredApprovalCount)
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
+        var response = await client.PostAsJsonAsync("/api/remediation-plans",
+            new CreateRemediationPlanRequest([findingId], null, requiredApprovalCount));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Reviewer_CannotApproveOrRejectPlan_ReturnsForbidden()
     {
         using var factory = new CustomWebApplicationFactory();

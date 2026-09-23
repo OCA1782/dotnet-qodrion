@@ -20,6 +20,9 @@ public class RemediationPlan
     public Guid? ApprovedByUserId { get; set; }
     public DateTime? ApprovedAtUtc { get; set; }
 
+    /// <summary>QODR-0116 — "Approved"a geçmek için gereken FARKLI onaylayan sayısı; varsayılan 1 (geriye dönük uyumlu).</summary>
+    public int RequiredApprovalCount { get; set; } = 1;
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public ICollection<PatchRun> PatchRuns { get; set; } = new List<PatchRun>();

@@ -202,6 +202,86 @@ public class PolicyChangeRequestTests
     }
 
     [Fact]
+    public async Task MultiApproverThreshold_FirstApprovalDoesNotApply_SecondDistinctApprovalDoes()
+    {
+        // QODR-0116 — N-of-M: RequiredApprovalCount=2 iken tek bir onay
+        // yeterli olmamalı; iki FARKLI approver onaylayınca değişiklik
+        // gerçekten uygulanmalı.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var reviewerToken = await CreateUserAndLoginAsync(client, adminToken, "reviewer1", "Reviewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", reviewerToken);
+        var proposeResponse = await client.PostAsJsonAsync("/api/policies/change-requests",
+            new CreatePolicyChangeRequestRequest("RuleToggle", "QD-DOTNET-SEC-001", false, "Too noisy for now.", null, RequiredApprovalCount: 2));
+        var proposed = await proposeResponse.Content.ReadFromJsonAsync<PolicyChangeRequestResponse>();
+        Assert.Equal(2, proposed!.RequiredApprovalCount);
+        Assert.Equal(0, proposed.ApprovedCount);
+
+        var approver1Token = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approver1Token);
+        var firstApproveResponse = await client.PostAsync($"/api/policies/change-requests/{proposed.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.OK, firstApproveResponse.StatusCode);
+        var afterFirst = await firstApproveResponse.Content.ReadFromJsonAsync<PolicyChangeRequestResponse>();
+        Assert.Equal("Pending", afterFirst!.Status);
+        Assert.Equal(1, afterFirst.ApprovedCount);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var stillEnabledResponse = await client.GetAsync("/api/policies/active");
+        var stillEnabled = await stillEnabledResponse.Content.ReadFromJsonAsync<ActivePolicyResponse>();
+        Assert.True(stillEnabled!.Rules.Single(r => r.RuleId == "QD-DOTNET-SEC-001").IsEnabled);
+
+        var approver2Token = await CreateUserAndLoginAsync(client, adminToken, "approver2", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approver2Token);
+        var secondApproveResponse = await client.PostAsync($"/api/policies/change-requests/{proposed.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.OK, secondApproveResponse.StatusCode);
+        var afterSecond = await secondApproveResponse.Content.ReadFromJsonAsync<PolicyChangeRequestResponse>();
+        Assert.Equal("Approved", afterSecond!.Status);
+        Assert.Equal(2, afterSecond.ApprovedCount);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var nowDisabledResponse = await client.GetAsync("/api/policies/active");
+        var nowDisabled = await nowDisabledResponse.Content.ReadFromJsonAsync<ActivePolicyResponse>();
+        Assert.False(nowDisabled!.Rules.Single(r => r.RuleId == "QD-DOTNET-SEC-001").IsEnabled);
+    }
+
+    [Fact]
+    public async Task SameApprover_CannotApproveTwice_ReturnsConflict()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+
+        var reviewerToken = await CreateUserAndLoginAsync(client, adminToken, "reviewer1", "Reviewer");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", reviewerToken);
+        var proposeResponse = await client.PostAsJsonAsync("/api/policies/change-requests",
+            new CreatePolicyChangeRequestRequest("RuleToggle", "QD-DOTNET-SEC-001", false, "Too noisy for now.", null, RequiredApprovalCount: 2));
+        var proposed = await proposeResponse.Content.ReadFromJsonAsync<PolicyChangeRequestResponse>();
+
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
+        var firstApproveResponse = await client.PostAsync($"/api/policies/change-requests/{proposed!.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.OK, firstApproveResponse.StatusCode);
+
+        var secondApproveResponse = await client.PostAsync($"/api/policies/change-requests/{proposed.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.Conflict, secondApproveResponse.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(11)]
+    public async Task CreateChangeRequest_WithRequiredApprovalCountOutsideAllowedRange_ReturnsBadRequest(int requiredApprovalCount)
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.PostAsJsonAsync("/api/policies/change-requests",
+            new CreatePolicyChangeRequestRequest("RuleToggle", "QD-DOTNET-SEC-001", false, "Reason.", null, requiredApprovalCount));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ApproverCanRejectChangeRequest_WithReason_AndItHasNoEffect()
     {
         using var factory = new CustomWebApplicationFactory();

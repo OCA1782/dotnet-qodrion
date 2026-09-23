@@ -122,6 +122,13 @@ function RuleRow({ rule, isAdmin, isReviewer }: { rule: PolicyRuleResponse; isAd
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [proposed, setProposed] = useState(false);
+  // QODR-0116 — "N-of-M" onay: boş bırakılırsa varsayılan 1 (tek onaylı, geriye dönük uyumlu).
+  const [requiredApprovalCount, setRequiredApprovalCount] = useState("");
+
+  function parsedRequiredApprovalCount() {
+    const trimmed = requiredApprovalCount.trim();
+    return trimmed === "" ? undefined : Number(trimmed);
+  }
 
   async function handleEnable() {
     setError(null);
@@ -148,7 +155,11 @@ function RuleRow({ rule, isAdmin, isReviewer }: { rule: PolicyRuleResponse; isAd
 
   async function handleProposeEnable() {
     setError(null);
-    const result = await proposeToggle.mutateAsync({ ruleId: rule.ruleId, isEnabled: true });
+    const result = await proposeToggle.mutateAsync({
+      ruleId: rule.ruleId,
+      isEnabled: true,
+      requiredApprovalCount: parsedRequiredApprovalCount(),
+    });
     if (!result.ok) {
       setError(result.message ?? "Öneri oluşturulamadı.");
       return;
@@ -162,7 +173,12 @@ function RuleRow({ rule, isAdmin, isReviewer }: { rule: PolicyRuleResponse; isAd
       setError("Devre dışı bırakmayı önermek için bir gerekçe gereklidir.");
       return;
     }
-    const result = await proposeToggle.mutateAsync({ ruleId: rule.ruleId, isEnabled: false, reason: reason.trim() });
+    const result = await proposeToggle.mutateAsync({
+      ruleId: rule.ruleId,
+      isEnabled: false,
+      reason: reason.trim(),
+      requiredApprovalCount: parsedRequiredApprovalCount(),
+    });
     if (!result.ok) {
       setError(result.message ?? "Öneri oluşturulamadı.");
       return;
@@ -215,27 +231,41 @@ function RuleRow({ rule, isAdmin, isReviewer }: { rule: PolicyRuleResponse; isAd
       )}
       {isReviewer && (
         <TableCell className="text-right">
-          {!disabling ? (
-            rule.isEnabled ? (
-              <Button size="sm" variant="outline" onClick={() => setDisabling(true)} disabled={proposeToggle.isPending}>
-                Devre Dışı Bırakmayı Öner
-              </Button>
-            ) : (
-              <Button size="sm" variant="outline" onClick={handleProposeEnable} disabled={proposeToggle.isPending}>
-                Etkinleştirmeyi Öner
-              </Button>
-            )
-          ) : (
-            <div className="flex items-center justify-end gap-2">
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Gerekçe" className="h-8 w-48" />
-              <Button size="sm" variant="outline" onClick={() => setDisabling(false)}>
-                Vazgeç
-              </Button>
-              <Button size="sm" variant="secondary" onClick={handleProposeDisable} disabled={proposeToggle.isPending}>
-                Öner
-              </Button>
+          <div className="flex flex-col items-end gap-1">
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-muted-foreground">Gerekli onay</span>
+              <Input
+                type="number"
+                min={1}
+                max={10}
+                value={requiredApprovalCount}
+                onChange={(e) => setRequiredApprovalCount(e.target.value)}
+                placeholder="1"
+                className="h-7 w-14 text-xs"
+              />
             </div>
-          )}
+            {!disabling ? (
+              rule.isEnabled ? (
+                <Button size="sm" variant="outline" onClick={() => setDisabling(true)} disabled={proposeToggle.isPending}>
+                  Devre Dışı Bırakmayı Öner
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={handleProposeEnable} disabled={proposeToggle.isPending}>
+                  Etkinleştirmeyi Öner
+                </Button>
+              )
+            ) : (
+              <div className="flex items-center justify-end gap-2">
+                <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Gerekçe" className="h-8 w-48" />
+                <Button size="sm" variant="outline" onClick={() => setDisabling(false)}>
+                  Vazgeç
+                </Button>
+                <Button size="sm" variant="secondary" onClick={handleProposeDisable} disabled={proposeToggle.isPending}>
+                  Öner
+                </Button>
+              </div>
+            )}
+          </div>
         </TableCell>
       )}
     </TableRow>
@@ -253,6 +283,8 @@ function PackManagementSection({ isAdmin, isReviewer }: { isAdmin: boolean; isRe
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [exported, setExported] = useState<{ packId: string; text: string } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  // QODR-0116 — "N-of-M" onay: pack başına opsiyonel gerekli onay sayısı (boş = 1).
+  const [requiredApprovalCounts, setRequiredApprovalCounts] = useState<Record<string, string>>({});
 
   if (packsQuery.isLoading) {
     return <Skeleton className="h-24 w-full" />;
@@ -269,7 +301,11 @@ function PackManagementSection({ isAdmin, isReviewer }: { isAdmin: boolean; isRe
   }
 
   async function handleProposeActivation(id: string) {
-    await proposeActivation.mutateAsync(id);
+    const raw = requiredApprovalCounts[id]?.trim();
+    await proposeActivation.mutateAsync({
+      policyPackId: id,
+      requiredApprovalCount: raw ? Number(raw) : undefined,
+    });
   }
 
   async function handleExport(id: string) {
@@ -346,14 +382,28 @@ function PackManagementSection({ isAdmin, isReviewer }: { isAdmin: boolean; isRe
                         </Button>
                       )}
                       {isReviewer && !pack.isActive && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => handleProposeActivation(pack.id)}
-                          disabled={proposeActivation.isPending}
-                        >
-                          Aktivasyon Öner
-                        </Button>
+                        <>
+                          <Input
+                            type="number"
+                            min={1}
+                            max={10}
+                            value={requiredApprovalCounts[pack.id] ?? ""}
+                            onChange={(e) =>
+                              setRequiredApprovalCounts((prev) => ({ ...prev, [pack.id]: e.target.value }))
+                            }
+                            placeholder="1"
+                            title="Gerekli onay sayısı"
+                            className="h-8 w-14 text-xs"
+                          />
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => handleProposeActivation(pack.id)}
+                            disabled={proposeActivation.isPending}
+                          >
+                            Aktivasyon Öner
+                          </Button>
+                        </>
                       )}
                     </div>
                   </TableCell>
@@ -530,6 +580,11 @@ function ChangeRequestRow({ request, canReview }: { request: PolicyChangeRequest
           </Badge>
           {request.status === "Rejected" && request.rejectionReason && (
             <p className="mt-1 text-xs text-muted-foreground">{request.rejectionReason}</p>
+          )}
+          {isPending && request.requiredApprovalCount > 1 && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {request.approvedCount}/{request.requiredApprovalCount} onaylandı
+            </p>
           )}
           {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
         </TableCell>

@@ -67,8 +67,13 @@ export function usePolicyChangeRequests() {
 export function useProposeRuleToggle() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ ruleId, isEnabled, reason }: { ruleId: string; isEnabled: boolean; reason?: string }) =>
-      proposeRuleToggle(ruleId, isEnabled, reason),
+    mutationFn: ({
+      ruleId,
+      isEnabled,
+      reason,
+      requiredApprovalCount,
+    }: { ruleId: string; isEnabled: boolean; reason?: string; requiredApprovalCount?: number }) =>
+      proposeRuleToggle(ruleId, isEnabled, reason, requiredApprovalCount),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["policy-change-requests"] }),
   });
 }
@@ -76,7 +81,8 @@ export function useProposeRuleToggle() {
 export function useProposePackActivation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (policyPackId: string) => proposePackActivation(policyPackId),
+    mutationFn: ({ policyPackId, requiredApprovalCount }: { policyPackId: string; requiredApprovalCount?: number }) =>
+      proposePackActivation(policyPackId, requiredApprovalCount),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["policy-change-requests"] }),
   });
 }

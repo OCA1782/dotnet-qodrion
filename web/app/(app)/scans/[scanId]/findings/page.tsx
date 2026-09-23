@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -54,6 +55,8 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
   const [selectedForPlan, setSelectedForPlan] = useState<Set<string>>(new Set());
   const [planError, setPlanError] = useState<string | null>(null);
+  // QODR-0116 — "N-of-M" onay: boş bırakılırsa varsayılan 1 (tek onaylı, geriye dönük uyumlu).
+  const [requiredApprovalCount, setRequiredApprovalCount] = useState("");
 
   const findingsQuery = useScanFindings(scanId, {
     severity: severity === ALL ? undefined : severity,
@@ -82,7 +85,11 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
 
   async function handleCreatePlan() {
     setPlanError(null);
-    const result = await createPlan.mutateAsync(Array.from(selectedForPlan));
+    const trimmedCount = requiredApprovalCount.trim();
+    const result = await createPlan.mutateAsync({
+      findingIds: Array.from(selectedForPlan),
+      requiredApprovalCount: trimmedCount === "" ? undefined : Number(trimmedCount),
+    });
     if (!result.ok || !result.data) {
       setPlanError(result.message ?? "Remediation planı oluşturulamadı.");
       return;
@@ -195,6 +202,18 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
       <div className="mt-4 flex items-center justify-between gap-2">
         {canManage && (
           <div className="flex items-center gap-2">
+            <label className="flex items-center gap-1 text-xs text-muted-foreground">
+              Gerekli onay
+              <Input
+                type="number"
+                min={1}
+                max={10}
+                value={requiredApprovalCount}
+                onChange={(e) => setRequiredApprovalCount(e.target.value)}
+                placeholder="1"
+                className="h-8 w-14 text-xs"
+              />
+            </label>
             <Button size="sm" disabled={selectedForPlan.size === 0 || createPlan.isPending} onClick={handleCreatePlan}>
               {createPlan.isPending
                 ? "Oluşturuluyor..."

@@ -5,6 +5,7 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Governance;
 using Qodrion.Api.Messaging;
 
 namespace Qodrion.Api.Remediation;
@@ -28,6 +29,11 @@ public static class RemediationPlanEndpoints
             if (request.FindingIds.Count == 0)
             {
                 return Results.BadRequest(new { message = "At least one finding is required." });
+            }
+
+            if (request.RequiredApprovalCount is { } requiredApprovalCount && (requiredApprovalCount < 1 || requiredApprovalCount > 10))
+            {
+                return Results.BadRequest(new { message = "RequiredApprovalCount 1-10 aralığında olmalıdır." });
             }
 
             if (principal.GetTenantId() is not { } tenantId)
@@ -65,6 +71,7 @@ public static class RemediationPlanEndpoints
                 TenantId = tenantId,
                 FindingIdsJson = JsonSerializer.Serialize(request.FindingIds),
                 Strategy = string.IsNullOrWhiteSpace(request.Strategy) ? "AutoTemplate" : request.Strategy,
+                RequiredApprovalCount = request.RequiredApprovalCount ?? 1,
             };
 
             db.RemediationPlans.Add(plan);
@@ -73,7 +80,7 @@ public static class RemediationPlanEndpoints
             await audit.LogAsync(tenantId, "RemediationPlanCreated", nameof(RemediationPlan), plan.Id.ToString(),
                 principal.GetUserId(), metadata: new { request.FindingIds, plan.Strategy });
 
-            return Results.Created($"/api/remediation-plans/{plan.Id}", ToResponse(plan));
+            return Results.Created($"/api/remediation-plans/{plan.Id}", await ToResponseAsync(plan, db));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         app.MapGet("/api/remediation-plans/{id:guid}", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
@@ -89,13 +96,13 @@ public static class RemediationPlanEndpoints
                 return Results.NotFound();
             }
 
-            return Results.Ok(ToResponse(plan));
+            return Results.Ok(await ToResponseAsync(plan, db));
         }).RequireAuthorization();
 
         // QODR-0097 — daha önce tenant kontrolü yoktu (plan zaten kendi
         // TenantId'sine sahip, ama hiç karşılaştırılmıyordu).
         app.MapPost("/api/remediation-plans/{id:guid}/approve", async (
-            Guid id, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+            Guid id, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
             if (principal.GetTenantId() is not { } tenantId)
             {
@@ -114,14 +121,32 @@ public static class RemediationPlanEndpoints
             }
 
             var actorId = principal.GetUserId();
+
+            // QODR-0116 — "N-of-M": onay her zaman kaydedilir; eşik henüz
+            // karşılanmadıysa plan `PendingApproval` kalır.
+            var approvedCount = await GovernanceApprovalHelper.RecordApprovalAsync(
+                db, plan.TenantId, GovernanceEntityType.RemediationPlan, plan.Id, actorId, cancellationToken);
+            if (approvedCount is null)
+            {
+                return Results.Conflict(new { message = "You have already approved this plan." });
+            }
+
+            if (approvedCount < plan.RequiredApprovalCount)
+            {
+                await audit.LogAsync(plan.TenantId, "RemediationApprovalRecorded", nameof(RemediationPlan), plan.Id.ToString(), actorId,
+                    metadata: new { ApprovedCount = approvedCount, plan.RequiredApprovalCount });
+
+                return Results.Ok(await ToResponseAsync(plan, db));
+            }
+
             plan.Status = RemediationPlanStatus.Approved;
             plan.ApprovedByUserId = actorId;
             plan.ApprovedAtUtc = DateTime.UtcNow;
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(cancellationToken);
 
             await audit.LogAsync(plan.TenantId, "RemediationApproved", nameof(RemediationPlan), plan.Id.ToString(), actorId);
 
-            return Results.Ok(ToResponse(plan));
+            return Results.Ok(await ToResponseAsync(plan, db));
         }).RequireAuthorization(Policies.AdminOrApprover);
 
         // QODR-0097 — daha önce tenant kontrolü yoktu.
@@ -156,7 +181,7 @@ public static class RemediationPlanEndpoints
             await audit.LogAsync(plan.TenantId, "RemediationRejected", nameof(RemediationPlan), plan.Id.ToString(),
                 principal.GetUserId(), metadata: new { request.Reason });
 
-            return Results.Ok(ToResponse(plan));
+            return Results.Ok(await ToResponseAsync(plan, db));
         }).RequireAuthorization(Policies.AdminOrApprover);
 
         // QODR-0097 — daha önce tenant kontrolü yoktu.
@@ -200,13 +225,21 @@ public static class RemediationPlanEndpoints
         }).RequireAuthorization(Policies.AdminOrReviewer);
     }
 
-    private static RemediationPlanResponse ToResponse(RemediationPlan plan) => new(
-        plan.Id,
-        JsonSerializer.Deserialize<List<Guid>>(plan.FindingIdsJson) ?? [],
-        plan.Strategy,
-        plan.Status.ToString(),
-        plan.RejectionReason,
-        plan.ApprovedByUserId,
-        plan.ApprovedAtUtc,
-        plan.CreatedAtUtc);
+    private static async Task<RemediationPlanResponse> ToResponseAsync(RemediationPlan plan, QodrionDbContext db)
+    {
+        var approvedCount = await GovernanceApprovalHelper.GetApprovedCountAsync(
+            db, GovernanceEntityType.RemediationPlan, plan.Id, CancellationToken.None);
+
+        return new(
+            plan.Id,
+            JsonSerializer.Deserialize<List<Guid>>(plan.FindingIdsJson) ?? [],
+            plan.Strategy,
+            plan.Status.ToString(),
+            plan.RejectionReason,
+            plan.ApprovedByUserId,
+            plan.ApprovedAtUtc,
+            plan.CreatedAtUtc,
+            approvedCount,
+            plan.RequiredApprovalCount);
+    }
 }

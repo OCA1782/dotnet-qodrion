@@ -32,4 +32,7 @@ public class PolicyChangeRequest
     public Guid? ReviewedByUserId { get; set; }
     public DateTime? ReviewedAtUtc { get; set; }
     public string? RejectionReason { get; set; }
+
+    /// <summary>QODR-0116 — "Approved"a geçmek için gereken FARKLI onaylayan sayısı; varsayılan 1 (geriye dönük uyumlu).</summary>
+    public int RequiredApprovalCount { get; set; } = 1;
 }

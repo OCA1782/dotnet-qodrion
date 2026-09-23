@@ -156,6 +156,11 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
             <CardTitle>Onay</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
+            {plan.requiredApprovalCount > 1 && (
+              <p className="text-sm text-muted-foreground">
+                {plan.approvedCount}/{plan.requiredApprovalCount} onaylandı
+              </p>
+            )}
             {!rejecting ? (
               <div className="flex gap-2">
                 <Button size="sm" onClick={handleApprove} disabled={approvePlan.isPending}>
