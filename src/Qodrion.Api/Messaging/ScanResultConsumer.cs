@@ -170,6 +170,25 @@ public class ScanResultConsumer(
         scanRun.Status = status;
         scanRun.FinishedAtUtc = DateTime.UtcNow;
 
+        var project = await db.Projects.FindAsync([message.ProjectId], cancellationToken);
+
+        // QODR-0119 — v6.1 §13 "Raw analyzer output: 30 gün, debug ve
+        // doğrulama için". Policy Lite filtresinden VE `Finding` olarak
+        // persist edilmeden ÖNCEKİ, Worker'ın gönderdiği TAM listeyi
+        // ayrı bir tabloya yazar — bir kural devre dışı bırakıldığında
+        // bulgunun hiç tespit edilmediği mi yoksa tespit edilip
+        // filtrelendiği mi ayırt edilebilsin diye (bkz. ArtifactRetentionJob).
+        if (project is not null && message.Findings.Count > 0)
+        {
+            db.RawAnalyzerOutputs.Add(new RawAnalyzerOutput
+            {
+                Id = Guid.NewGuid(),
+                ScanRunId = scanRun.Id,
+                TenantId = project.TenantId,
+                RawFindingsJson = JsonSerializer.Serialize(message.Findings),
+            });
+        }
+
         // v6.1 bölüm 10 — Policy Lite: aktif pack'te disable edilmiş bir
         // kuralın bulguları DB'ye yazılmaz ve risk skoruna dahil edilmez.
         // Yalnızca bu andan sonra tamamlanan scan'leri etkiler; geçmiş
@@ -287,7 +306,6 @@ public class ScanResultConsumer(
             reason = message.Reason,
         });
 
-        var project = await db.Projects.FindAsync([message.ProjectId], cancellationToken);
         if (project is not null && message.TechStackJson is not null)
         {
             project.TechStackJson = message.TechStackJson;

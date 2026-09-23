@@ -90,6 +90,7 @@ builder.Services.Configure<ReportsOptions>(builder.Configuration.GetSection(Repo
 builder.Services.AddSingleton<ReportGenerationQueue>();
 builder.Services.AddHostedService<ReportGenerationWorker>();
 builder.Services.AddHostedService<ReportRetentionJob>();
+builder.Services.AddHostedService<ArtifactRetentionJob>();
 
 // QODR-0071 — sağlayıcı seçimi `IOptions<AiOptions>` üzerinden, IAiProvider
 // ilk çözümlendiğinde (host tamamen kurulduktan sonra) tembel olarak

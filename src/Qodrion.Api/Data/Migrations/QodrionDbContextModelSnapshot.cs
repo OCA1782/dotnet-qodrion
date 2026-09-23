@@ -469,6 +469,36 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("PromptRuns");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.RawAnalyzerOutput", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RawFindingsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ScanRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("ScanRunId");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("RawAnalyzerOutputs");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.RemediationPlan", b =>
                 {
                     b.Property<Guid>("Id")
@@ -871,6 +901,25 @@ namespace Qodrion.Api.Data.Migrations
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.RawAnalyzerOutput", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.ScanRun", "ScanRun")
+                        .WithMany()
+                        .HasForeignKey("ScanRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ScanRun");
 
                     b.Navigation("Tenant");
                 });

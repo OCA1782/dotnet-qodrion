@@ -153,6 +153,56 @@ public class ScanResultConsumerPolicyFilteringTests
     }
 
     [Fact]
+    public async Task HandleMessageAsync_RawAnalyzerOutput_ContainsAllFindings_EvenPolicyFilteredOnes()
+    {
+        // QODR-0119 — `RawAnalyzerOutput`, Policy Lite'ın filtrelediği
+        // bulguları da içermeli (Worker'ın gönderdiği TAM liste); bu,
+        // "kural devre dışıyken bulgu hiç tespit edilmedi mi, yoksa
+        // tespit edilip filtrelendi mi" sorusunu doğrulanabilir kılar.
+        await using var db = CreateContext();
+        var (tenantId, projectId) = await SeedTenantAndProjectAsync(db);
+        await DisableRuleAsync(db, tenantId, "QD-DOTNET-SEC-001");
+
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = projectId, Status = ScanStatus.AnalyzerRunning };
+        db.ScanRuns.Add(scanRun);
+        await db.SaveChangesAsync();
+
+        var message = new ScanCompleted(scanRun.Id, projectId, "Completed", null, null,
+        [
+            MakeFindingMessage("QD-DOTNET-SEC-001", "Security", "Critical", "High", "src/Settings.cs"),
+            MakeFindingMessage("QD-DOTNET-ARCH-001", "Architecture", "High", "High", "src/Controller.cs"),
+        ]);
+
+        await ScanResultConsumer.HandleMessageAsync(db, new AuditLogger(db), NullLogger.Instance, message, CancellationToken.None);
+
+        var rawOutput = await db.RawAnalyzerOutputs.SingleAsync(r => r.ScanRunId == scanRun.Id);
+        Assert.Equal(tenantId, rawOutput.TenantId);
+        Assert.Contains("QD-DOTNET-SEC-001", rawOutput.RawFindingsJson);
+        Assert.Contains("QD-DOTNET-ARCH-001", rawOutput.RawFindingsJson);
+
+        // Persisted Finding tablosunda ise yalnızca filtrelenmemiş bulgu var.
+        var persisted = Assert.Single(await db.Findings.Where(f => f.ScanRunId == scanRun.Id).ToListAsync());
+        Assert.Equal("QD-DOTNET-ARCH-001", persisted.RuleId);
+    }
+
+    [Fact]
+    public async Task HandleMessageAsync_NoFindings_DoesNotCreateRawAnalyzerOutputRow()
+    {
+        await using var db = CreateContext();
+        var (_, projectId) = await SeedTenantAndProjectAsync(db);
+
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = projectId, Status = ScanStatus.AnalyzerRunning };
+        db.ScanRuns.Add(scanRun);
+        await db.SaveChangesAsync();
+
+        var message = new ScanCompleted(scanRun.Id, projectId, "Completed", null, null, []);
+
+        await ScanResultConsumer.HandleMessageAsync(db, new AuditLogger(db), NullLogger.Instance, message, CancellationToken.None);
+
+        Assert.False(await db.RawAnalyzerOutputs.AnyAsync(r => r.ScanRunId == scanRun.Id));
+    }
+
+    [Fact]
     public async Task HandleMessageAsync_WhenRuleIsReEnabled_FindingsArePersistedAgain()
     {
         await using var db = CreateContext();
