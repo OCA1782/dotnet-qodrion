@@ -26,6 +26,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<TenantAiConfig> TenantAiConfigs => Set<TenantAiConfig>();
     public DbSet<GovernanceApproval> GovernanceApprovals => Set<GovernanceApproval>();
     public DbSet<RawAnalyzerOutput> RawAnalyzerOutputs => Set<RawAnalyzerOutput>();
+    public DbSet<GateOverride> GateOverrides => Set<GateOverride>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -293,6 +294,23 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(r => r.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(r => r.CreatedAtUtc);
+        });
+
+        modelBuilder.Entity<GateOverride>(entity =>
+        {
+            entity.HasKey(g => g.Id);
+            entity.Property(g => g.Reason).IsRequired().HasMaxLength(1000);
+            entity
+                .HasOne(g => g.ScanRun)
+                .WithMany()
+                .HasForeignKey(g => g.ScanRunId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity
+                .HasOne(g => g.Tenant)
+                .WithMany()
+                .HasForeignKey(g => g.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(g => new { g.ScanRunId, g.ExpiresAtUtc });
         });
     }
 

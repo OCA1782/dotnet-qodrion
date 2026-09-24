@@ -1,5 +1,10 @@
 namespace Qodrion.Api.Risk;
 
+/// <summary>
+/// QODR-0122 — `IsGateOverridden` yalnızca AKTİF (süresi dolmamış) bir
+/// `GateOverride` varsa true'dur; `GateResult`'ın kendisi HİÇ değişmez
+/// (ham hesaplanan değer korunur, override ayrı bir bilgi katmanıdır).
+/// </summary>
 public record RiskScoreResponse(
     Guid ScanRunId,
     int OverallScore,
@@ -11,8 +16,17 @@ public record RiskScoreResponse(
     int ConfidenceFactor,
     int LegacyObsolescenceIndex,
     string LegacyObsolescenceCategory,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    bool IsGateOverridden,
+    DateTime? GateOverrideExpiresAtUtc,
+    string? GateOverrideReason);
 
 public record GateThresholdResponse(int WarnThreshold, int BlockThreshold, DateTime? UpdatedAtUtc, Guid? UpdatedByUserId);
 
 public record UpdateGateThresholdRequest(int WarnThreshold, int BlockThreshold);
+
+/// <summary>QODR-0122 — Break-Glass: `Reason` zorunlu; `ValidHours` 1-72 aralığında olmalıdır.</summary>
+public record GateOverrideRequest(string Reason, int ValidHours);
+
+public record GateOverrideResponse(
+    Guid Id, Guid ScanRunId, Guid ApproverUserId, string Reason, DateTime ExpiresAtUtc, DateTime CreatedAtUtc);

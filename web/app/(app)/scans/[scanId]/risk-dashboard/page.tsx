@@ -1,14 +1,18 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GateBadge } from "@/components/scans/gate-badge";
 import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
+import { isAdminOrApprover } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { useScanRiskScore } from "@/lib/queries/use-project-scans";
+import { useCurrentUser } from "@/lib/queries/use-current-user";
+import { useOverrideGateBlock, useScanRiskScore } from "@/lib/queries/use-project-scans";
 import { useScanFindingsHeatmap } from "@/lib/queries/use-findings";
 import type { FindingsHeatmapCell } from "@/lib/api";
 
@@ -66,9 +70,39 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
   const { scanId } = use(params);
   const riskScoreQuery = useScanRiskScore(scanId, true);
   const heatmapQuery = useScanFindingsHeatmap(scanId);
+  const currentUser = useCurrentUser();
+  const overrideGate = useOverrideGateBlock(scanId);
+
+  const [showOverrideForm, setShowOverrideForm] = useState(false);
+  const [reason, setReason] = useState("");
+  const [validHours, setValidHours] = useState("24");
+  const [overrideError, setOverrideError] = useState<string | null>(null);
 
   const cells = heatmapQuery.data?.ok ? (heatmapQuery.data.data ?? []) : [];
   const heatmap = buildHeatmap(cells);
+  const canOverride = isAdminOrApprover(currentUser.data?.ok ? currentUser.data.data?.role : undefined);
+  const riskScore = riskScoreQuery.data?.ok ? riskScoreQuery.data.data : null;
+
+  async function handleOverride() {
+    setOverrideError(null);
+    if (!reason.trim()) {
+      setOverrideError("Gerekçe (Reason) zorunludur.");
+      return;
+    }
+    const hours = Number(validHours);
+    if (!Number.isInteger(hours) || hours < 1 || hours > 72) {
+      setOverrideError("Geçerlilik süresi 1-72 saat arasında olmalıdır.");
+      return;
+    }
+
+    const result = await overrideGate.mutateAsync({ reason: reason.trim(), validHours: hours });
+    if (!result.ok) {
+      setOverrideError(result.message ?? "Override başarısız oldu.");
+      return;
+    }
+    setShowOverrideForm(false);
+    setReason("");
+  }
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -82,19 +116,62 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
         </Alert>
       )}
 
-      {riskScoreQuery.data?.ok && riskScoreQuery.data.data && (
+      {riskScore && (
         <Card className="mb-4">
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle>Risk Skoru</CardTitle>
-              <GateBadge
-                gateResult={riskScoreQuery.data.data.gateResult}
-                overallScore={riskScoreQuery.data.data.overallScore}
-              />
+              <GateBadge gateResult={riskScore.gateResult} overallScore={riskScore.overallScore} />
             </div>
           </CardHeader>
-          <CardContent>
-            <RiskFactorGrid score={riskScoreQuery.data.data} />
+          <CardContent className="flex flex-col gap-4">
+            <RiskFactorGrid score={riskScore} />
+
+            {riskScore.isGateOverridden && (
+              <Alert>
+                <AlertDescription>
+                  Bu Block gate, {riskScore.gateOverrideExpiresAtUtc &&
+                    new Date(riskScore.gateOverrideExpiresAtUtc).toLocaleString("tr-TR")} tarihine kadar
+                  geçerli bir Break-Glass override ile aşıldı. Gerekçe: {riskScore.gateOverrideReason}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {riskScore.gateResult === "Block" && !riskScore.isGateOverridden && canOverride && (
+              <div className="flex flex-col gap-2 rounded-md border p-3">
+                {!showOverrideForm ? (
+                  <Button size="sm" variant="destructive" className="w-fit" onClick={() => setShowOverrideForm(true)}>
+                    Break-Glass Override
+                  </Button>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <label className="flex flex-col gap-1 text-sm">
+                      Gerekçe
+                      <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Gerekçe" required />
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm">
+                      Geçerlilik süresi (saat, 1-72)
+                      <Input
+                        type="number"
+                        min={1}
+                        max={72}
+                        value={validHours}
+                        onChange={(e) => setValidHours(e.target.value)}
+                      />
+                    </label>
+                    {overrideError && <p className="text-xs text-destructive">{overrideError}</p>}
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="outline" onClick={() => setShowOverrideForm(false)}>
+                        Vazgeç
+                      </Button>
+                      <Button size="sm" variant="destructive" onClick={handleOverride} disabled={overrideGate.isPending}>
+                        Override'ı Onayla
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

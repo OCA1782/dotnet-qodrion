@@ -184,10 +184,30 @@ export type RiskScoreResponse = {
   legacyObsolescenceIndex: number;
   legacyObsolescenceCategory: string;
   createdAtUtc: string;
+  // QODR-0122 — Break-Glass: yalnızca AKTİF (süresi dolmamış) bir override varsa true.
+  isGateOverridden: boolean;
+  gateOverrideExpiresAtUtc: string | null;
+  gateOverrideReason: string | null;
 };
 
 export function getScanRiskScore(scanId: string) {
   return apiFetch<RiskScoreResponse>(`/api/scans/${scanId}/risk-score`);
+}
+
+export type GateOverrideResponse = {
+  id: string;
+  scanRunId: string;
+  approverUserId: string;
+  reason: string;
+  expiresAtUtc: string;
+  createdAtUtc: string;
+};
+
+export function overrideGateBlock(scanId: string, reason: string, validHours: number) {
+  return apiFetch<GateOverrideResponse>(`/api/scans/${scanId}/gate-override`, {
+    method: "POST",
+    body: JSON.stringify({ reason, validHours }),
+  });
 }
 
 // QODR-0087 — Web Console'daki ilk AI-tetiklemeli ekran; yalnızca

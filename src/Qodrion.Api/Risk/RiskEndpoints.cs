@@ -12,9 +12,24 @@ public static class RiskEndpoints
 {
     public static void MapRiskEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/scans/{scanId:guid}/risk-score", async (Guid scanId, QodrionDbContext db) =>
+        // QODR-0122 — daha önce tenant kontrolü yoktu (yalnızca
+        // authenticated olmak yetiyordu): herhangi bir tenant'ın
+        // kullanıcısı, scanId'sini bilirse/tahmin ederse başka bir
+        // tenant'ın risk skorunu görebiliyordu. QODR-0096/0097 ile aynı
+        // desen: 404 (403 değil, var olup olmadığını sızdırmamak için).
+        app.MapGet("/api/scans/{scanId:guid}/risk-score", async (Guid scanId, QodrionDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
-            var riskScore = await db.RiskScores.FirstOrDefaultAsync(r => r.ScanRunId == scanId);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (await TenantOwnership.ScanRunTenantIdAsync(db, scanId) != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            var riskScore = await db.RiskScores.FirstOrDefaultAsync(r => r.ScanRunId == scanId, cancellationToken);
             if (riskScore is null)
             {
                 return Results.NotFound();
@@ -25,6 +40,11 @@ public static class RiskEndpoints
                 : null;
 
             var legacyIndex = factors?.LegacyObsolescenceIndex ?? 0;
+
+            var activeOverride = await db.GateOverrides
+                .Where(g => g.ScanRunId == scanId && g.ExpiresAtUtc > DateTime.UtcNow)
+                .OrderByDescending(g => g.CreatedAtUtc)
+                .FirstOrDefaultAsync(cancellationToken);
 
             return Results.Ok(new RiskScoreResponse(
                 riskScore.ScanRunId,
@@ -37,8 +57,85 @@ public static class RiskEndpoints
                 factors?.ConfidenceFactor ?? 0,
                 legacyIndex,
                 LegacyObsolescenceIndexCalculator.Categorize(legacyIndex),
-                riskScore.CreatedAtUtc));
+                riskScore.CreatedAtUtc,
+                activeOverride is not null,
+                activeOverride?.ExpiresAtUtc,
+                activeOverride?.Reason));
         }).RequireAuthorization();
+
+        // QODR-0122 — v6.1 §4/§9/§15 "Break-Glass": bir Approver/Admin,
+        // gerekçe + süre sınırlı olarak bir Block gate kararını aşabilir.
+        // `GateResult` bu sistemde hiçbir eylemi programatik olarak
+        // engellemediğinden (yalnızca rapor/dashboard'da gösteriliyor),
+        // "override" burada bilinçli/denetlenebilir bir istisna kaydıdır
+        // — zorunlu `SecurityGateBypassed` audit event'iyle birlikte.
+        app.MapPost("/api/scans/{scanId:guid}/gate-override", async (
+            Guid scanId, GateOverrideRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
+        {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (await TenantOwnership.ScanRunTenantIdAsync(db, scanId) != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            if (string.IsNullOrWhiteSpace(request.Reason))
+            {
+                return Results.BadRequest(new { message = "Reason is required to override a gate." });
+            }
+
+            if (request.ValidHours is < 1 or > 72)
+            {
+                return Results.BadRequest(new { message = "ValidHours must be between 1 and 72." });
+            }
+
+            var riskScore = await db.RiskScores.FirstOrDefaultAsync(r => r.ScanRunId == scanId, cancellationToken);
+            if (riskScore is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (riskScore.GateResult != GateResult.Block)
+            {
+                return Results.Conflict(new { message = $"Gate is not Blocked (current result: {riskScore.GateResult}); nothing to override." });
+            }
+
+            var hasActiveOverride = await db.GateOverrides
+                .AnyAsync(g => g.ScanRunId == scanId && g.ExpiresAtUtc > DateTime.UtcNow, cancellationToken);
+            if (hasActiveOverride)
+            {
+                return Results.Conflict(new { message = "An active override already exists for this scan." });
+            }
+
+            var actorId = principal.GetUserId();
+            if (actorId is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var gateOverride = new GateOverride
+            {
+                Id = Guid.NewGuid(),
+                ScanRunId = scanId,
+                TenantId = tenantId,
+                ApproverUserId = actorId.Value,
+                Reason = request.Reason,
+                ExpiresAtUtc = DateTime.UtcNow.AddHours(request.ValidHours),
+            };
+
+            db.GateOverrides.Add(gateOverride);
+            await db.SaveChangesAsync(cancellationToken);
+
+            await audit.LogAsync(tenantId, "SecurityGateBypassed", nameof(GateOverride), gateOverride.Id.ToString(), actorId,
+                metadata: new { ScanRunId = scanId, request.Reason, gateOverride.ExpiresAtUtc });
+
+            return Results.Created($"/api/scans/{scanId}/risk-score", new GateOverrideResponse(
+                gateOverride.Id, gateOverride.ScanRunId, gateOverride.ApproverUserId, gateOverride.Reason,
+                gateOverride.ExpiresAtUtc, gateOverride.CreatedAtUtc));
+        }).RequireAuthorization(Policies.AdminOrApprover);
 
         app.MapGet("/api/risk/gate-thresholds", async (QodrionDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {

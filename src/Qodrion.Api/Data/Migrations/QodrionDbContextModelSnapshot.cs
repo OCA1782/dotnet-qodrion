@@ -144,6 +144,41 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("Findings");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.GateOverride", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApproverUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("ScanRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("ScanRunId", "ExpiresAtUtc");
+
+                    b.ToTable("GateOverrides");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.GateThresholdConfig", b =>
                 {
                     b.Property<Guid>("Id")
@@ -815,6 +850,25 @@ namespace Qodrion.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("ScanRun");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.GateOverride", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.ScanRun", "ScanRun")
+                        .WithMany()
+                        .HasForeignKey("ScanRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ScanRun");
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.GateThresholdConfig", b =>

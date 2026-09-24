@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getScanRiskScore, listProjectScans } from "@/lib/api";
+import { getScanRiskScore, listProjectScans, overrideGateBlock } from "@/lib/api";
 
 export function useProjectScans(projectId: string) {
   return useQuery({
@@ -19,5 +19,18 @@ export function useScanRiskScore(scanId: string | undefined, enabled: boolean) {
     queryKey: ["scan-risk-score", scanId],
     queryFn: () => getScanRiskScore(scanId!),
     enabled: Boolean(scanId) && enabled,
+  });
+}
+
+// QODR-0122 — Break-Glass: yalnızca Blocked bir gate'te, Approver/Admin
+// rolündeki kullanıcının kullanabileceği override akışı.
+export function useOverrideGateBlock(scanId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ reason, validHours }: { reason: string; validHours: number }) =>
+      overrideGateBlock(scanId, reason, validHours),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["scan-risk-score", scanId] });
+    },
   });
 }
