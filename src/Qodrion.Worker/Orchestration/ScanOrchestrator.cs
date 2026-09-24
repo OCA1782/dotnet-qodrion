@@ -23,6 +23,8 @@ public static class ScanOrchestrator
         new SecurityAnalyzer(),
         new DockerfileAnalyzer(),
         new TestDiscoveryAnalyzer(),
+        new MaintainabilityAnalyzer(),
+        new CiCdAnalyzer(),
     ];
 
     public static async Task<ScanOrchestrationResult> RunAsync(

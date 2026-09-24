@@ -40,6 +40,11 @@ public class ScanResultConsumer(
         "LegacyDotNetAnalyzer",
         "SecurityAnalyzer",
         "RoslynArchitectureAnalyzer",
+        // QODR-0121 — MaintainabilityAnalyzer tamamen file-local (bkz. o
+        // dosyanın ChangedFiles filtresi); CiCdAnalyzer BİLEREK dışarıda —
+        // whole-project (CI dosyalarının tamamı birlikte değerlendirilir,
+        // TestDiscoveryAnalyzer/NuGetDependencyAnalyzer gibi her zaman taze).
+        "MaintainabilityAnalyzer",
     ];
 
     // QODR-0117 — RoslynArchitectureAnalyzer'ın ürettiği QD-DOTNET-ARCH-005

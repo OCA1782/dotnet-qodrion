@@ -11,7 +11,9 @@ public record BuiltInRule(string RuleId, FindingCategory Category, FindingSeveri
 /// referans vermez (proje ayrımı ilkesi, bkz. QODR-0008/0012 kararları).
 /// 20 P0 kural (`RuleCatalog.All`: Architecture 5, Security 5,
 /// Config/Dependency 5, Legacy 5) + `DockerfileAnalyzer` (3) ve
-/// `TestDiscoveryAnalyzer`'ın (3) ürettiği P1 kurallar = 26 kural.
+/// `TestDiscoveryAnalyzer`'ın (3) ürettiği P1 kurallar + QODR-0121'in
+/// `MaintainabilityAnalyzer` (5), `CiCdAnalyzer` (2) ve
+/// `TestDiscoveryAnalyzer`'a eklenen (2) kuralları = 35 kural.
 /// </summary>
 public static class BuiltInRuleCatalog
 {
@@ -53,6 +55,19 @@ public static class BuiltInRuleCatalog
         // Test (P1)
         new("QD-DOTNET-TEST-001", FindingCategory.Test, FindingSeverity.Medium, "Test projesi bulunamadı."),
         new("QD-DOTNET-TEST-002", FindingCategory.Test, FindingSeverity.Medium, "Public service için karşılık gelen test dosyası bulunamadı."),
+        new("QD-DOTNET-TEST-003", FindingCategory.Test, FindingSeverity.Medium, "Integration test projesi bulunamadı (yalnızca unit test projeleri mevcut)."),
+        new("QD-DOTNET-TEST-004", FindingCategory.Test, FindingSeverity.Medium, "CI pipeline'ında test çalıştırma adımı tespit edilemedi."),
         new("QD-DOTNET-TEST-005", FindingCategory.Test, FindingSeverity.Low, "Test coverage aracı (coverlet vb.) yapılandırılmamış."),
+
+        // Maintainability (QODR-0121)
+        new("QD-DOTNET-QUAL-001", FindingCategory.Maintainability, FindingSeverity.Medium, "Yüksek cyclomatic complexity tespit edildi."),
+        new("QD-DOTNET-QUAL-002", FindingCategory.Maintainability, FindingSeverity.Medium, "Uzun method (long method) tespit edildi."),
+        new("QD-DOTNET-QUAL-003", FindingCategory.Maintainability, FindingSeverity.High, "Tamamen boş catch bloğu tespit edildi."),
+        new("QD-DOTNET-QUAL-004", FindingCategory.Maintainability, FindingSeverity.Medium, "Catch bloğu hatayı ne loglanıyor ne yeniden fırlatılıyor."),
+        new("QD-DOTNET-QUAL-005", FindingCategory.Maintainability, FindingSeverity.Medium, "Blocking async çağrısı tespit edildi."),
+
+        // CI/CD (QODR-0121)
+        new("QD-CICD-001", FindingCategory.DockerCi, FindingSeverity.Medium, "CI pipeline'ında secret-scan adımı tespit edilemedi."),
+        new("QD-CICD-002", FindingCategory.DockerCi, FindingSeverity.Medium, "CI pipeline'ında dependency-scan adımı tespit edilemedi."),
     ];
 }

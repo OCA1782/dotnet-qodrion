@@ -31,6 +31,8 @@ public static class KnownAnalyzerNames
         "SecurityAnalyzer",
         "DockerfileAnalyzer",
         "TestDiscoveryAnalyzer",
+        "MaintainabilityAnalyzer",
+        "CiCdAnalyzer",
     ];
 }
 

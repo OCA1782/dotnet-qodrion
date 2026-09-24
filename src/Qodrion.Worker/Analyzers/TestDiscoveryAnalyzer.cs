@@ -42,6 +42,27 @@ public partial class TestDiscoveryAnalyzer : IAnalyzer
                 findings.Add(CreateFinding("QD-DOTNET-TEST-005", Severity.Low, testProjects[0],
                     "Test coverage aracı (coverlet vb.) yapılandırılmamış."));
             }
+
+            // QODR-0121 — en az bir test projesi var ama hiçbiri integration
+            // test gibi görünmüyor (ad/yol "Integration" içermiyor). Hiç test
+            // projesi yoksa bu kontrol atlanır — TEST-001 zaten o durumu kapsıyor.
+            var hasIntegrationTestProject = testProjects.Any(p =>
+                p.Contains("Integration", StringComparison.OrdinalIgnoreCase));
+            if (!hasIntegrationTestProject)
+            {
+                findings.Add(CreateFinding("QD-DOTNET-TEST-003", Severity.Medium, testProjects[0],
+                    "Integration test projesi bulunamadı (yalnızca unit test projeleri mevcut)."));
+            }
+        }
+
+        // QODR-0121 — CI dosyaları var ama hiçbiri test çalıştırma adımı
+        // içermiyor. Hiç CI dosyası yoksa bu kontrol atlanır (bkz. CiCdAnalyzer'daki
+        // aynı çerçeve: "CI var ama adım eksik", "hiç CI yok" ayrı bir kural değil).
+        var ciConfigFiles = CiConfigFileHelper.FindCiConfigFiles(context.RootPath, ignored);
+        if (ciConfigFiles.Count > 0 && !CiConfigFileHelper.AnyFileContainsAnyMarker(ciConfigFiles, CiConfigFileHelper.TestRunMarkers))
+        {
+            findings.Add(CreateFinding("QD-DOTNET-TEST-004", Severity.Medium, ciConfigFiles[0],
+                "CI pipeline'ında test çalıştırma adımı (dotnet test/vstest) tespit edilemedi."));
         }
 
         var serviceFiles = allFiles

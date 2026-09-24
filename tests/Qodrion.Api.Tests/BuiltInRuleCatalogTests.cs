@@ -25,12 +25,18 @@ public class BuiltInRuleCatalogTests
         // DockerfileAnalyzer (P1, RuleCatalog dışı) — 3
         "QD-DOCKER-SEC-001", "QD-DOCKER-SEC-002", "QD-DOCKER-SEC-003",
 
-        // TestDiscoveryAnalyzer (P1, RuleCatalog dışı) — 3
-        "QD-DOTNET-TEST-001", "QD-DOTNET-TEST-002", "QD-DOTNET-TEST-005",
+        // TestDiscoveryAnalyzer (P1, RuleCatalog dışı) — 5 (QODR-0121: +TEST-003/004)
+        "QD-DOTNET-TEST-001", "QD-DOTNET-TEST-002", "QD-DOTNET-TEST-003", "QD-DOTNET-TEST-004", "QD-DOTNET-TEST-005",
+
+        // MaintainabilityAnalyzer (QODR-0121) — 5
+        "QD-DOTNET-QUAL-001", "QD-DOTNET-QUAL-002", "QD-DOTNET-QUAL-003", "QD-DOTNET-QUAL-004", "QD-DOTNET-QUAL-005",
+
+        // CiCdAnalyzer (QODR-0121) — 2
+        "QD-CICD-001", "QD-CICD-002",
     ];
 
     [Fact]
-    public void All_ContainsExactlyTheExpectedTwentySixRuleIds()
+    public void All_ContainsExactlyTheExpectedThirtyFiveRuleIds()
     {
         var actualRuleIds = BuiltInRuleCatalog.All.Select(r => r.RuleId).ToHashSet();
 
