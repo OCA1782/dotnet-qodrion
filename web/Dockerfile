@@ -18,8 +18,8 @@ RUN sed -i 's/https:/http:/' /etc/apk/repositories \
       update-ca-certificates; \
     fi)
 
-COPY web/package.json web/package-lock.json* ./
-RUN npm install
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
 
 FROM node:20-alpine AS build
 WORKDIR /app
