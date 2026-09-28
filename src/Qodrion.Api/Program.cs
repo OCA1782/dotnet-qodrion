@@ -1,5 +1,7 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -37,6 +39,18 @@ var jwtSecret = jwtSection["Secret"]
     ?? throw new InvalidOperationException("Jwt:Secret configuration is required.");
 var jwtIssuer = jwtSection["Issuer"] ?? "qodrion";
 
+// QODR-0126 — appsettings.json'daki `Jwt:Secret`, bilinen bir placeholder
+// string'idir (`appsettings.Development.json` bunu dev'de override eder).
+// Development DIŞINDA bu placeholder'la (veya yeterince güçlü olmayan bir
+// secret'la) başlatmak, herkesin bildiği bir JWT imzalama key'iyle
+// çalışmak anlamına gelir — fail-fast ile engellenir.
+const string PlaceholderJwtSecret = "REPLACE_WITH_A_STRONG_SECRET_VIA_ENV_VAR_OR_USER_SECRETS";
+if (!builder.Environment.IsDevelopment() && (jwtSecret == PlaceholderJwtSecret || jwtSecret.Length < 32))
+{
+    throw new InvalidOperationException(
+        "Jwt:Secret must be overridden with a strong, unique secret (at least 32 characters) outside the Development environment.");
+}
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -64,6 +78,30 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("WebConsole", policy =>
         policy.WithOrigins(corsAllowedOrigins).AllowAnyHeader().AllowAnyMethod());
+});
+
+// QODR-0128 — `/api/auth/login`'de daha önce hiç brute-force koruması
+// yoktu. IP-bazlı partitioned fixed-window: `AddFixedWindowLimiter`'ın
+// varsayılanı GLOBAL bir pencere paylaştırır (tüm çağıranlar aynı
+// sayaç) — bu yüzden `AddPolicy` + özel bir partition key (IP) kullanılır.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { message = "Too many login attempts. Please try again later." }, cancellationToken);
+    };
+
+    options.AddPolicy("login", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(1),
+            PermitLimit = 5,
+            QueueLimit = 0,
+        }));
 });
 
 builder.Services.AddAuthorizationBuilder()
@@ -132,7 +170,20 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// QODR-0127 — saf bir JSON API olduğundan (hiçbir gömülü/render edilen
+// içerik yok) `default-src 'none'` güvenle uygulanabilir.
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["Content-Security-Policy"] = "default-src 'none'";
+    await next();
+});
+
 app.UseCors("WebConsole");
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

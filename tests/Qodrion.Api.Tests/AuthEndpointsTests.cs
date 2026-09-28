@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Qodrion.Api.Auth;
+using Qodrion.Api.Users;
 using Xunit;
 
 namespace Qodrion.Api.Tests;
@@ -55,6 +57,73 @@ public class AuthEndpointsTests
             new LoginRequest("admin", "WrongPassword!"));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_ForInactiveUser_ReturnsUnauthorized()
+    {
+        // QODR-0125 — AuthEndpoints.cs'in `user.Status != Active` kontrolü
+        // zaten doğruydu ama hiç test edilmemişti.
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/api/setup/first-admin",
+            new FirstAdminSetupRequest("Qodrion Local", "Admin User", "admin", "Str0ngP@ssw0rd!"));
+        var adminLogin = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "Str0ngP@ssw0rd!"));
+        var adminToken = (await adminLogin.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var createResponse = await client.PostAsJsonAsync("/api/users",
+            new CreateUserRequest("Inactive User", "inactive-user", "Str0ngP@ssw0rd!", "Viewer"));
+        var created = await createResponse.Content.ReadFromJsonAsync<UserResponse>();
+
+        var statusResponse = await client.PatchAsJsonAsync($"/api/users/{created!.Id}/status", new UpdateStatusRequest("Inactive"));
+        Assert.Equal(HttpStatusCode.OK, statusResponse.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = null;
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest("inactive-user", "Str0ngP@ssw0rd!"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, loginResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_ExceedingRateLimit_ReturnsTooManyRequests()
+    {
+        // QODR-0128 — `/api/auth/login`e IP-bazlı bir fixed-window rate
+        // limiter (1 dakikada 5 deneme) eklendi.
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/api/setup/first-admin",
+            new FirstAdminSetupRequest("Qodrion Local", "Admin User", "admin", "Str0ngP@ssw0rd!"));
+
+        HttpResponseMessage? lastResponse = null;
+        for (var i = 0; i < 6; i++)
+        {
+            lastResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "WrongPassword!"));
+        }
+
+        Assert.Equal((HttpStatusCode)429, lastResponse!.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_WithinRateLimit_StillWorksNormally()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/api/setup/first-admin",
+            new FirstAdminSetupRequest("Qodrion Local", "Admin User", "admin", "Str0ngP@ssw0rd!"));
+
+        for (var i = 0; i < 3; i++)
+        {
+            var failedAttempt = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "WrongPassword!"));
+            Assert.Equal(HttpStatusCode.Unauthorized, failedAttempt.StatusCode);
+        }
+
+        var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "Str0ngP@ssw0rd!"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]

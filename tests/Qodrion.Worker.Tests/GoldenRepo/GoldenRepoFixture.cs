@@ -12,9 +12,10 @@ namespace Qodrion.Worker.Tests.GoldenRepo;
 /// kuralından (`SEC-001..005`) yalnızca `QD-DOTNET-SEC-001`
 /// (`GitleaksSecretScanner`) bir Worker analyzer'ı tarafından fiilen
 /// üretiliyor; `SEC-002..005` katalogda var ama henüz hiçbir analyzer
-/// tarafından üretilmiyor (bkz. `BuiltInRuleCatalog` üstündeki not: "...
-/// veya RuleCatalog.All içinde tanımlı ama henüz bir analyzer tarafından
-/// üretilmeyen ..."). Bu yüzden Security kategorisindeki 5 ihlal, tek bir
+/// tarafından üretilmiyor (bu fixture QODR-0054'te yazıldığı andaki
+/// gerçeği yansıtıyor — `SEC-002..005` boşluğu daha sonra QODR-0085'te
+/// `SecurityAnalyzer` ile kapatıldı, ama bu golden repo dosya yapısı o
+/// tarihten sonra güncellenmedi). Bu yüzden Security kategorisindeki 5 ihlal, tek bir
 /// kuralın (`SEC-001`) 5 ayrı örneği olarak kurgulanmıştır — 4'ü kendi
 /// başına izole dosyalarda, 1'i ConfigDependency'nin `CONFIG-003`
 /// (JSON `"ApiKey": "..."`) dosyasının doğal, kasıtlı olarak kabul

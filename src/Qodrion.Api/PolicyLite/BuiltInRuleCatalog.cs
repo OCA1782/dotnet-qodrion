@@ -5,15 +5,16 @@ namespace Qodrion.Api.PolicyLite;
 public record BuiltInRule(string RuleId, FindingCategory Category, FindingSeverity Severity, string Title);
 
 /// <summary>
-/// `Qodrion.Worker`'daki analyzer'ların ürettiği (veya `RuleCatalog.All`
-/// içinde tanımlı ama henüz bir analyzer tarafından üretilmeyen) tüm
-/// `RuleId`'lerin Api'ye ait bağımsız bir kopyası — Api, Worker'a
-/// referans vermez (proje ayrımı ilkesi, bkz. QODR-0008/0012 kararları).
-/// 20 P0 kural (`RuleCatalog.All`: Architecture 5, Security 5,
-/// Config/Dependency 5, Legacy 5) + `DockerfileAnalyzer` (3) ve
-/// `TestDiscoveryAnalyzer`'ın (3) ürettiği P1 kurallar + QODR-0121'in
-/// `MaintainabilityAnalyzer` (5), `CiCdAnalyzer` (2) ve
-/// `TestDiscoveryAnalyzer`'a eklenen (2) kuralları = 35 kural.
+/// `Qodrion.Worker`'daki analyzer'ların ürettiği tüm `RuleId`'lerin
+/// Api'ye ait bağımsız bir kopyası — Api, Worker'a referans vermez
+/// (proje ayrımı ilkesi, bkz. QODR-0008/0012 kararları).
+/// 20 P0 kural (Architecture 5, Security 5, Config/Dependency 5,
+/// Legacy 5) + `DockerfileAnalyzer` (3) ve `TestDiscoveryAnalyzer`'ın
+/// (3) ürettiği P1 kurallar + QODR-0121'in `MaintainabilityAnalyzer`
+/// (5), `CiCdAnalyzer` (2) ve `TestDiscoveryAnalyzer`'a eklenen (2)
+/// kuralları = 35 kural. (QODR-0124 — Worker'ın kendi `RuleCatalog.cs`'i,
+/// bu listeyi tamamen yerinden ettiğinden ve hiçbir üretim kod yolu
+/// tarafından kullanılmadığından ölü kod olarak kaldırıldı.)
 /// </summary>
 public static class BuiltInRuleCatalog
 {

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Data;
@@ -71,7 +72,7 @@ public static class AuthEndpoints
 
             var token = tokenService.CreateToken(user);
             return Results.Ok(new LoginResponse(token, user.Username, user.Role.ToString()));
-        });
+        }).RequireRateLimiting("login");
 
         group.MapPost("/auth/logout", () => Results.Ok(new { message = "Logged out." }))
             .RequireAuthorization();
