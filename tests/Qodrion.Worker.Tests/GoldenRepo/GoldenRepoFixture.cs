@@ -32,14 +32,28 @@ namespace Qodrion.Worker.Tests.GoldenRepo;
 /// Benzer şekilde DockerCi'de yalnızca 3 benzersiz `RuleId` (`DOCKER-SEC-
 /// 001..003`) olduğundan, 5 ihlale ulaşmak için 3 ayrı Dockerfile
 /// üzerinden kural tekrarı kullanılır (bkz. <see cref="ExpectedFindingCounts"/>).
+///
+/// QODR-0135 — QODR-0121'in eklediği 9 kural (`QD-DOTNET-QUAL-001..005`,
+/// `QD-CICD-001/002`, `QD-DOTNET-TEST-003/004`) için de ihlal dosyaları
+/// eklendi. `QD-DOTNET-TEST-003`'ü tetiklemek YAPISAL olarak "en az bir
+/// test projesi var" durumunu gerektirdiğinden (bkz.
+/// `TestDiscoveryAnalyzer`), bu da `QD-DOTNET-TEST-001`'i ("test projesi
+/// yok") doğal olarak ortadan kaldırıyor — ikisi karşılıklı dışlayıcı.
+/// Yeni test projesi `coverlet.collector` içeriyor ki `QD-DOTNET-TEST-005`
+/// yanlışlıkla tetiklenmesin. `QD-DOTNET-SEC-002..005` ve
+/// `QD-DOTNET-DEP-003` (katalogda bile yok, opt-in canlı OSV.dev
+/// sorgusuna bağlı) bilinçli olarak bu fixture'ın kapsamı dışında kaldı
+/// (QODR-0054'ten beri bilinen, ayrı bir sınırlama).
 /// </summary>
 public static class GoldenRepoFixture
 {
     /// <summary>
     /// Beklenen bulgu manifesti: her `RuleId` için kaç örnek üretilmesi
-    /// gerektiği. Toplam = 30 (6 kategori x 5). Precision harness'i
-    /// (<c>GoldenRepoPrecisionTests</c>) hem bu tam sayı eşleşmesini hem
-    /// de Critical/High alt kümesindeki precision'ı doğrular.
+    /// gerektiği. Toplam = 38 (orijinal 30 - 1 [TEST-001 kaldırıldı,
+    /// TEST-003 ile karşılıklı dışlayıcı] + 9 [QODR-0121'in yeni
+    /// kuralları]). Precision harness'i (<c>GoldenRepoPrecisionTests</c>)
+    /// hem bu tam sayı eşleşmesini hem de Critical/High alt kümesindeki
+    /// precision'ı doğrular.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, int> ExpectedFindingCounts = new Dictionary<string, int>
     {
@@ -72,12 +86,25 @@ public static class GoldenRepoFixture
         ["QD-DOCKER-SEC-002"] = 2,
         ["QD-DOCKER-SEC-003"] = 2,
 
-        // Test (5) — TestDiscoveryAnalyzer (repo-wide TEST-001 + 4x TEST-002)
-        ["QD-DOTNET-TEST-001"] = 1,
+        // Test (3) — TestDiscoveryAnalyzer (4x TEST-002 + TEST-003 + TEST-004;
+        // TEST-001 ve TEST-005 bilinçli olarak YOK, bkz. sınıf üstü not)
         ["QD-DOTNET-TEST-002"] = 4,
+        ["QD-DOTNET-TEST-003"] = 1,
+        ["QD-DOTNET-TEST-004"] = 1,
+
+        // Maintainability (5, QODR-0121/0135) — MaintainabilityAnalyzer
+        ["QD-DOTNET-QUAL-001"] = 1,
+        ["QD-DOTNET-QUAL-002"] = 1,
+        ["QD-DOTNET-QUAL-003"] = 1,
+        ["QD-DOTNET-QUAL-004"] = 1,
+        ["QD-DOTNET-QUAL-005"] = 1,
+
+        // CI/CD (2, QODR-0121/0135) — CiCdAnalyzer
+        ["QD-CICD-001"] = 1,
+        ["QD-CICD-002"] = 1,
     };
 
-    public const int TotalExpectedFindings = 30;
+    public const int TotalExpectedFindings = 38;
 
     /// <summary>Geçici bir dizinde golden repo fixture'ını oluşturur. Çağıran taraf dizini silmelidir.</summary>
     public static async Task<string> BuildAsync()
@@ -227,7 +254,7 @@ public static class GoldenRepoFixture
         await WriteAsync(root, "worker/Dockerfile", "FROM python:latest\nUSER app\n");
         await WriteAsync(root, "agent/Dockerfile", "FROM alpine\nUSER app\nHEALTHCHECK CMD echo ok\n");
 
-        // --- Test (5) — repo-wide TEST-001 (test projesi yok) + 4x TEST-002 ---
+        // --- Test (6) — 4x TEST-002 + TEST-003 (aşağıdaki test projesinden) + TEST-004 (CI dosyasından) ---
         await WriteAsync(root, "OrderService.cs", """
             namespace GoldenRepo.Services;
 
@@ -258,6 +285,115 @@ public static class GoldenRepoFixture
             public class ShippingService
             {
                 public void Dispatch() { }
+            }
+            """);
+
+        // --- Test (devam) — TEST-003: bir test projesi var ama "Integration"
+        // adında değil (coverlet.collector dahil, TEST-005 tetiklenmesin diye) ---
+        await WriteAsync(root, "Tests/GoldenRepo.Tests.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="xunit" Version="2.9.0" />
+                <PackageReference Include="coverlet.collector" Version="6.0.0" />
+              </ItemGroup>
+            </Project>
+            """);
+
+        // --- CI/CD (2) + Test (devam, TEST-004) — tek bir CI dosyası, secret-scan/
+        // dependency-scan/test-run adımlarının HİÇBİRİNİ içermiyor ---
+        await WriteAsync(root, ".github/workflows/build.yml", """
+            name: build
+            on: [push]
+            jobs:
+              build:
+                runs-on: ubuntu-latest
+                steps:
+                  - run: dotnet build
+            """);
+
+        // --- Maintainability (5) — MaintainabilityAnalyzer ---
+        await WriteAsync(root, "Maintainability/ComplexCalculator.cs", """
+            namespace GoldenRepo.Maintainability;
+
+            public class ComplexCalculator
+            {
+                public int Compute(int x)
+                {
+                    int y = 0;
+                    if (x == 0) { y += 1; }
+                    if (x == 1) { y += 1; }
+                    if (x == 2) { y += 1; }
+                    if (x == 3) { y += 1; }
+                    if (x == 4) { y += 1; }
+                    if (x == 5) { y += 1; }
+                    if (x == 6) { y += 1; }
+                    if (x == 7) { y += 1; }
+                    if (x == 8) { y += 1; }
+                    if (x == 9) { y += 1; }
+                    if (x == 10) { y += 1; }
+                    if (x == 11) { y += 1; }
+                    return y;
+                }
+            }
+            """);
+
+        await WriteAsync(root, "Maintainability/LongMethodProcessor.cs",
+            "namespace GoldenRepo.Maintainability;\n\n" +
+            "public class LongMethodProcessor\n{\n" +
+            "    public void Process()\n    {\n" +
+            string.Concat(Enumerable.Range(0, 85).Select(i => $"        var v{i} = {i};\n")) +
+            "    }\n}\n");
+
+        await WriteAsync(root, "Maintainability/ErrorSwallower.cs", """
+            namespace GoldenRepo.Maintainability;
+
+            public class ErrorSwallower
+            {
+                private bool _failed;
+
+                public void RunSilently()
+                {
+                    try
+                    {
+                        DoWork();
+                    }
+                    catch (System.Exception)
+                    {
+                    }
+                }
+
+                public void RunWithoutLoggingOrRethrow()
+                {
+                    try
+                    {
+                        DoWork();
+                    }
+                    catch (System.Exception)
+                    {
+                        _failed = true;
+                    }
+                }
+
+                private void DoWork() { }
+            }
+            """);
+
+        await WriteAsync(root, "Maintainability/BlockingAsyncCaller.cs", """
+            namespace GoldenRepo.Maintainability;
+
+            public class BlockingAsyncCaller
+            {
+                public int RunBlocking()
+                {
+                    var task = ComputeAsync();
+                    return task.Result;
+                }
+
+                private System.Threading.Tasks.Task<int> ComputeAsync() =>
+                    System.Threading.Tasks.Task.FromResult(1);
             }
             """);
 
