@@ -14,9 +14,16 @@ repoda tutulur:
 
 ## Durum
 
-**Sprint 0 (proje altyapısı) tamamlandı.** Bkz. `QODR-0002` görev/session
-kayıtları (dokümantasyon reposunda) doğrulanan/doğrulanamayan kontroller
-için.
+**MVP (Sprint 0-8) + post-MVP sertleştirme turları tamamlandı** (bkz.
+`QODR-0001`-`QODR-0135` görev/session kayıtları, dokümantasyon
+reposunda). Platform şu an itibarıyla şunları içerir: 10 analyzer / 35
+policy kuralı, incremental (diferansiyel) scan, N-of-M çok onaylı
+governance, AI destekli reasoning (redaction + prompt template +
+response validation), remediation plan/patch-run/dry-run akışı, 3
+formatlı rapor üretimi (Markdown/DOCX/PDF), retention job'ları,
+Break-Glass gate override, login rate limiting ve güvenlik header'ları.
+Güncel çıkış kriteri değerlendirmesi için `docs/qodrion/architecture/
+qodr-0059-mvp-cikis-kriterleri-kontrol-listesi.md`.
 
 ## Klasör yapısı
 
@@ -24,9 +31,11 @@ için.
 .
 ├── Qodrion.slnx
 ├── src/
-│   ├── Qodrion.Api/       (ASP.NET Core, /health endpoint, .NET 10)
-│   └── Qodrion.Worker/    (.NET Worker Service iskeleti)
-├── web/                   (Next.js + TypeScript, App Router)
+│   ├── Qodrion.Api/       (ASP.NET Core Minimal API, .NET 10 LTS)
+│   └── Qodrion.Worker/    (.NET Worker Service — analyzer orchestration, DB-free)
+├── web/                   (Next.js 16 + TypeScript, App Router)
+├── tests/                 (xUnit — Api/Worker/WindowsAgent)
+├── infra/certs/           (opsiyonel kurumsal TLS root sertifikası, bkz. README)
 ├── docker-compose.yml     (postgres, rabbitmq, api, worker, web)
 ├── .env.example
 └── .github/workflows/ci.yml
@@ -34,30 +43,31 @@ için.
 
 ## Yerel geliştirme
 
-### .NET tarafı (bu ortamda doğrulandı)
+### .NET tarafı
 ```
 dotnet build
+dotnet test
 dotnet run --project src/Qodrion.Api   # GET /health -> 200
 ```
 
-### Web (Next.js) — Node.js gerektirir
+### Web (Next.js) — container içinde (host'ta Node.js yok)
 ```
-cd web
-npm install
-npm run dev
+podman compose build web
+podman compose up web
 ```
+Lockfile (`web/package-lock.json`) commit edilmiştir; bağımlılık
+değişikliği sonrası `npm ci` container içinde çalıştırılır (Dockerfile).
 
-### Tüm stack (Docker gerektirir)
+### Tüm stack (Podman/Docker)
 ```
 cp .env.example .env
-docker compose up --build
+podman compose up --build
 ```
 
-> Not: Bu iskelet, Node.js ve Docker'ın kurulu olmadığı bir geliştirme
-> ortamında hazırlanmıştır. `web/` ve `docker-compose.yml` dosyaları
-> standart Next.js/Docker pratiklerine göre elle yazılmış olup bu ortamda
-> çalıştırılıp doğrulanamamıştır — ilk kullanımda yukarıdaki komutlarla
-> doğrulanması önerilir.
+> Bu ortamda host üzerinde Node.js yoktur; tüm npm işlemleri (`npm
+> install`/`ci`/`audit`, build) `podman exec`/`podman compose build`
+> üzerinden container içinde yapılır. Tüm stack (postgres, rabbitmq,
+> api, worker, web) bu oturumda uçtan uca canlı olarak doğrulanmıştır.
 
 ## Hedef teknik mimari (özet)
 
