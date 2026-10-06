@@ -58,6 +58,57 @@ public class LegacyDotNetAnalyzerTests
     }
 
     [Fact]
+    public async Task SdkStyleNet48_SupportedButLegacy_NoEolFinding()
+    {
+        var dir = Directory.CreateTempSubdirectory("qodrion-legacy-");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(dir.FullName, "Legacy.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net48</TargetFramework>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            var findings = await RunScanAsync(dir.FullName);
+
+            Assert.DoesNotContain(findings, f => f.RuleId is "QD-LEGACY-EOL-001" or "QD-LEGACY-EOL-002");
+            Assert.True(LegacyDotNetAnalyzer.HasSupportedButLegacyFramework(dir.FullName));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SdkStyleNet45_ProducesCriticalEolFinding()
+    {
+        var dir = Directory.CreateTempSubdirectory("qodrion-legacy-");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(dir.FullName, "Legacy.csproj"), """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net45</TargetFramework>
+                  </PropertyGroup>
+                </Project>
+                """);
+
+            var findings = await RunScanAsync(dir.FullName);
+
+            var finding = Assert.Single(findings, f => f.RuleId == "QD-LEGACY-EOL-001");
+            Assert.Equal(Severity.Critical, finding.Severity);
+            Assert.False(LegacyDotNetAnalyzer.HasSupportedButLegacyFramework(dir.FullName));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Net10_ModernLts_NoEolFinding()
     {
         var dir = Directory.CreateTempSubdirectory("qodrion-legacy-");

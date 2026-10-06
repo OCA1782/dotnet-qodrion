@@ -33,10 +33,16 @@ public class BuiltInRuleCatalogTests
 
         // CiCdAnalyzer (QODR-0121) — 2
         "QD-CICD-001", "QD-CICD-002",
+
+        // NuGetDependencyAnalyzer'ın canlı OSV.dev sorgusu (QODR-0112) — 1
+        // (QODR-0139'da eklendi: analyzer bunu QODR-0112'den beri üretiyordu
+        // ama katalogda hiç yoktu, bu yüzden Policy Lite üzerinden devre
+        // dışı bırakılamıyordu.)
+        "QD-DOTNET-DEP-003",
     ];
 
     [Fact]
-    public void All_ContainsExactlyTheExpectedThirtyFiveRuleIds()
+    public void All_ContainsExactlyTheExpectedRuleIds()
     {
         var actualRuleIds = BuiltInRuleCatalog.All.Select(r => r.RuleId).ToHashSet();
 

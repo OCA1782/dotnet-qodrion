@@ -12,7 +12,11 @@ public record BuiltInRule(string RuleId, FindingCategory Category, FindingSeveri
 /// Legacy 5) + `DockerfileAnalyzer` (3) ve `TestDiscoveryAnalyzer`'ın
 /// (3) ürettiği P1 kurallar + QODR-0121'in `MaintainabilityAnalyzer`
 /// (5), `CiCdAnalyzer` (2) ve `TestDiscoveryAnalyzer`'a eklenen (2)
-/// kuralları = 35 kural. (QODR-0124 — Worker'ın kendi `RuleCatalog.cs`'i,
+/// kuralları + QODR-0112'nin canlı OSV.dev sorgusunun ürettiği
+/// `QD-DOTNET-DEP-003` (QODR-0139'da eklendi — analyzer QODR-0112'den
+/// beri bu RuleId'yi üretiyordu ama katalogda hiç yoktu, bu yüzden
+/// Policy Lite üzerinden devre dışı bırakılamıyordu) = 36 kural.
+/// (QODR-0124 — Worker'ın kendi `RuleCatalog.cs`'i,
 /// bu listeyi tamamen yerinden ettiğinden ve hiçbir üretim kod yolu
 /// tarafından kullanılmadığından ölü kod olarak kaldırıldı.)
 /// </summary>
@@ -40,6 +44,7 @@ public static class BuiltInRuleCatalog
         new("QD-DOTNET-CONFIG-003", FindingCategory.ConfigDependency, FindingSeverity.Medium, "Secret olması gereken değerin config içine gömülü olduğu tespit edildi."),
         new("QD-DOTNET-DEP-001", FindingCategory.ConfigDependency, FindingSeverity.High, "Outdated NuGet package tespit edildi."),
         new("QD-DOTNET-DEP-002", FindingCategory.ConfigDependency, FindingSeverity.Critical, "Vulnerable NuGet package tespit edildi."),
+        new("QD-DOTNET-DEP-003", FindingCategory.ConfigDependency, FindingSeverity.Critical, "OSV.dev canlı sorgusuna göre bilinen zafiyetli paket tespit edildi."),
 
         // Legacy
         new("QD-LEGACY-EOL-001", FindingCategory.Legacy, FindingSeverity.Critical, "Proje, desteği sona ermiş bir .NET Framework alt sürümünü hedefliyor."),

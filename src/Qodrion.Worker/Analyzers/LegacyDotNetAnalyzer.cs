@@ -39,6 +39,32 @@ public partial class LegacyDotNetAnalyzer : IAnalyzer
         new(StringComparer.OrdinalIgnoreCase) { "v4.6.2", "v4.7", "v4.7.1", "v4.7.2", "v4.8", "v4.8.1" };
 
     /// <summary>
+    /// QODR-0139 — SDK-style `.csproj` (`&lt;Project Sdk="Microsoft.NET.Sdk"&gt;`)
+    /// .NET Framework hedeflerken klasik `&lt;TargetFrameworkVersion&gt;` yerine
+    /// `&lt;TargetFramework&gt;net48&lt;/TargetFramework&gt;` (nokta YOK) sözdizimini
+    /// kullanır — bu, giderek yaygınlaşan modern bir pattern'dir (ToolsVersion
+    /// tabanlı eski formatın yerini alıyor). Bu tablo, bu monikerleri aynı
+    /// klasik versiyon string'lerine eşler ki hem EOL hem "supported-but-legacy"
+    /// sınıflandırması her iki sözdizimi için de aynı şekilde çalışsın.
+    /// </summary>
+    private static readonly Dictionary<string, string> SdkStyleClassicFrameworkMonikers =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["net40"] = "v4.0",
+            ["net45"] = "v4.5",
+            ["net451"] = "v4.5.1",
+            ["net452"] = "v4.5.2",
+            ["net46"] = "v4.6",
+            ["net461"] = "v4.6.1",
+            ["net462"] = "v4.6.2",
+            ["net47"] = "v4.7",
+            ["net471"] = "v4.7.1",
+            ["net472"] = "v4.7.2",
+            ["net48"] = "v4.8",
+            ["net481"] = "v4.8.1",
+        };
+
+    /// <summary>
     /// QODR-0057 — repodaki herhangi bir `.csproj`'un .NET Framework
     /// 4.6.2-4.8.1 hedeflediğini (dolayısıyla Windows Agent build
     /// smoke-test'inin tetiklenmesi gerektiğini) tespit eder.
@@ -68,6 +94,20 @@ public partial class LegacyDotNetAnalyzer : IAnalyzer
             if (!string.IsNullOrWhiteSpace(classicVersion) && SupportedButLegacyClassicFrameworkVersions.Contains(classicVersion))
             {
                 return true;
+            }
+
+            var sdkStyleTargets = doc.Descendants("TargetFramework").Select(e => e.Value)
+                .Concat(doc.Descendants("TargetFrameworks").Select(e => e.Value))
+                .SelectMany(v => v.Split(';'))
+                .Select(v => v.Trim());
+
+            foreach (var target in sdkStyleTargets)
+            {
+                if (SdkStyleClassicFrameworkMonikers.TryGetValue(target, out var mappedVersion)
+                    && SupportedButLegacyClassicFrameworkVersions.Contains(mappedVersion))
+                {
+                    return true;
+                }
             }
         }
 
@@ -158,6 +198,17 @@ public partial class LegacyDotNetAnalyzer : IAnalyzer
 
     private void EvaluateSdkStyleTarget(string target, string file, List<Finding> findings)
     {
+        if (SdkStyleClassicFrameworkMonikers.TryGetValue(target, out var classicVersion))
+        {
+            if (EolClassicFrameworkVersions.Contains(classicVersion))
+            {
+                findings.Add(CreateFinding("QD-LEGACY-EOL-001", Severity.Critical, file,
+                    $"Proje, desteği sona ermiş .NET Framework {classicVersion} ({target}) sürümünü hedefliyor."));
+            }
+
+            return;
+        }
+
         var netMatch = NetVersionPattern().Match(target);
         var coreAppMatch = NetCoreAppVersionPattern().Match(target);
 
