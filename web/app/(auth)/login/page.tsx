@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ShieldCheck } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -112,17 +113,24 @@ export default function LoginPage() {
 
   if (checkingStatus) {
     return (
-      <main className="mx-auto mt-24 max-w-sm px-6">
+      <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 px-6">
         <Skeleton className="h-8 w-32" />
       </main>
     );
   }
 
   return (
-    <main className="mx-auto mt-24 max-w-sm px-6">
-      <h1 className="mb-4 text-center text-2xl font-semibold">Qodrion</h1>
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 px-6">
+      <div className="w-full max-w-sm animate-in fade-in zoom-in-95 duration-300">
+        <div className="mb-6 flex flex-col items-center gap-3">
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-elevated">
+            <ShieldCheck className="size-6" />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Qodrion</h1>
+          <p className="text-sm text-muted-foreground">Software governance for AI-era engineering</p>
+        </div>
 
-      <Card>
+        <Card>
         <CardHeader>
           <CardTitle>
             {mode === "setup" ? "İlk Admin Kurulumu" : mode === "signup" ? "Yeni Organizasyon Oluştur" : "Giriş Yap"}
@@ -248,7 +256,8 @@ export default function LoginPage() {
             </form>
           )}
         </CardContent>
-      </Card>
+        </Card>
+      </div>
     </main>
   );
 }

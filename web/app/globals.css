@@ -3,47 +3,66 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * QODR-0142 — Kurumsal/profesyonel/dinamik marka kimliği: nötr gri
+ * skala yerine hafif soğuk (mavi-mor) bir temel ton + canlı bir indigo
+ * marka rengi (primary) + semantik durum renkleri (success/warning
+ * zaten Tailwind'in amber/emerald/red aileleri üzerinden component
+ * seviyesinde kullanılıyor — burada yalnızca marka/nötr temel tanımlı).
+ */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --radius: 0.75rem;
+  --background: oklch(0.99 0.002 260);
+  --foreground: oklch(0.2 0.02 265);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.2 0.02 265);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --popover-foreground: oklch(0.2 0.02 265);
+  --primary: oklch(0.47 0.17 264);
+  --primary-foreground: oklch(0.98 0.005 260);
+  --secondary: oklch(0.96 0.008 260);
+  --secondary-foreground: oklch(0.28 0.03 265);
+  --muted: oklch(0.96 0.008 260);
+  --muted-foreground: oklch(0.5 0.02 265);
+  --accent: oklch(0.94 0.03 264);
+  --accent-foreground: oklch(0.33 0.1 264);
+  --destructive: oklch(0.577 0.225 27.325);
+  --success: oklch(0.6 0.15 155);
+  --success-foreground: oklch(0.98 0.01 155);
+  --border: oklch(0.91 0.008 260);
+  --input: oklch(0.91 0.008 260);
+  --ring: oklch(0.47 0.17 264 / 0.5);
+  --sidebar: oklch(0.15 0.025 265);
+  --sidebar-foreground: oklch(0.93 0.01 260);
+  --sidebar-muted: oklch(0.65 0.02 260);
+  --sidebar-accent: oklch(0.47 0.17 264);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.17 0.015 265);
+  --foreground: oklch(0.96 0.005 260);
+  --card: oklch(0.22 0.018 265);
+  --card-foreground: oklch(0.96 0.005 260);
+  --popover: oklch(0.22 0.018 265);
+  --popover-foreground: oklch(0.96 0.005 260);
+  --primary: oklch(0.72 0.14 264);
+  --primary-foreground: oklch(0.17 0.02 265);
+  --secondary: oklch(0.28 0.02 265);
+  --secondary-foreground: oklch(0.96 0.005 260);
+  --muted: oklch(0.28 0.02 265);
+  --muted-foreground: oklch(0.68 0.015 260);
+  --accent: oklch(0.32 0.04 264);
+  --accent-foreground: oklch(0.9 0.02 260);
   --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.7 0.15 155);
+  --success-foreground: oklch(0.17 0.02 155);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --ring: oklch(0.72 0.14 264 / 0.5);
+  --sidebar: oklch(0.12 0.02 265);
+  --sidebar-foreground: oklch(0.9 0.01 260);
+  --sidebar-muted: oklch(0.6 0.02 260);
+  --sidebar-accent: oklch(0.72 0.14 264);
 }
 
 @theme inline {
@@ -62,9 +81,17 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --font-sans:
+    ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -77,5 +104,14 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01";
+  }
+}
+
+@layer utilities {
+  .shadow-elevated {
+    box-shadow:
+      0 1px 2px 0 rgb(0 0 0 / 0.04),
+      0 4px 12px -2px rgb(30 41 82 / 0.08);
   }
 }

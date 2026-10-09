@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { CheckCircle2, FolderGit2, Loader2 } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatTile } from "@/components/ui/stat-tile";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { LastScanCell } from "@/components/projects/last-scan-cell";
 import { clearToken } from "@/lib/auth";
@@ -41,16 +43,35 @@ export default function ProjectListPage() {
 
   const canCreateProject = currentUser.data?.ok && canManageProjects(currentUser.data.data?.role);
 
+  const readyCount = projects.filter((p) => p.techStackJson).length;
+  const processingCount = projects.length - readyCount;
+
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-5xl">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Projeler</h1>
+        <div className="flex items-center gap-3">
+          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <FolderGit2 className="size-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Projeler</h1>
+            <p className="text-sm text-muted-foreground">Taranan .NET kod tabanlarınızın tamamı</p>
+          </div>
+        </div>
         {canCreateProject && (
           <Button asChild>
             <Link href="/projects/new">+ Yeni Proje</Link>
           </Button>
         )}
       </div>
+
+      {projects.length > 0 && (
+        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatTile label="Toplam Proje" value={projects.length} icon={FolderGit2} tone="primary" />
+          <StatTile label="Hazır" value={readyCount} icon={CheckCircle2} tone="success" />
+          <StatTile label="İşleniyor" value={processingCount} icon={Loader2} tone="warning" />
+        </div>
+      )}
 
       <GuideBanner>
         <p>

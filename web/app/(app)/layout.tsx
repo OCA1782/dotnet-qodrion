@@ -1,12 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import {
+  FolderGit2,
+  LogOut,
+  ScrollText,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clearToken, getToken } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { canAccessSettings, isAdminOrApprover } from "@/lib/roles";
 
@@ -18,8 +26,16 @@ import { canAccessSettings, isAdminOrApprover } from "@/lib/roles";
  * yönlendirme. Bu, yalnızca korumalı route group'u (`(app)`) kapsar —
  * `(auth)/login` guard'sızdır.
  */
+const NAV_ITEMS = [
+  { href: "/", label: "Projeler", icon: FolderGit2, match: (p: string) => p === "/" || p.startsWith("/projects") || p.startsWith("/scans") || p.startsWith("/remediation-plans") },
+  { href: "/audit-logs", label: "Audit Log", icon: ScrollText, requiresAuditAccess: true, match: (p: string) => p.startsWith("/audit-logs") },
+  { href: "/prompt-runs", label: "AI Geçmişi", icon: Sparkles, requiresAuditAccess: true, match: (p: string) => p.startsWith("/prompt-runs") },
+  { href: "/settings", label: "Settings", icon: SettingsIcon, requiresSettingsAccess: true, match: (p: string) => p.startsWith("/settings") },
+];
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [checked, setChecked] = useState(false);
   const currentUser = useCurrentUser();
 
@@ -38,7 +54,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (!checked) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <Skeleton className="h-8 w-32" />
       </div>
     );
@@ -48,61 +64,72 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const canViewAuditLogs = isAdminOrApprover(user?.role);
   const canViewSettings = canAccessSettings(user?.role);
 
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (item.requiresAuditAccess) return canViewAuditLogs;
+    if (item.requiresSettingsAccess) return canViewSettings;
+    return true;
+  });
+
   return (
     <div className="flex min-h-screen">
-      <aside className="w-56 shrink-0 border-r bg-muted/30 p-4">
-        <div className="mb-6 text-lg font-semibold">Qodrion</div>
-        <nav className="flex flex-col gap-1">
-          <Link
-            href="/"
-            className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-          >
-            Projeler
-          </Link>
-          {canViewAuditLogs && (
-            <Link
-              href="/audit-logs"
-              className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-            >
-              Audit Log
-            </Link>
-          )}
-          {canViewAuditLogs && (
-            <Link
-              href="/prompt-runs"
-              className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-            >
-              AI Geçmişi
-            </Link>
-          )}
-          {canViewSettings && (
-            <Link
-              href="/settings"
-              className="rounded-md px-3 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-            >
-              Settings
-            </Link>
-          )}
+      <aside className="flex w-60 shrink-0 flex-col bg-sidebar px-4 py-5 text-sidebar-foreground">
+        <div className="mb-8 flex items-center gap-2 px-2">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-sidebar-accent text-white shadow-sm">
+            <ShieldCheck className="size-4.5" />
+          </div>
+          <span className="text-base font-semibold tracking-tight text-white">Qodrion</span>
+        </div>
+
+        <nav className="flex flex-1 flex-col gap-1">
+          {visibleNavItems.map((item) => {
+            const active = item.match(pathname);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-sidebar-accent text-white shadow-sm"
+                    : "text-sidebar-muted hover:bg-white/5 hover:text-sidebar-foreground",
+                )}
+              >
+                <Icon className="size-4 shrink-0" />
+                {item.label}
+              </Link>
+            );
+          })}
         </nav>
+
+        <div className="mt-auto border-t border-white/10 pt-4">
+          <div className="flex items-center justify-between px-2">
+            <div className="min-w-0">
+              {user ? (
+                <>
+                  <p className="truncate text-sm font-medium text-white">{user.displayName}</p>
+                  <p className="text-xs text-sidebar-muted">{user.role}</p>
+                </>
+              ) : (
+                <Skeleton className="h-4 w-20 bg-white/10" />
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Çıkış Yap"
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-sidebar-muted transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <LogOut className="size-4" />
+            </button>
+          </div>
+        </div>
       </aside>
 
-      <div className="flex min-h-screen flex-1 flex-col">
-        <header className="flex items-center justify-between border-b px-6 py-3">
-          <div className="text-sm text-muted-foreground">
-            {user ? (
-              <span>
-                {user.displayName} <span className="text-xs">({user.role})</span>
-              </span>
-            ) : (
-              <Skeleton className="h-4 w-24" />
-            )}
-          </div>
-          <Button variant="outline" size="sm" onClick={handleLogout}>
-            Çıkış Yap
-          </Button>
-        </header>
-
-        <main className="flex-1 p-6">{children}</main>
+      <div className="flex min-h-screen flex-1 flex-col bg-muted/40">
+        <main className="flex-1 p-6 md:p-8">
+          <div className="animate-in fade-in slide-in-from-bottom-1 duration-300">{children}</div>
+        </main>
       </div>
     </div>
   );
