@@ -48,9 +48,9 @@ export default function ProjectListPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+      <div className="mb-8 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary/25 to-primary/5 text-primary shadow-sm">
             <FolderGit2 className="size-5" />
           </div>
           <div>
@@ -59,14 +59,14 @@ export default function ProjectListPage() {
           </div>
         </div>
         {canCreateProject && (
-          <Button asChild>
+          <Button asChild size="lg" className="shadow-md shadow-primary/20">
             <Link href="/projects/new">+ Yeni Proje</Link>
           </Button>
         )}
       </div>
 
       {projects.length > 0 && (
-        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatTile label="Toplam Proje" value={projects.length} icon={FolderGit2} tone="primary" />
           <StatTile label="Hazır" value={readyCount} icon={CheckCircle2} tone="success" />
           <StatTile label="İşleniyor" value={processingCount} icon={Loader2} tone="warning" />

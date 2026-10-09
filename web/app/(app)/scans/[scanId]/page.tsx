@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use } from "react";
+import { ScanLine } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -62,8 +63,13 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Scan Sonucu</h1>
+      <div className="mb-8 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary/25 to-primary/5 text-primary shadow-sm">
+            <ScanLine className="size-5" />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Scan Sonucu</h1>
+        </div>
         <Badge variant={scan.status === "Failed" ? "destructive" : "secondary"}>{scan.status}</Badge>
       </div>
 
@@ -146,7 +152,7 @@ function ModernizationRoadmapSection({ scanId }: { scanId: string }) {
   }
 
   return (
-    <Card className="mt-4">
+    <Card className="mt-6">
       <CardHeader>
         <CardTitle className="inline-flex items-center gap-1">
           Modernization Roadmap
@@ -165,7 +171,7 @@ function ReportSection({ scanId }: { scanId: string }) {
   const canManage = Boolean(currentUser.data?.ok && canManageProjects(currentUser.data.data?.role));
 
   return (
-    <Card className="mt-4">
+    <Card className="mt-6">
       <CardHeader>
         <CardTitle className="inline-flex items-center gap-1">
           Rapor

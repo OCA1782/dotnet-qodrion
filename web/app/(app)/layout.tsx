@@ -72,15 +72,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="flex w-60 shrink-0 flex-col bg-sidebar px-4 py-5 text-sidebar-foreground">
-        <div className="mb-8 flex items-center gap-2 px-2">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-sidebar-accent text-white shadow-sm">
-            <ShieldCheck className="size-4.5" />
+      <aside className="relative flex w-64 shrink-0 flex-col overflow-hidden bg-gradient-to-b from-sidebar via-sidebar to-[oklch(0.1_0.025_265)] px-4 py-6 text-sidebar-foreground">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-24 -left-20 size-64 rounded-full bg-sidebar-accent/20 blur-3xl"
+        />
+
+        <div className="relative mb-10 flex items-center gap-2.5 px-2">
+          <div className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-sidebar-accent to-indigo-400 text-white shadow-lg shadow-sidebar-accent/30">
+            <ShieldCheck className="size-5" />
           </div>
-          <span className="text-base font-semibold tracking-tight text-white">Qodrion</span>
+          <span className="text-lg font-semibold tracking-tight text-white">Qodrion</span>
         </div>
 
-        <nav className="flex flex-1 flex-col gap-1">
+        <nav className="relative flex flex-1 flex-col gap-1">
           {visibleNavItems.map((item) => {
             const active = item.match(pathname);
             const Icon = item.icon;
@@ -89,20 +94,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  "group flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150",
                   active
-                    ? "bg-sidebar-accent text-white shadow-sm"
-                    : "text-sidebar-muted hover:bg-white/5 hover:text-sidebar-foreground",
+                    ? "bg-gradient-to-r from-sidebar-accent to-sidebar-accent/80 text-white shadow-md shadow-sidebar-accent/25"
+                    : "text-sidebar-muted hover:translate-x-0.5 hover:bg-white/[0.06] hover:text-sidebar-foreground",
                 )}
               >
-                <Icon className="size-4 shrink-0" />
+                <Icon className={cn("size-4 shrink-0 transition-transform", !active && "group-hover:scale-110")} />
                 {item.label}
               </Link>
             );
           })}
         </nav>
 
-        <div className="mt-auto border-t border-white/10 pt-4">
+        <div className="relative mt-auto border-t border-white/10 pt-4">
           <div className="flex items-center justify-between px-2">
             <div className="min-w-0">
               {user ? (
@@ -127,7 +132,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-h-screen flex-1 flex-col bg-muted/40">
-        <main className="flex-1 p-6 md:p-8">
+        <main className="flex-1 p-6 md:p-10 lg:p-12">
           <div className="animate-in fade-in slide-in-from-bottom-1 duration-300">{children}</div>
         </main>
       </div>
