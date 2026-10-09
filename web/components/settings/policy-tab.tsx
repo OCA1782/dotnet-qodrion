@@ -57,14 +57,17 @@ export function PolicyTab() {
 
   return (
     <div className="flex flex-col gap-6">
-      <GuideBanner>
-        <p>
-          Hangi kuralların taramalarda çalışacağını ve hangi policy pack&apos;in aktif olduğunu
-          yönetir. <strong>Admin</strong> değişiklikleri doğrudan uygular. <strong>Reviewer</strong>,
-          değişikliği yalnızca <em>önerebilir</em> — öneri, aşağıdaki &quot;Bekleyen Öneriler&quot;
-          listesinde bir <strong>Admin/Approver</strong>&apos;ın onayını bekler (isteğe bağlı olarak
-          birden fazla onay — N-of-M — istenebilir).
-        </p>
+      <GuideBanner
+        items={[
+          { term: "Admin", description: "Değişiklikleri doğrudan uygular." },
+          {
+            term: "Reviewer",
+            description:
+              "Değişikliği yalnızca önerebilir — öneri \"Bekleyen Öneriler\" listesinde bir Admin/Approver'ın onayını bekler (isteğe bağlı olarak birden fazla onay — N-of-M — istenebilir).",
+          },
+        ]}
+      >
+        <p>Hangi kuralların taramalarda çalışacağını ve hangi policy pack&apos;in aktif olduğunu yönetir.</p>
       </GuideBanner>
 
       <PackManagementSection isAdmin={isAdmin} isReviewer={isReviewer} />

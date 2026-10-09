@@ -118,14 +118,15 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
         </Badge>
       </div>
 
-      <GuideBanner>
-        <p>
-          Bir remediation planı şu akıştan geçer: <strong>PendingApproval</strong> (onay bekliyor) →{" "}
-          <strong>Approved</strong> (onaylandı, dry-run tetiklenebilir) →{" "}
-          <strong>Dry-Run</strong> (gerçek bir git diff üretilir, hiçbir değişiklik otomatik
-          uygulanmaz/commit edilmez) veya <strong>Rejected</strong> (gerekçeyle reddedildi). Üretilen
-          diff&apos;i uygulamak her zaman manuel bir karardır.
-        </p>
+      <GuideBanner
+        items={[
+          { term: "1. PendingApproval", description: "Onay bekliyor." },
+          { term: "2. Approved", description: "Onaylandı; dry-run tetiklenebilir." },
+          { term: "3. Dry-Run", description: "Gerçek bir git diff üretilir — hiçbir değişiklik otomatik uygulanmaz veya commit edilmez." },
+          { term: "veya: Rejected", description: "Gerekçeyle reddedildi." },
+        ]}
+      >
+        <p>Üretilen diff&apos;i uygulamak her zaman manuel bir karardır.</p>
       </GuideBanner>
 
       <Card className="mb-4">

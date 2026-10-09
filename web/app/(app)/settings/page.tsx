@@ -49,15 +49,16 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-5xl">
       <h1 className="mb-6 text-2xl font-semibold">Settings</h1>
 
-      <GuideBanner>
-        <p>
-          <strong>Users</strong>: kullanıcı ekleme/rol/durum yönetimi · <strong>Policy</strong>:
-          hangi kuralların çalışacağı ve N-of-M onaylı değişiklik akışı ·{" "}
-          <strong>Retention</strong>: verilerin ne kadar süre saklandığı ·{" "}
-          <strong>Windows Agent</strong>: yerel .NET Framework build-doğrulama bileşeninin durumu ·{" "}
-          <strong>AI Sağlayıcı</strong>: hangi AI modelinin kullanılacağı. Tüm sekmeler yalnızca Admin
-          rolüne açıktır.
-        </p>
+      <GuideBanner
+        items={[
+          { term: "Users", description: "Kullanıcı ekleme, rol ve durum yönetimi." },
+          { term: "Policy", description: "Hangi kuralların çalışacağı ve N-of-M onaylı değişiklik akışı." },
+          { term: "Retention", description: "Verilerin ne kadar süre saklandığı." },
+          { term: "Windows Agent", description: "Yerel .NET Framework build-doğrulama bileşeninin durumu." },
+          { term: "AI Sağlayıcı", description: "Hangi AI modelinin kullanılacağı." },
+        ]}
+      >
+        <p>Tüm sekmeler yalnızca Admin rolüne açıktır.</p>
       </GuideBanner>
 
       <Tabs defaultValue="users">
