@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  ChevronRight,
   FolderGit2,
   LogOut,
   ScrollText,
@@ -101,37 +102,48 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 )}
               >
                 <Icon className={cn("size-4 shrink-0 transition-transform", !active && "group-hover:scale-110")} />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {active && <ChevronRight className="size-3.5 shrink-0 opacity-80" />}
               </Link>
             );
           })}
         </nav>
 
-        <div className="relative mt-auto border-t border-white/10 pt-4">
-          <div className="flex items-center justify-between px-2">
-            <div className="min-w-0">
+        <div className="relative border-t border-white/10 pt-3 text-center text-xs text-sidebar-muted/70">
+          {user?.displayName ?? ""}
+        </div>
+      </aside>
+
+      <div className="flex min-h-screen flex-1 flex-col bg-muted/40">
+        <header className="flex items-center justify-between border-b bg-card px-6 py-3.5 md:px-10">
+          <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            {visibleNavItems.find((item) => item.match(pathname))?.label ?? "Qodrion"}
+          </span>
+          <div className="flex items-center gap-3">
+            <div className="hidden text-right sm:block">
               {user ? (
                 <>
-                  <p className="truncate text-sm font-medium text-white">{user.displayName}</p>
-                  <p className="text-xs text-sidebar-muted">{user.role}</p>
+                  <p className="text-sm leading-tight font-medium">{user.displayName}</p>
+                  <p className="text-xs leading-tight text-muted-foreground">{user.role}</p>
                 </>
               ) : (
-                <Skeleton className="h-4 w-20 bg-white/10" />
+                <Skeleton className="h-4 w-24" />
               )}
+            </div>
+            <div className="flex size-9 items-center justify-center rounded-full bg-gradient-to-br from-primary to-indigo-400 text-sm font-semibold text-primary-foreground shadow-sm">
+              {user?.displayName?.slice(0, 1).toUpperCase() ?? "?"}
             </div>
             <button
               type="button"
               onClick={handleLogout}
               aria-label="Çıkış Yap"
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-sidebar-muted transition-colors hover:bg-white/10 hover:text-white"
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <LogOut className="size-4" />
             </button>
           </div>
-        </div>
-      </aside>
+        </header>
 
-      <div className="flex min-h-screen flex-1 flex-col bg-muted/40">
         <main className="flex-1 p-6 md:p-10 lg:p-12">
           <div className="animate-in fade-in slide-in-from-bottom-1 duration-300">{children}</div>
         </main>

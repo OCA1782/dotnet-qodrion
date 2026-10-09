@@ -67,9 +67,9 @@ export default function ProjectListPage() {
 
       {projects.length > 0 && (
         <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatTile label="Toplam Proje" value={projects.length} icon={FolderGit2} tone="primary" />
-          <StatTile label="Hazır" value={readyCount} icon={CheckCircle2} tone="success" />
-          <StatTile label="İşleniyor" value={processingCount} icon={Loader2} tone="warning" />
+          <StatTile label="Toplam Proje" value={projects.length} icon={FolderGit2} tone="primary" variant="vivid" />
+          <StatTile label="Hazır" value={readyCount} icon={CheckCircle2} tone="success" variant="vivid" />
+          <StatTile label="İşleniyor" value={processingCount} icon={Loader2} tone="warning" variant="vivid" />
         </div>
       )}
 

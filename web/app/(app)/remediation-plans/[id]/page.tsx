@@ -2,6 +2,7 @@
 
 import { use, useState } from "react";
 import type { FormEvent } from "react";
+import { CircleCheck, Clock3, GitCommitHorizontal, XCircle } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -120,10 +121,14 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
 
       <GuideBanner
         items={[
-          { term: "1. PendingApproval", description: "Onay bekliyor." },
-          { term: "2. Approved", description: "Onaylandı; dry-run tetiklenebilir." },
-          { term: "3. Dry-Run", description: "Gerçek bir git diff üretilir — hiçbir değişiklik otomatik uygulanmaz veya commit edilmez." },
-          { term: "veya: Rejected", description: "Gerekçeyle reddedildi." },
+          { term: "1. PendingApproval", description: "Onay bekliyor.", icon: Clock3 },
+          { term: "2. Approved", description: "Onaylandı; dry-run tetiklenebilir.", icon: CircleCheck },
+          {
+            term: "3. Dry-Run",
+            description: "Gerçek bir git diff üretilir — hiçbir değişiklik otomatik uygulanmaz veya commit edilmez.",
+            icon: GitCommitHorizontal,
+          },
+          { term: "veya: Rejected", description: "Gerekçeyle reddedildi.", icon: XCircle },
         ]}
       >
         <p>Üretilen diff&apos;i uygulamak her zaman manuel bir karardır.</p>

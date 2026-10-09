@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ShieldCheck, UserCog } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -59,11 +60,12 @@ export function PolicyTab() {
     <div className="flex flex-col gap-6">
       <GuideBanner
         items={[
-          { term: "Admin", description: "Değişiklikleri doğrudan uygular." },
+          { term: "Admin", description: "Değişiklikleri doğrudan uygular.", icon: ShieldCheck },
           {
             term: "Reviewer",
             description:
               "Değişikliği yalnızca önerebilir — öneri \"Bekleyen Öneriler\" listesinde bir Admin/Approver'ın onayını bekler (isteğe bağlı olarak birden fazla onay — N-of-M — istenebilir).",
+            icon: UserCog,
           },
         ]}
       >

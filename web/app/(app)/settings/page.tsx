@@ -1,5 +1,7 @@
 "use client";
 
+import { Clock, MonitorCog, Settings as SettingsIcon, Shield, Sparkles, Users } from "lucide-react";
+
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -47,15 +49,20 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <h1 className="mb-6 text-2xl font-semibold">Settings</h1>
+      <div className="mb-8 flex items-center gap-3.5">
+        <div className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary/25 to-primary/5 text-primary shadow-sm">
+          <SettingsIcon className="size-5" />
+        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+      </div>
 
       <GuideBanner
         items={[
-          { term: "Users", description: "Kullanıcı ekleme, rol ve durum yönetimi." },
-          { term: "Policy", description: "Hangi kuralların çalışacağı ve N-of-M onaylı değişiklik akışı." },
-          { term: "Retention", description: "Verilerin ne kadar süre saklandığı." },
-          { term: "Windows Agent", description: "Yerel .NET Framework build-doğrulama bileşeninin durumu." },
-          { term: "AI Sağlayıcı", description: "Hangi AI modelinin kullanılacağı." },
+          { term: "Users", description: "Kullanıcı ekleme, rol ve durum yönetimi.", icon: Users },
+          { term: "Policy", description: "Hangi kuralların çalışacağı ve N-of-M onaylı değişiklik akışı.", icon: Shield },
+          { term: "Retention", description: "Verilerin ne kadar süre saklandığı.", icon: Clock },
+          { term: "Windows Agent", description: "Yerel .NET Framework build-doğrulama bileşeninin durumu.", icon: MonitorCog },
+          { term: "AI Sağlayıcı", description: "Hangi AI modelinin kullanılacağı.", icon: Sparkles },
         ]}
       >
         <p>Tüm sekmeler yalnızca Admin rolüne açıktır.</p>
@@ -63,11 +70,21 @@ export default function SettingsPage() {
 
       <Tabs defaultValue="users">
         <TabsList>
-          <TabsTrigger value="users">Users</TabsTrigger>
-          <TabsTrigger value="policy">Policy</TabsTrigger>
-          <TabsTrigger value="retention">Retention</TabsTrigger>
-          <TabsTrigger value="windows-agent">Windows Agent</TabsTrigger>
-          <TabsTrigger value="ai-provider">AI Sağlayıcı</TabsTrigger>
+          <TabsTrigger value="users">
+            <Users className="size-3.5" /> Users
+          </TabsTrigger>
+          <TabsTrigger value="policy">
+            <Shield className="size-3.5" /> Policy
+          </TabsTrigger>
+          <TabsTrigger value="retention">
+            <Clock className="size-3.5" /> Retention
+          </TabsTrigger>
+          <TabsTrigger value="windows-agent">
+            <MonitorCog className="size-3.5" /> Windows Agent
+          </TabsTrigger>
+          <TabsTrigger value="ai-provider">
+            <Sparkles className="size-3.5" /> AI Sağlayıcı
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="users">
           <UsersTab />
