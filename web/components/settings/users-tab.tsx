@@ -15,11 +15,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { GuideBanner } from "@/components/ui/guide-banner";
+import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { UserResponse } from "@/lib/api";
+
+const ROLE_HINT =
+  "Viewer: yalnızca görüntüler. Reviewer: proje/scan ekleyebilir, bulguları incelemeye alabilir. Approver: bulgu kabul/susturma ve remediation onay/red yetkisi. Admin: tüm Settings sekmeleri dahil her şeye erişir. Reviewer ve Approver, Settings'te yalnızca Policy sekmesini görür.";
 import { useCreateUser, useUpdateUserRole, useUpdateUserStatus, useUsers } from "@/lib/queries/use-users";
 
 const ROLE_OPTIONS = ["Viewer", "Reviewer", "Approver", "Admin"];
@@ -32,6 +37,13 @@ export function UsersTab() {
 
   return (
     <div className="flex flex-col gap-4">
+      <GuideBanner>
+        <p>
+          Bu organizasyondaki tüm kullanıcıları ve rollerini yönetirsiniz. Bir kullanıcıyı silmek
+          yerine <strong>Pasif Et</strong> ile devre dışı bırakabilirsiniz (geçmiş kayıtlar/audit
+          trail bozulmaz).
+        </p>
+      </GuideBanner>
       <div className="flex justify-end">
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
@@ -59,7 +71,12 @@ export function UsersTab() {
                 <TableRow>
                   <TableHead>Ad Soyad</TableHead>
                   <TableHead>Kullanıcı Adı</TableHead>
-                  <TableHead>Rol</TableHead>
+                  <TableHead>
+                    <span className="inline-flex items-center gap-1">
+                      Rol
+                      <InfoHint text={ROLE_HINT} />
+                    </span>
+                  </TableHead>
                   <TableHead>Durum</TableHead>
                   <TableHead>Oluşturulma</TableHead>
                 </TableRow>
@@ -173,7 +190,10 @@ function CreateUserForm({ onSuccess }: { onSuccess: () => void }) {
         <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        Rol
+        <span className="inline-flex items-center gap-1">
+          Rol
+          <InfoHint text={ROLE_HINT} />
+        </span>
         <Select value={role} onValueChange={setRole}>
           <SelectTrigger className="w-full">
             <SelectValue />

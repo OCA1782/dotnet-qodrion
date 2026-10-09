@@ -13,6 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FindingDetailDialog } from "@/components/findings/finding-detail-dialog";
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
+import { GuideBanner } from "@/components/ui/guide-banner";
+import { InfoHint } from "@/components/ui/info-hint";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useScanFindings } from "@/lib/queries/use-findings";
@@ -104,6 +106,15 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
     <div className="mx-auto max-w-5xl">
       <h1 className="mb-6 text-2xl font-semibold">Bulgular</h1>
 
+      <GuideBanner>
+        <p>
+          Bu taramada tespit edilen tüm bulgular aşağıda listelenir. Bir satıra tıklayarak detayını
+          (kanıt, remediation önerisi) görebilirsiniz. Düzeltmek istediğiniz bulguları işaretleyip{" "}
+          <strong>Remediation Planı Oluştur</strong>'a basarak onaya bağlı bir düzeltme planı
+          başlatabilirsiniz.
+        </p>
+      </GuideBanner>
+
       <div className="mb-4 flex flex-wrap gap-3">
         <FilterSelect
           label="Severity"
@@ -159,7 +170,12 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
                   <TableHead>Category</TableHead>
                   <TableHead>Severity</TableHead>
                   <TableHead>Confidence</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>
+                    <span className="inline-flex items-center gap-1">
+                      Status
+                      <InfoHint text="Open: henüz ele alınmadı. InReview: incelemede. AcceptedRisk/Suppressed: bilinçli olarak kabul edilmiş/susturulmuş (gerekçe+son kullanma tarihi zorunlu). Fixed: düzeltildi. Reopened: susturma/kabul süresi dolup tekrar açıldı. FalsePositive: yanlış pozitif olarak işaretlendi." />
+                    </span>
+                  </TableHead>
                   <TableHead>File</TableHead>
                 </TableRow>
               </TableHeader>
@@ -204,6 +220,7 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-1 text-xs text-muted-foreground">
               Gerekli onay
+              <InfoHint text="Bu remediation planının uygulanabilmesi için gereken bağımsız onay sayısı (1-10, varsayılan 1). Birden fazla onay istenirse (N-of-M), plan ancak o kadar farklı yetkili kullanıcı onayladıktan sonra ilerleyebilir — ör. yüksek riskli bir değişiklik için 2 kişinin onayını zorunlu kılabilirsiniz." />
               <Input
                 type="number"
                 min={1}

@@ -1,5 +1,6 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { GateThresholdSection } from "@/components/settings/gate-threshold-section";
+import { GuideBanner } from "@/components/ui/guide-banner";
 
 /**
  * QODR-0069 — dinamik/yapılandırılabilir retention UI'ı kapsam dışı;
@@ -14,6 +15,13 @@ import { GateThresholdSection } from "@/components/settings/gate-threshold-secti
 export function RetentionTab({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="flex flex-col gap-6">
+      <GuideBanner>
+        <p>
+          Qodrion, veriyi gerektiğinden uzun tutmamak için bazı tabloları otomatik olarak
+          temizler. Aşağıda bu sürelere ve Gate (Pass/Warn/Block) eşiklerine dair bilgi bulunur.
+        </p>
+      </GuideBanner>
+
       <Card>
         <CardContent className="py-6 text-sm text-muted-foreground">
           <p>

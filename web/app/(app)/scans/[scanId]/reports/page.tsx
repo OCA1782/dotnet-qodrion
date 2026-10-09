@@ -11,6 +11,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { GenerateReportControl } from "@/components/reports/generate-report-control";
 import { ReportNarrativeControl } from "@/components/scans/report-narrative-control";
+import { GuideBanner } from "@/components/ui/guide-banner";
+import { InfoHint } from "@/components/ui/info-hint";
 import { downloadReport, fetchReportPreview, type ReportPreview, type ReportResponse } from "@/lib/api";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
@@ -32,6 +34,14 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
     <div className="mx-auto max-w-3xl">
       <h1 className="mb-6 text-2xl font-semibold">Rapor Merkezi</h1>
 
+      <GuideBanner>
+        <p>
+          Bu taramanın tüm rapor üretim geçmişini görür, yeni rapor talep eder ve tamamlananları
+          önizler/indirirsiniz. Rapor üretimi arka planda kuyruğa alınır (Queued → Generating →
+          Completed); başarısız olursa <strong>Retry</strong> ile yeniden deneyebilirsiniz.
+        </p>
+      </GuideBanner>
+
       {canManage && (
         <Card className="mb-4">
           <CardHeader>
@@ -46,7 +56,10 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
       {canManage && (
         <Card className="mb-4">
           <CardHeader>
-            <CardTitle>AI Narrative</CardTitle>
+            <CardTitle className="inline-flex items-center gap-1">
+              AI Narrative
+              <InfoHint text="Risk skoru ve bulgulara dayanarak, AI sağlayıcısı üzerinden (redaksiyon uygulanmış metadata ile — gerçek kaynak kod asla gönderilmez) okunabilir bir düz-metin özet üretir. Rapor dosyasından bağımsızdır; yalnızca bu ekranda görüntülenir." />
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <ReportNarrativeControl scanId={scanId} />

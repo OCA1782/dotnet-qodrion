@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GuideBanner } from "@/components/ui/guide-banner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuditLogs } from "@/lib/queries/use-audit-logs";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
@@ -79,6 +80,14 @@ export default function AuditLogPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <h1 className="mb-6 text-2xl font-semibold">Audit Log</h1>
+
+      <GuideBanner>
+        <p>
+          Sistemdeki her kritik aksiyonun (kullanıcı/rol değişikliği, remediation onay/red,
+          dry-run, policy kural değişikliği, Break-Glass override vb.) değiştirilemez (append-only)
+          kaydı burada tutulur. Yalnızca Admin/Approver rolleri bu ekranı görebilir.
+        </p>
+      </GuideBanner>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <FilterSelect

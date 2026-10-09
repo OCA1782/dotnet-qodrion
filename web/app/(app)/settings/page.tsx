@@ -1,6 +1,7 @@
 "use client";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { GuideBanner } from "@/components/ui/guide-banner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AiProviderSection } from "@/components/settings/ai-provider-section";
 import { PolicyTab } from "@/components/settings/policy-tab";
@@ -32,6 +33,13 @@ export default function SettingsPage() {
     return (
       <div className="mx-auto max-w-5xl">
         <h1 className="mb-6 text-2xl font-semibold">Settings — Policy</h1>
+        <GuideBanner>
+          <p>
+            Rolünüz (Reviewer/Approver) yalnızca Policy sekmesine erişebilir — hangi kuralların
+            etkin olduğunu görür, yeni bir policy pack önerebilir veya bekleyen önerileri
+            onaylayabilirsiniz.
+          </p>
+        </GuideBanner>
         <PolicyTab />
       </div>
     );
@@ -40,6 +48,17 @@ export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <h1 className="mb-6 text-2xl font-semibold">Settings</h1>
+
+      <GuideBanner>
+        <p>
+          <strong>Users</strong>: kullanıcı ekleme/rol/durum yönetimi · <strong>Policy</strong>:
+          hangi kuralların çalışacağı ve N-of-M onaylı değişiklik akışı ·{" "}
+          <strong>Retention</strong>: verilerin ne kadar süre saklandığı ·{" "}
+          <strong>Windows Agent</strong>: yerel .NET Framework build-doğrulama bileşeninin durumu ·{" "}
+          <strong>AI Sağlayıcı</strong>: hangi AI modelinin kullanılacağı. Tüm sekmeler yalnızca Admin
+          rolüne açıktır.
+        </p>
+      </GuideBanner>
 
       <Tabs defaultValue="users">
         <TabsList>

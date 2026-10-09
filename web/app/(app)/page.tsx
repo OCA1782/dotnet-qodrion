@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { GuideBanner } from "@/components/ui/guide-banner";
+import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -49,6 +51,15 @@ export default function ProjectListPage() {
           </Button>
         )}
       </div>
+
+      <GuideBanner>
+        <p>
+          Her <strong>proje</strong>, taramak istediğiniz yerel bir .NET kod klasörünü (veya Git
+          working copy&apos;sini) temsil eder. Qodrion local-first çalışır: gerçek dosya yolu ve
+          kaynak kod hiçbir zaman bu makineden dışarı çıkmaz — yalnızca bulgular (dosya adı/satır
+          numarası gibi metadata) saklanır.
+        </p>
+      </GuideBanner>
 
       {projects.length > 0 && (
         <div className="mb-4">
@@ -100,8 +111,18 @@ export default function ProjectListPage() {
                   <TableHead>Ad</TableHead>
                   <TableHead>Domain</TableHead>
                   <TableHead>Kritiklik</TableHead>
-                  <TableHead>Tech Stack</TableHead>
-                  <TableHead>Son Scan</TableHead>
+                  <TableHead>
+                    <span className="inline-flex items-center gap-1">
+                      Tech Stack
+                      <InfoHint text="Proje eklendiğinde arka planda otomatik çalışan bir 'fingerprint' taraması, .csproj/web.config gibi dosyalara bakarak teknoloji yığınını tespit eder. 'İşleniyor...' birkaç saniye sürebilir." />
+                    </span>
+                  </TableHead>
+                  <TableHead>
+                    <span className="inline-flex items-center gap-1">
+                      Son Scan
+                      <InfoHint text="En son tamamlanan taramanın Gate sonucu (Pass/Warn/Block) ve risk skoru. Tıklayınca tüm tarama geçmişine gidersiniz." />
+                    </span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

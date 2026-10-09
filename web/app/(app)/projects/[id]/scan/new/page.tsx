@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { useAvailableAnalyzers, useStartScan } from "@/lib/queries/use-scan";
 
@@ -75,7 +76,10 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
             </label>
 
             <div className="flex flex-col gap-2 text-sm">
-              <span>Analyzer seçimi (boş bırakılırsa tümü çalışır)</span>
+              <span className="inline-flex items-center gap-1">
+                Analyzer seçimi (boş bırakılırsa tümü çalışır)
+                <InfoHint text="Her analyzer belirli bir konuya odaklanır: ör. GitleaksSecretScanner gizli bilgi/şifre arar, LegacyDotNetAnalyzer eski .NET sürümlerini tespit eder, RoslynArchitectureAnalyzer katman ihlallerini bulur. Belirli bir konuya odaklanmak için burada seçim yapabilirsiniz; aksi halde hepsi çalışır." />
+              </span>
               <div className="flex flex-col gap-2 rounded-md border p-3">
                 {availableAnalyzers.isLoading && (
                   <span className="text-muted-foreground text-xs">Yükleniyor...</span>
@@ -93,7 +97,10 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
             </div>
 
             <label className="flex flex-col gap-1 text-sm">
-              Zaman aşımı (saniye, opsiyonel — 10-3600 arası)
+              <span className="inline-flex items-center gap-1">
+                Zaman aşımı (saniye, opsiyonel — 10-3600 arası)
+                <InfoHint text="Tarama bu süreyi aşarsa durdurulur. Boş bırakılırsa varsayılan zaman aşımı kullanılır. Çok büyük repolarda yetersiz kalırsa artırabilirsiniz." />
+              </span>
               <Input
                 type="number"
                 min={10}
@@ -106,7 +113,10 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
 
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={incrementalScan} onCheckedChange={(checked) => setIncrementalScan(checked === true)} />
-              Incremental (değişmemiş dosyaları atla, varsa önceki taramaya göre)
+              <span className="inline-flex items-center gap-1">
+                Incremental (değişmemiş dosyaları atla, varsa önceki taramaya göre)
+                <InfoHint text="Yalnızca bu projenin daha önce tamamlanmış bir taraması varsa ve yalnızca değişen dosyaları yeniden analiz etmek isterseniz işaretleyin — daha hızlı sonuç verir. İlk taramada (referans yoksa) bu seçenek otomatik olarak tam taramaya döner." />
+              </span>
             </label>
 
             {error && (

@@ -3,6 +3,7 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { GuideBanner } from "@/components/ui/guide-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWindowsAgentStatus } from "@/lib/queries/use-windows-agent-status";
 
@@ -37,7 +38,16 @@ export function WindowsAgentTab() {
   const status = statusQuery.data.data;
 
   return (
-    <Card>
+    <div className="flex flex-col gap-4">
+      <GuideBanner>
+        <p>
+          Windows Agent, müşteri ortamında (konteyner değil) yerel olarak çalışan opsiyonel bir
+          bileşendir; eski .NET Framework (4.6.2-4.8.1) projeleri için bir build-doğrulama
+          (smoke-test) sinyali sağlar. Kod içeriği hiçbir zaman bu bağlantı üzerinden taşınmaz.
+          Bağlı değilse, bu özellik sessizce devre dışı kalır — taramanın geri kalanını etkilemez.
+        </p>
+      </GuideBanner>
+      <Card>
       <CardContent className="flex items-center gap-3 py-6">
         <Badge
           variant={status.connected ? "outline" : "secondary"}
@@ -53,6 +63,7 @@ export function WindowsAgentTab() {
           Son görülme: {formatLastSeen(status.lastHeartbeatAtUtc)}
         </span>
       </CardContent>
-    </Card>
+      </Card>
+    </div>
   );
 }

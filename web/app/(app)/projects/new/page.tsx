@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createProject } from "@/lib/api";
@@ -93,7 +94,10 @@ export default function NewProjectPage() {
             </label>
 
             <label className="flex flex-col gap-1 text-sm">
-              Local klasör yolu
+              <span className="inline-flex items-center gap-1">
+                Local klasör yolu
+                <InfoHint text="Taramanın gerçekten çalıştığı Worker servisinin erişebildiği bir klasör yolu olmalı. Bu yol hiçbir zaman veritabanına açık metin olarak yazılmaz; yalnızca bir hash'i saklanır." />
+              </span>
               <Input
                 value={path}
                 onChange={(e) => setPath(e.target.value)}
@@ -103,7 +107,10 @@ export default function NewProjectPage() {
             </label>
 
             <label className="flex flex-col gap-1 text-sm">
-              Domain
+              <span className="inline-flex items-center gap-1">
+                Domain
+                <InfoHint text="Projenin iş alanını sınıflandırır (raporlarda ve filtrelerde görünür). Risk skorunu doğrudan etkilemez — onu etkileyen alan aşağıdaki 'Kritiklik'tir." />
+              </span>
               <Select value={domain} onValueChange={setDomain}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -119,7 +126,10 @@ export default function NewProjectPage() {
             </label>
 
             <label className="flex flex-col gap-1 text-sm">
-              Kritiklik
+              <span className="inline-flex items-center gap-1">
+                Kritiklik
+                <InfoHint text="Risk skorundaki 'Business Criticality' faktörünü doğrudan belirler (Low=25, Normal=50, High=75, Critical=100). Daha kritik bir proje, aynı bulgu için daha yüksek risk skoru alır." />
+              </span>
               <Select value={criticality} onValueChange={setCriticality}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -135,7 +145,10 @@ export default function NewProjectPage() {
             </label>
 
             <label className="flex flex-col gap-1 text-sm">
-              Ignore rules (virgülle ayrılmış)
+              <span className="inline-flex items-center gap-1">
+                Ignore rules (virgülle ayrılmış)
+                <InfoHint text="Tarama sırasında atlanacak klasör/dosya adı parçaları. Varsayılanlar (bin, obj, .git, node_modules, dist) derleme çıktısı ve bağımlılık klasörlerinin yanlışlıkla taranmasını önler." />
+              </span>
               <Input value={ignoreRulesText} onChange={(e) => setIgnoreRulesText(e.target.value)} />
             </label>
 

@@ -12,6 +12,8 @@ import { GateBadge } from "@/components/scans/gate-badge";
 import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
 import { GenerateReportControl } from "@/components/reports/generate-report-control";
 import { ModernizationRoadmapControl } from "@/components/scans/modernization-roadmap-control";
+import { GuideBanner } from "@/components/ui/guide-banner";
+import { InfoHint } from "@/components/ui/info-hint";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useScanFindings } from "@/lib/queries/use-findings";
@@ -64,6 +66,15 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
         <h1 className="text-2xl font-semibold">Scan Sonucu</h1>
         <Badge variant={scan.status === "Failed" ? "destructive" : "secondary"}>{scan.status}</Badge>
       </div>
+
+      <GuideBanner>
+        <p>
+          Bu ekran, bir taramanın ürettiği <strong>risk skorunu</strong>, <strong>bulguları</strong>{" "}
+          ve <strong>rapor/remediation</strong> seçeneklerini bir araya getirir. Devam etmeden önce
+          Risk Skoru kartındaki Gate sonucuna (Pass/Warn/Block) bakın — Block, Critical+Security
+          bulgu varlığında veya skor eşiği aşıldığında otomatik olarak tetiklenir.
+        </p>
+      </GuideBanner>
 
       {IN_PROGRESS_STATUSES.has(scan.status) && (
         <Card>
@@ -137,7 +148,10 @@ function ModernizationRoadmapSection({ scanId }: { scanId: string }) {
   return (
     <Card className="mt-4">
       <CardHeader>
-        <CardTitle>Modernization Roadmap</CardTitle>
+        <CardTitle className="inline-flex items-center gap-1">
+          Modernization Roadmap
+          <InfoHint text="Taramada Legacy kategorisinde bulgu bulunduğunda görünür. Eski .NET sürümü/desen envanterine göre AI destekli, adım adım bir modernizasyon planı önerisi üretir — otomatik uygulanmaz, yalnızca bir öneridir." />
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <ModernizationRoadmapControl scanId={scanId} />
@@ -153,7 +167,10 @@ function ReportSection({ scanId }: { scanId: string }) {
   return (
     <Card className="mt-4">
       <CardHeader>
-        <CardTitle>Rapor</CardTitle>
+        <CardTitle className="inline-flex items-center gap-1">
+          Rapor
+          <InfoHint text="Üretilen rapor; yönetici özeti, risk skoru, en kritik bulgular, quick-win'ler ve remediation önerilerini tek bir belgede toplar. Markdown anında görüntülenebilir; DOCX/PDF üretimi birkaç saniye sürebilir, 'Rapor Merkezi'nden durumunu takip edip indirebilirsiniz." />
+        </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {canManage && <GenerateReportControl scanId={scanId} />}
@@ -187,7 +204,10 @@ function RiskScoreOverview({ scanId }: { scanId: string }) {
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Risk Skoru</CardTitle>
-          <GateBadge gateResult={score.gateResult} overallScore={score.overallScore} />
+          <span className="inline-flex items-center gap-1">
+            <GateBadge gateResult={score.gateResult} overallScore={score.overallScore} />
+            <InfoHint text="Pass (<40): sorun yok. Warn (40-69): dikkat gerekir ama engel değil. Block (≥70, veya skordan bağımsız olarak herhangi bir Critical+Security bulgu varsa): politika ihlali — Settings → Policy → Gate Thresholds'tan tenant bazında eşikler değiştirilebilir." />
+          </span>
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

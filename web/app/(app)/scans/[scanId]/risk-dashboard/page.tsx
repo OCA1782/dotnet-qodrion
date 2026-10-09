@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GateBadge } from "@/components/scans/gate-badge";
 import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
+import { GuideBanner } from "@/components/ui/guide-banner";
+import { InfoHint } from "@/components/ui/info-hint";
 import { isAdminOrApprover } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
@@ -108,6 +110,16 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
     <div className="mx-auto max-w-4xl">
       <h1 className="mb-6 text-2xl font-semibold">Risk Dashboard</h1>
 
+      <GuideBanner>
+        <p>
+          Risk skorunu, kategori/severity dağılımını (heatmap) ve gerekirse bir{" "}
+          <strong>Break-Glass override</strong>'u bir arada görürsünüz. Break-Glass, yalnızca gate
+          Block durumundayken ve Admin/Approver rolündeyken kullanılabilir; gerçek risk skorunu
+          DEĞİŞTİRMEZ, yalnızca denetlenebilir bir istisna kaydı (gerekçe + süre sınırlı) oluşturarak
+          ilerlemenize izin verir.
+        </p>
+      </GuideBanner>
+
       {riskScoreQuery.isLoading && <Skeleton className="h-40 w-full" />}
 
       {riskScoreQuery.data && !riskScoreQuery.data.ok && (
@@ -140,9 +152,12 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
             {riskScore.gateResult === "Block" && !riskScore.isGateOverridden && canOverride && (
               <div className="flex flex-col gap-2 rounded-md border p-3">
                 {!showOverrideForm ? (
-                  <Button size="sm" variant="destructive" className="w-fit" onClick={() => setShowOverrideForm(true)}>
-                    Break-Glass Override
-                  </Button>
+                  <span className="inline-flex w-fit items-center gap-1">
+                    <Button size="sm" variant="destructive" onClick={() => setShowOverrideForm(true)}>
+                      Break-Glass Override
+                    </Button>
+                    <InfoHint text="Acil durumlarda, onaylı bir gerekçeyle Block sonucunu geçici olarak (en fazla 72 saat) aşmanızı sağlar. Bu bir 'hile' değildir: audit log'a SecurityGateBypassed olayı olarak yazılır ve risk skorunun kendisini değiştirmez — yalnızca ilerlemenize izin veren ayrı bir kayıttır." />
+                  </span>
                 ) : (
                   <div className="flex flex-col gap-2">
                     <label className="flex flex-col gap-1 text-sm">
@@ -178,7 +193,10 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
 
       <Card>
         <CardHeader>
-          <CardTitle>Kategori × Severity Heatmap</CardTitle>
+          <CardTitle className="inline-flex items-center gap-1">
+            Kategori × Severity Heatmap
+            <InfoHint text="Her hücre, o kategori+severity kombinasyonundaki bulgu sayısını gösterir. Renk koyulaştıkça (2'den fazla bulgu) o alanda birikme olduğu anlamına gelir — önceliklendirme için hangi kategoride yoğunlaşmanız gerektiğini hızlıca gösterir." />
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {heatmapQuery.isLoading && <Skeleton className="h-64 w-full" />}

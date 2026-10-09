@@ -9,6 +9,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { GuideBanner } from "@/components/ui/guide-banner";
+import { InfoHint } from "@/components/ui/info-hint";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useFlagPromptRunForReview, usePromptRuns } from "@/lib/queries/use-ai";
 import { isAdminOrApprover } from "@/lib/roles";
@@ -52,11 +54,16 @@ export default function PromptRunsPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <h1 className="mb-2 text-2xl font-semibold">AI Geçmişi</h1>
-      <p className="mb-6 text-sm text-muted-foreground">
-        Geçmiş AI çağrılarının denetim kaydı. Gerçek prompt/response metni bilinçli olarak saklanmaz — yalnızca
-        template, model ve hash bilgileri gösterilir.
-      </p>
+      <h1 className="mb-6 text-2xl font-semibold">AI Geçmişi</h1>
+
+      <GuideBanner>
+        <p>
+          Geçmiş AI çağrılarının (Modernization Roadmap, AI Narrative gibi) denetim kaydı. Gerçek
+          prompt/response metni bilinçli olarak <strong>hiç saklanmaz</strong> — AI&apos;a yalnızca
+          redakte edilmiş metadata (RuleId/Severity/dosya yolu gibi) gönderilir; burada yalnızca
+          hangi şablon/modelin kullanıldığı ve hash bilgileri görünür.
+        </p>
+      </GuideBanner>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
@@ -115,8 +122,18 @@ export default function PromptRunsPage() {
                   <TableHead>Template</TableHead>
                   <TableHead>Model</TableHead>
                   <TableHead>Tokens</TableHead>
-                  <TableHead>Redaction</TableHead>
-                  <TableHead>Durum</TableHead>
+                  <TableHead>
+                    <span className="inline-flex items-center gap-1">
+                      Redaction
+                      <InfoHint text="Dış AI sağlayıcısına gönderilmeden önce serbest metin alanlarının (Title/RemediationHint) bir redaction katmanından geçip geçmediğini gösterir — savunma derinliği amacıyla, zaten yalnızca metadata gönderilse bile ikinci bir kontrol katmanıdır." />
+                    </span>
+                  </TableHead>
+                  <TableHead>
+                    <span className="inline-flex items-center gap-1">
+                      Durum
+                      <InfoHint text="NeedsReview: bir Admin/Approver bu çağrıyı manuel incelenmesi gereken olarak işaretledi (ör. şüpheli bir yanıt). Bu durum geri alınamaz; yalnızca ileri yönlü bir bayraktır." />
+                    </span>
+                  </TableHead>
                   <TableHead className="text-right">Aksiyon</TableHead>
                 </TableRow>
               </TableHeader>

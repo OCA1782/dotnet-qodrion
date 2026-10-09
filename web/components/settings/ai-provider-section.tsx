@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -110,7 +111,10 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
                 </Select>
               </label>
               <label className="flex flex-col gap-1 text-sm">
-                Model
+                <span className="inline-flex items-center gap-1">
+                  Model
+                  <InfoHint text="Sağlayıcının API'sinde geçerli, tam model kimliğini yazın (ör. claude-sonnet-5, gpt-5). Hatalı/eski bir model adı, AI özelliklerinin (Modernization Roadmap, AI Narrative) çağrı anında hata vermesine yol açar." />
+                </span>
                 <Input
                   value={model}
                   onChange={(e) => setModel(e.target.value)}

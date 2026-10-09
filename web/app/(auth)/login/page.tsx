@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { GuideBanner } from "@/components/ui/guide-banner";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createTenant, firstAdminSetup, getAuthStatus, login } from "@/lib/api";
@@ -129,7 +130,15 @@ export default function LoginPage() {
         </CardHeader>
         <CardContent>
           {mode === "setup" && (
-            <form onSubmit={handleSetupSubmit} className="flex flex-col gap-3">
+            <>
+              <GuideBanner>
+                <p>
+                  Bu makinede henüz hiç kullanıcı yok. Burada girdiğiniz bilgiler, bu Qodrion
+                  kurulumunun <strong>ilk organizasyonunu</strong> ve <strong>ilk admin kullanıcısını</strong>{" "}
+                  oluşturur — sonradan Settings → Users üzerinden başka kullanıcı ekleyebilirsiniz.
+                </p>
+              </GuideBanner>
+              <form onSubmit={handleSetupSubmit} className="flex flex-col gap-3">
               <label className="flex flex-col gap-1 text-sm">
                 Kurulum adı
                 <Input value={tenantName} onChange={(e) => setTenantName(e.target.value)} required />
@@ -154,11 +163,22 @@ export default function LoginPage() {
               <Button type="submit" disabled={submitting}>
                 {submitting ? "Oluşturuluyor..." : "Admin Oluştur ve Giriş Yap"}
               </Button>
-            </form>
+              </form>
+            </>
           )}
 
           {mode === "signup" && (
-            <form onSubmit={handleSignupSubmit} className="flex flex-col gap-3">
+            <>
+              <GuideBanner>
+                <p>
+                  Her organizasyon (tenant) kendi kullanıcılarına, projelerine ve policy
+                  ayarlarına sahip, birbirinden tamamen izole bir alandır. Burayı yalnızca{" "}
+                  <strong>yeni ve ayrı bir organizasyon</strong> kurmak için kullanın — mevcut bir
+                  hesaba kullanıcı eklemek için organizasyon admin&apos;inin Settings → Users
+                  ekranını kullanması gerekir.
+                </p>
+              </GuideBanner>
+              <form onSubmit={handleSignupSubmit} className="flex flex-col gap-3">
               <label className="flex flex-col gap-1 text-sm">
                 Organizasyon adı
                 <Input value={tenantName} onChange={(e) => setTenantName(e.target.value)} required />
@@ -193,7 +213,8 @@ export default function LoginPage() {
               >
                 Zaten bir hesabın var mı? Giriş yap
               </button>
-            </form>
+              </form>
+            </>
           )}
 
           {mode === "login" && (

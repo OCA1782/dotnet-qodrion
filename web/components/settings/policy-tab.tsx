@@ -6,6 +6,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { GuideBanner } from "@/components/ui/guide-banner";
+import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -55,6 +57,16 @@ export function PolicyTab() {
 
   return (
     <div className="flex flex-col gap-6">
+      <GuideBanner>
+        <p>
+          Hangi kuralların taramalarda çalışacağını ve hangi policy pack&apos;in aktif olduğunu
+          yönetir. <strong>Admin</strong> değişiklikleri doğrudan uygular. <strong>Reviewer</strong>,
+          değişikliği yalnızca <em>önerebilir</em> — öneri, aşağıdaki &quot;Bekleyen Öneriler&quot;
+          listesinde bir <strong>Admin/Approver</strong>&apos;ın onayını bekler (isteğe bağlı olarak
+          birden fazla onay — N-of-M — istenebilir).
+        </p>
+      </GuideBanner>
+
       <PackManagementSection isAdmin={isAdmin} isReviewer={isReviewer} />
 
       <div>
@@ -99,7 +111,12 @@ function RulesTable({
                 <TableHead>Category</TableHead>
                 <TableHead>Severity</TableHead>
                 <TableHead>Title</TableHead>
-                <TableHead>Durum</TableHead>
+                <TableHead>
+                  <span className="inline-flex items-center gap-1">
+                    Durum
+                    <InfoHint text="Disabled bir kural, bundan SONRA tamamlanan taramalarda bulgu üretmeye devam eder ama bu bulgular veritabanına yazılmaz ve risk skoruna dahil edilmez. Geçmiş taramalardaki bulgular geriye dönük silinmez." />
+                  </span>
+                </TableHead>
                 {(isAdmin || isReviewer) && <TableHead className="text-right">Aksiyon</TableHead>}
               </TableRow>
             </TableHeader>
@@ -434,7 +451,10 @@ function PackManagementSection({ isAdmin, isReviewer }: { isAdmin: boolean; isRe
 
       {isAdmin && (
         <div className="flex flex-col gap-2 pt-2">
-          <p className="text-sm font-medium text-muted-foreground">Yeni Pack İçe Aktar</p>
+          <p className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground">
+            Yeni Pack İçe Aktar
+            <InfoHint text="Yerleşik 36 kuralın yanına kendi kurallarınızı eklemek için bir YAML policy pack tanımlayın (ruleId/category/severity/title/enabled alanları). 'Önizle' ile aktif pack'e göre farkı görün, ardından 'İçe Aktar'la kaydedin — içe aktarmak paketi otomatik aktif etmez, ayrıca 'Aktive Et' gerekir." />
+          </p>
           <textarea
             value={yaml}
             onChange={(e) => setYaml(e.target.value)}
@@ -476,7 +496,10 @@ function ChangeRequestsSection({ canReview }: { canReview: boolean }) {
 
   return (
     <div>
-      <h3 className="mb-2 text-sm font-medium text-muted-foreground">Bekleyen Öneriler</h3>
+      <h3 className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground">
+        Bekleyen Öneriler
+        <InfoHint text="Reviewer rolünün önerdiği kural aç/kapa veya pack aktivasyon talepleri burada listelenir. Onaylamak/reddetmek için Admin veya Approver rolü gerekir; birden fazla onay isteniyorsa (N-of-M), öneri gerekli sayıya ulaşana kadar 'Beklemede' kalır." />
+      </h3>
       {query.isLoading ? (
         <Skeleton className="h-24 w-full" />
       ) : !query.data?.ok || !query.data.data ? (

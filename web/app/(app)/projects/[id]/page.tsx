@@ -6,9 +6,11 @@ import { use } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { GuideBanner } from "@/components/ui/guide-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ScanStatusBadge } from "@/components/scans/scan-status-badge";
+import { InfoHint } from "@/components/ui/info-hint";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useProjectScans } from "@/lib/queries/use-project-scans";
@@ -59,6 +61,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         )}
       </div>
 
+      <GuideBanner>
+        <p>
+          <strong>Yeni Scan Başlat</strong>, bu proje için kaynak kodu analiz edip bulgu/risk skoru
+          üreten bir tarama başlatır. Aşağıdaki liste bu projenin geçmiş taramalarını gösterir;
+          herhangi bir satıra tıklayarak o taramanın sonucuna (risk skoru, bulgular, rapor) gidebilirsiniz.
+        </p>
+      </GuideBanner>
+
       <Card>
         <CardHeader>
           <CardTitle>Scan Geçmişi</CardTitle>
@@ -81,7 +91,12 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 <TableRow>
                   <TableHead>Başlatıldı</TableHead>
                   <TableHead>Profil</TableHead>
-                  <TableHead>Durum</TableHead>
+                  <TableHead>
+                    <span className="inline-flex items-center gap-1">
+                      Durum
+                      <InfoHint text="Pass (yeşil): politika ihlali yok. Warn (sarı): dikkat edilmesi gereken bulgular var ama blok değil. Block (kırmızı): Critical+Security gibi ciddi bulgular var. Parantez içindeki sayı 0-100 arası risk skorudur." />
+                    </span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

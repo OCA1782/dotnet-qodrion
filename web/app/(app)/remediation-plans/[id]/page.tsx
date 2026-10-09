@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SeverityBadge } from "@/components/findings/severity-badge";
 import { UnifiedDiffViewer } from "@/components/remediation/unified-diff-viewer";
+import { GuideBanner } from "@/components/ui/guide-banner";
+import { InfoHint } from "@/components/ui/info-hint";
 import { canManageProjects, isAdminOrApprover } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import {
@@ -116,6 +118,16 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
         </Badge>
       </div>
 
+      <GuideBanner>
+        <p>
+          Bir remediation planı şu akıştan geçer: <strong>PendingApproval</strong> (onay bekliyor) →{" "}
+          <strong>Approved</strong> (onaylandı, dry-run tetiklenebilir) →{" "}
+          <strong>Dry-Run</strong> (gerçek bir git diff üretilir, hiçbir değişiklik otomatik
+          uygulanmaz/commit edilmez) veya <strong>Rejected</strong> (gerekçeyle reddedildi). Üretilen
+          diff&apos;i uygulamak her zaman manuel bir karardır.
+        </p>
+      </GuideBanner>
+
       <Card className="mb-4">
         <CardHeader>
           <CardTitle>Bulgular ({findingIds.length})</CardTitle>
@@ -153,7 +165,10 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
       {plan.status === "PendingApproval" && canApprove && (
         <Card className="mb-4">
           <CardHeader>
-            <CardTitle>Onay</CardTitle>
+            <CardTitle className="inline-flex items-center gap-1">
+              Onay
+              <InfoHint text="Yalnızca Admin/Approver rolündeki kullanıcılar onaylayabilir/reddedebilir. Plan birden fazla onay gerektiriyorsa (N-of-M), her onay ayrı bir kullanıcıdan gelmelidir — aynı kişi iki kez onaylayarak sayıyı tamamlayamaz." />
+            </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {plan.requiredApprovalCount > 1 && (
@@ -193,7 +208,10 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
       {plan.status === "Approved" && canManage && (
         <Card className="mb-4">
           <CardHeader>
-            <CardTitle>Dry-Run Tetikle</CardTitle>
+            <CardTitle className="inline-flex items-center gap-1">
+              Dry-Run Tetikle
+              <InfoHint text="Belirttiğiniz yerel klasördeki koda karşı bir 'kuru deneme' çalıştırır: gerçek bir git branch/commit/push YAPILMAZ — yalnızca uygulanabilecek değişikliği gösteren bir unified diff metni üretilir. Diff'i uygulamak tamamen sizin elinizdedir." />
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleTriggerDryRun} className="flex flex-col gap-3">
@@ -240,7 +258,10 @@ function PatchRunViewer({ patchRunId }: { patchRunId: string }) {
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle>Dry-Run Sonucu</CardTitle>
+          <CardTitle className="inline-flex items-center gap-1">
+            Dry-Run Sonucu
+            <InfoHint text="DryRunSucceeded: diff başarıyla üretildi, aşağıda inceleyip isterseniz kendiniz uygulayabilirsiniz. DryRunFailed/Failed: patch şablonu bu kod tabanına uygulanamadı — ayrıntı için hata mesajına bakın." />
+          </CardTitle>
           <Badge
             variant={
               PATCH_RUN_FAILED_STATUSES.has(patchRun.status)
