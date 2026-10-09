@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
@@ -15,10 +16,30 @@ import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useFlagPromptRunForReview, usePromptRuns } from "@/lib/queries/use-ai";
 import { isAdminOrApprover } from "@/lib/roles";
 import type { PromptRunResponse } from "@/lib/api";
+import type { SortDirection } from "@/lib/use-table-controls";
 
 const STATUS_OPTIONS = ["Ok", "NeedsReview"];
 const PAGE_SIZE = 50;
 const ALL = "all";
+
+function promptRunSortValue(run: PromptRunResponse, key: string): string | number {
+  switch (key) {
+    case "createdAtUtc":
+      return new Date(run.createdAtUtc).getTime();
+    case "templateId":
+      return run.templateId;
+    case "model":
+      return run.model;
+    case "tokenCount":
+      return run.tokenCount;
+    case "redactionApplied":
+      return run.redactionApplied ? 1 : 0;
+    case "status":
+      return run.status;
+    default:
+      return "";
+  }
+}
 
 /**
  * QODR-0091 — `PromptRun` entity'sinin kendi doküman yorumu: "Tam
@@ -31,6 +52,17 @@ export default function PromptRunsPage() {
   const currentUser = useCurrentUser();
   const [status, setStatus] = useState(ALL);
   const [skip, setSkip] = useState(0);
+  const [sortKey, setSortKey] = useState<string | undefined>(undefined);
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+
+  function toggleSort(key: string) {
+    if (sortKey === key) {
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDirection("asc");
+    }
+  }
 
   const promptRunsQuery = usePromptRuns({
     status: status === ALL ? undefined : status,
@@ -50,7 +82,18 @@ export default function PromptRunsPage() {
     );
   }
 
-  const promptRuns = promptRunsQuery.data?.ok ? (promptRunsQuery.data.data ?? []) : [];
+  const rawPromptRuns = promptRunsQuery.data?.ok ? (promptRunsQuery.data.data ?? []) : [];
+  const promptRuns = useMemo(() => {
+    if (!sortKey) return rawPromptRuns;
+    const copy = [...rawPromptRuns];
+    copy.sort((a, b) => {
+      const va = promptRunSortValue(a, sortKey);
+      const vb = promptRunSortValue(b, sortKey);
+      const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), "tr");
+      return sortDirection === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [rawPromptRuns, sortKey, sortDirection]);
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -118,22 +161,34 @@ export default function PromptRunsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Zaman</TableHead>
-                  <TableHead>Template</TableHead>
-                  <TableHead>Model</TableHead>
-                  <TableHead>Tokens</TableHead>
-                  <TableHead>
-                    <span className="inline-flex items-center gap-1">
-                      Redaction
-                      <InfoHint text="Dış AI sağlayıcısına gönderilmeden önce serbest metin alanlarının (Title/RemediationHint) bir redaction katmanından geçip geçmediğini gösterir — savunma derinliği amacıyla, zaten yalnızca metadata gönderilse bile ikinci bir kontrol katmanıdır." />
-                    </span>
-                  </TableHead>
-                  <TableHead>
-                    <span className="inline-flex items-center gap-1">
-                      Durum
-                      <InfoHint text="NeedsReview: bir Admin/Approver bu çağrıyı manuel incelenmesi gereken olarak işaretledi (ör. şüpheli bir yanıt). Bu durum geri alınamaz; yalnızca ileri yönlü bir bayraktır." />
-                    </span>
-                  </TableHead>
+                  <SortableTableHead label="Zaman" sortKey="createdAtUtc" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Template" sortKey="templateId" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Model" sortKey="model" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Tokens" sortKey="tokenCount" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead
+                    label={
+                      <span className="inline-flex items-center gap-1">
+                        Redaction
+                        <InfoHint text="Dış AI sağlayıcısına gönderilmeden önce serbest metin alanlarının (Title/RemediationHint) bir redaction katmanından geçip geçmediğini gösterir — savunma derinliği amacıyla, zaten yalnızca metadata gönderilse bile ikinci bir kontrol katmanıdır." />
+                      </span>
+                    }
+                    sortKey="redactionApplied"
+                    activeSortKey={sortKey}
+                    sortDirection={sortDirection}
+                    onSort={toggleSort}
+                  />
+                  <SortableTableHead
+                    label={
+                      <span className="inline-flex items-center gap-1">
+                        Durum
+                        <InfoHint text="NeedsReview: bir Admin/Approver bu çağrıyı manuel incelenmesi gereken olarak işaretledi (ör. şüpheli bir yanıt). Bu durum geri alınamaz; yalnızca ileri yönlü bir bayraktır." />
+                      </span>
+                    }
+                    sortKey="status"
+                    activeSortKey={sortKey}
+                    sortDirection={sortDirection}
+                    onSort={toggleSort}
+                  />
                   <TableHead className="text-right">Aksiyon</TableHead>
                 </TableRow>
               </TableHeader>

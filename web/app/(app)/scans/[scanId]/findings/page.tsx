@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -10,15 +10,41 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FindingDetailDialog } from "@/components/findings/finding-detail-dialog";
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
 import { canManageProjects } from "@/lib/roles";
+import type { FindingResponse } from "@/lib/api";
+import type { SortDirection } from "@/lib/use-table-controls";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useScanFindings } from "@/lib/queries/use-findings";
 import { useCreateRemediationPlan } from "@/lib/queries/use-remediation";
+
+const SEVERITY_ORDER = ["Low", "Medium", "High", "Critical"];
+
+function findingSortValue(finding: FindingResponse, key: string): string | number {
+  switch (key) {
+    case "ruleId":
+      return finding.ruleId;
+    case "title":
+      return finding.title.toLowerCase();
+    case "category":
+      return finding.category;
+    case "severity":
+      return SEVERITY_ORDER.indexOf(finding.severity);
+    case "confidence":
+      return finding.confidence;
+    case "lifecycleStatus":
+      return finding.lifecycleStatus;
+    case "filePath":
+      return finding.filePath.toLowerCase();
+    default:
+      return "";
+  }
+}
 
 const SEVERITY_OPTIONS = ["Low", "Medium", "High", "Critical"];
 const CATEGORY_OPTIONS = [
@@ -54,6 +80,8 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
   const [category, setCategory] = useState(ALL);
   const [status, setStatus] = useState(ALL);
   const [skip, setSkip] = useState(0);
+  const [sortKey, setSortKey] = useState<string | undefined>(undefined);
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
   const [selectedForPlan, setSelectedForPlan] = useState<Set<string>>(new Set());
   const [planError, setPlanError] = useState<string | null>(null);
@@ -71,6 +99,15 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
   function handleFilterChange(setter: (value: string) => void, value: string) {
     setter(value);
     setSkip(0);
+  }
+
+  function toggleSort(key: string) {
+    if (sortKey === key) {
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDirection("asc");
+    }
   }
 
   function toggleSelected(findingId: string, checked: boolean) {
@@ -100,7 +137,18 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
   }
 
   const canManage = Boolean(currentUser.data?.ok && canManageProjects(currentUser.data.data?.role));
-  const findings = findingsQuery.data?.ok ? (findingsQuery.data.data ?? []) : [];
+  const rawFindings = findingsQuery.data?.ok ? (findingsQuery.data.data ?? []) : [];
+  const findings = useMemo(() => {
+    if (!sortKey) return rawFindings;
+    const copy = [...rawFindings];
+    copy.sort((a, b) => {
+      const va = findingSortValue(a, sortKey);
+      const vb = findingSortValue(b, sortKey);
+      const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), "tr");
+      return sortDirection === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [rawFindings, sortKey, sortDirection]);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -165,18 +213,24 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
               <TableHeader>
                 <TableRow>
                   {canManage && <TableHead className="w-8" />}
-                  <TableHead>Rule</TableHead>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Severity</TableHead>
-                  <TableHead>Confidence</TableHead>
-                  <TableHead>
-                    <span className="inline-flex items-center gap-1">
-                      Status
-                      <InfoHint text="Open: henüz ele alınmadı. InReview: incelemede. AcceptedRisk/Suppressed: bilinçli olarak kabul edilmiş/susturulmuş (gerekçe+son kullanma tarihi zorunlu). Fixed: düzeltildi. Reopened: susturma/kabul süresi dolup tekrar açıldı. FalsePositive: yanlış pozitif olarak işaretlendi." />
-                    </span>
-                  </TableHead>
-                  <TableHead>File</TableHead>
+                  <SortableTableHead label="Rule" sortKey="ruleId" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Title" sortKey="title" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Category" sortKey="category" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Severity" sortKey="severity" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Confidence" sortKey="confidence" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead
+                    label={
+                      <span className="inline-flex items-center gap-1">
+                        Status
+                        <InfoHint text="Open: henüz ele alınmadı. InReview: incelemede. AcceptedRisk/Suppressed: bilinçli olarak kabul edilmiş/susturulmuş (gerekçe+son kullanma tarihi zorunlu). Fixed: düzeltildi. Reopened: susturma/kabul süresi dolup tekrar açıldı. FalsePositive: yanlış pozitif olarak işaretlendi." />
+                      </span>
+                    }
+                    sortKey="lifecycleStatus"
+                    activeSortKey={sortKey}
+                    sortDirection={sortDirection}
+                    onSort={toggleSort}
+                  />
+                  <SortableTableHead label="File" sortKey="filePath" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
                 </TableRow>
               </TableHeader>
               <TableBody>

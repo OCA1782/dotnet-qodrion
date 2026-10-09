@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { GenerateReportControl } from "@/components/reports/generate-report-control";
 import { ReportNarrativeControl } from "@/components/scans/report-narrative-control";
 import { GuideBanner } from "@/components/ui/guide-banner";
@@ -17,9 +19,25 @@ import { downloadReport, fetchReportPreview, type ReportPreview, type ReportResp
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useRetryReport, useScanReports } from "@/lib/queries/use-reports";
+import { useTableControls } from "@/lib/use-table-controls";
 
 const IN_PROGRESS_STATUSES = new Set(["Queued", "Generating"]);
 const PREVIEWABLE_FORMATS = new Set(["Pdf", "Markdown"]);
+
+function reportSortValue(report: ReportResponse, key: string): string | number {
+  switch (key) {
+    case "format":
+      return report.format;
+    case "status":
+      return report.status;
+    case "createdAtUtc":
+      return new Date(report.createdAtUtc).getTime();
+    case "generatedAtUtc":
+      return report.generatedAtUtc ? new Date(report.generatedAtUtc).getTime() : 0;
+    default:
+      return "";
+  }
+}
 
 export default function ReportCenterPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = use(params);
@@ -28,7 +46,14 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
   const [previewedReport, setPreviewedReport] = useState<ReportResponse | null>(null);
 
   const canManage = Boolean(currentUser.data?.ok && canManageProjects(currentUser.data.data?.role));
-  const reports = reportsQuery.data?.ok ? (reportsQuery.data.data ?? []) : [];
+  const allReports = reportsQuery.data?.ok ? (reportsQuery.data.data ?? []) : [];
+  const table = useTableControls(allReports, {
+    defaultSortKey: "createdAtUtc",
+    defaultSortDirection: "desc",
+    getSortValue: reportSortValue,
+    pageSize: 10,
+  });
+  const reports = table.rows;
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -75,7 +100,7 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
         </Alert>
       )}
 
-      {!reportsQuery.isLoading && reportsQuery.data?.ok && reports.length === 0 && (
+      {!reportsQuery.isLoading && reportsQuery.data?.ok && table.totalCount === 0 && (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
             Henüz rapor oluşturulmadı.
@@ -83,16 +108,16 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
         </Card>
       )}
 
-      {!reportsQuery.isLoading && reportsQuery.data?.ok && reports.length > 0 && (
+      {!reportsQuery.isLoading && reportsQuery.data?.ok && table.totalCount > 0 && (
         <Card>
           <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Format</TableHead>
-                  <TableHead>Durum</TableHead>
-                  <TableHead>Oluşturulma</TableHead>
-                  <TableHead>Tamamlanma</TableHead>
+                  <SortableTableHead label="Format" sortKey="format" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  <SortableTableHead label="Durum" sortKey="status" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  <SortableTableHead label="Oluşturulma" sortKey="createdAtUtc" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  <SortableTableHead label="Tamamlanma" sortKey="generatedAtUtc" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
                   <TableHead className="text-right">Aksiyon</TableHead>
                 </TableRow>
               </TableHeader>
@@ -108,6 +133,15 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
                 ))}
               </TableBody>
             </Table>
+            <TablePagination
+              page={table.page}
+              totalPages={table.totalPages}
+              totalCount={table.totalCount}
+              pageSize={table.pageSize}
+              onPageChange={table.setPage}
+              onPageSizeChange={table.setPageSize}
+              itemLabel="rapor"
+            />
           </CardContent>
         </Card>
       )}

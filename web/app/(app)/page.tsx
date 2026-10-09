@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FolderGit2, Loader2 } from "lucide-react";
 
@@ -11,30 +11,53 @@ import { Card, CardContent } from "@/components/ui/card";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { LastScanCell } from "@/components/projects/last-scan-cell";
 import { clearToken } from "@/lib/auth";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useProjects } from "@/lib/queries/use-projects";
+import { useTableControls } from "@/lib/use-table-controls";
+import type { ProjectResponse } from "@/lib/api";
+
+const ALL = "all";
+const CRITICALITY_OPTIONS = ["Low", "Normal", "High", "Critical"];
+
+function projectSortValue(project: ProjectResponse, key: string): string | number {
+  switch (key) {
+    case "name":
+      return project.name.toLowerCase();
+    case "domain":
+      return project.domain;
+    case "criticality":
+      return CRITICALITY_OPTIONS.indexOf(project.criticality);
+    case "techStack":
+      return project.techStackJson ? 1 : 0;
+    default:
+      return "";
+  }
+}
 
 export default function ProjectListPage() {
   const router = useRouter();
-  const [search, setSearch] = useState("");
+  const [criticalityFilter, setCriticalityFilter] = useState(ALL);
   const projectsQuery = useProjects();
   const currentUser = useCurrentUser();
 
   const projects = projectsQuery.data?.ok ? (projectsQuery.data.data ?? []) : [];
-  const filteredProjects = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return projects;
-    return projects.filter(
-      (project) =>
-        project.name.toLowerCase().includes(term) || project.domain.toLowerCase().includes(term),
-    );
-  }, [projects, search]);
+  const criticalityFiltered =
+    criticalityFilter === ALL ? projects : projects.filter((p) => p.criticality === criticalityFilter);
+
+  const table = useTableControls(criticalityFiltered, {
+    searchFields: (project) => [project.name, project.domain],
+    defaultSortKey: "name",
+    getSortValue: projectSortValue,
+  });
 
   if (projectsQuery.data?.status === 401) {
     clearToken();
@@ -83,13 +106,26 @@ export default function ProjectListPage() {
       </GuideBanner>
 
       {projects.length > 0 && (
-        <div className="mb-4">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
           <Input
             placeholder="Proje adı veya domain'e göre ara..."
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            value={table.search}
+            onChange={(event) => table.setSearch(event.target.value)}
             className="max-w-sm"
           />
+          <Select value={criticalityFilter} onValueChange={setCriticalityFilter}>
+            <SelectTrigger className="w-40">
+              <SelectValue placeholder="Kritiklik" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Tüm Kritiklik</SelectItem>
+              {CRITICALITY_OPTIONS.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
 
@@ -129,15 +165,21 @@ export default function ProjectListPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Ad</TableHead>
-                  <TableHead>Domain</TableHead>
-                  <TableHead>Kritiklik</TableHead>
-                  <TableHead>
-                    <span className="inline-flex items-center gap-1">
-                      Tech Stack
-                      <InfoHint text="Proje eklendiğinde arka planda otomatik çalışan bir 'fingerprint' taraması, .csproj/web.config gibi dosyalara bakarak teknoloji yığınını tespit eder. 'İşleniyor...' birkaç saniye sürebilir." />
-                    </span>
-                  </TableHead>
+                  <SortableTableHead label="Ad" sortKey="name" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  <SortableTableHead label="Domain" sortKey="domain" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  <SortableTableHead label="Kritiklik" sortKey="criticality" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  <SortableTableHead
+                    label={
+                      <span className="inline-flex items-center gap-1">
+                        Tech Stack
+                        <InfoHint text="Proje eklendiğinde arka planda otomatik çalışan bir 'fingerprint' taraması, .csproj/web.config gibi dosyalara bakarak teknoloji yığınını tespit eder. 'İşleniyor...' birkaç saniye sürebilir." />
+                      </span>
+                    }
+                    sortKey="techStack"
+                    activeSortKey={table.sortKey}
+                    sortDirection={table.sortDirection}
+                    onSort={table.toggleSort}
+                  />
                   <TableHead>
                     <span className="inline-flex items-center gap-1">
                       Son Scan
@@ -147,14 +189,14 @@ export default function ProjectListPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredProjects.length === 0 ? (
+                {table.rows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
-                      Aramayla eşleşen proje yok.
+                      Filtreyle eşleşen proje yok.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredProjects.map((project) => (
+                  table.rows.map((project) => (
                     <TableRow key={project.id}>
                       <TableCell className="font-medium">
                         <Link href={`/projects/${project.id}`} className="hover:underline">
@@ -172,6 +214,15 @@ export default function ProjectListPage() {
                 )}
               </TableBody>
             </Table>
+            <TablePagination
+              page={table.page}
+              totalPages={table.totalPages}
+              totalCount={table.totalCount}
+              pageSize={table.pageSize}
+              onPageChange={table.setPage}
+              onPageSizeChange={table.setPageSize}
+              itemLabel="proje"
+            />
           </CardContent>
         </Card>
       )}

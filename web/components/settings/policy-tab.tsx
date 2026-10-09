@@ -10,9 +10,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TablePagination } from "@/components/ui/table-pagination";
 import { PolicyRuleDiffTable } from "@/components/settings/policy-rule-diff-table";
+import { useTableControls } from "@/lib/use-table-controls";
 import {
   exportPolicyPack,
   type ActivePolicyResponse,
@@ -35,6 +39,27 @@ import {
   useRejectPolicyChangeRequest,
   useUpdatePolicyRule,
 } from "@/lib/queries/use-policy";
+
+const ALL = "all";
+const CATEGORY_OPTIONS = ["Architecture", "Security", "ConfigDependency", "Maintainability", "Test", "DockerCi", "Legacy"];
+const SEVERITY_OPTIONS = ["Critical", "High", "Medium", "Low"];
+
+function ruleSortValue(rule: PolicyRuleResponse, key: string): string | number {
+  switch (key) {
+    case "ruleId":
+      return rule.ruleId;
+    case "category":
+      return rule.category;
+    case "severity":
+      return rule.severity;
+    case "title":
+      return rule.title.toLowerCase();
+    case "isEnabled":
+      return rule.isEnabled ? 1 : 0;
+    default:
+      return "";
+  }
+}
 
 const CHANGE_TYPE_LABELS: Record<string, string> = {
   RuleToggle: "Kural Aç/Kapa",
@@ -101,36 +126,118 @@ function RulesTable({
   isAdmin: boolean;
   isReviewer: boolean;
 }) {
+  const [categoryFilter, setCategoryFilter] = useState(ALL);
+  const [severityFilter, setSeverityFilter] = useState(ALL);
+  const [statusFilter, setStatusFilter] = useState(ALL);
+
+  const filtered = policy.rules
+    .filter((r) => categoryFilter === ALL || r.category === categoryFilter)
+    .filter((r) => severityFilter === ALL || r.severity === severityFilter)
+    .filter((r) => statusFilter === ALL || (statusFilter === "enabled" ? r.isEnabled : !r.isEnabled));
+
+  const table = useTableControls(filtered, {
+    searchFields: (rule) => [rule.ruleId, rule.title],
+    defaultSortKey: "ruleId",
+    getSortValue: ruleSortValue,
+    pageSize: 10,
+  });
+
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground">
         Aktif pack: <span className="font-medium text-foreground">{policy.name}</span> (v{policy.version})
       </p>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          placeholder="Rule ID veya başlığa göre ara..."
+          value={table.search}
+          onChange={(e) => table.setSearch(e.target.value)}
+          className="w-56"
+        />
+        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+          <SelectTrigger className="w-40">
+            <SelectValue placeholder="Category" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Tüm Category</SelectItem>
+            {CATEGORY_OPTIONS.map((c) => (
+              <SelectItem key={c} value={c}>
+                {c}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={severityFilter} onValueChange={setSeverityFilter}>
+          <SelectTrigger className="w-36">
+            <SelectValue placeholder="Severity" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Tüm Severity</SelectItem>
+            {SEVERITY_OPTIONS.map((s) => (
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-36">
+            <SelectValue placeholder="Durum" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Tüm Durumlar</SelectItem>
+            <SelectItem value="enabled">Enabled</SelectItem>
+            <SelectItem value="disabled">Disabled</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       <Card>
         <CardContent className="px-0">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Rule ID</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead>Severity</TableHead>
-                <TableHead>Title</TableHead>
-                <TableHead>
-                  <span className="inline-flex items-center gap-1">
-                    Durum
-                    <InfoHint text="Disabled bir kural, bundan SONRA tamamlanan taramalarda bulgu üretmeye devam eder ama bu bulgular veritabanına yazılmaz ve risk skoruna dahil edilmez. Geçmiş taramalardaki bulgular geriye dönük silinmez." />
-                  </span>
-                </TableHead>
+                <SortableTableHead label="Rule ID" sortKey="ruleId" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                <SortableTableHead label="Category" sortKey="category" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                <SortableTableHead label="Severity" sortKey="severity" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                <SortableTableHead label="Title" sortKey="title" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                <SortableTableHead
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      Durum
+                      <InfoHint text="Disabled bir kural, bundan SONRA tamamlanan taramalarda bulgu üretmeye devam eder ama bu bulgular veritabanına yazılmaz ve risk skoruna dahil edilmez. Geçmiş taramalardaki bulgular geriye dönük silinmez." />
+                    </span>
+                  }
+                  sortKey="isEnabled"
+                  activeSortKey={table.sortKey}
+                  sortDirection={table.sortDirection}
+                  onSort={table.toggleSort}
+                />
                 {(isAdmin || isReviewer) && <TableHead className="text-right">Aksiyon</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {policy.rules.map((rule) => (
-                <RuleRow key={rule.id} rule={rule} isAdmin={isAdmin} isReviewer={isReviewer} />
-              ))}
+              {table.rows.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={isAdmin || isReviewer ? 6 : 5} className="text-center text-sm text-muted-foreground">
+                    Filtreyle eşleşen kural yok.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                table.rows.map((rule) => <RuleRow key={rule.id} rule={rule} isAdmin={isAdmin} isReviewer={isReviewer} />)
+              )}
             </TableBody>
           </Table>
+          <TablePagination
+            page={table.page}
+            totalPages={table.totalPages}
+            totalCount={table.totalCount}
+            pageSize={table.pageSize}
+            onPageChange={table.setPage}
+            onPageSizeChange={table.setPageSize}
+            itemLabel="kural"
+          />
         </CardContent>
       </Card>
     </div>

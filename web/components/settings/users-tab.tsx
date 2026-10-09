@@ -20,20 +20,49 @@ import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TablePagination } from "@/components/ui/table-pagination";
 import type { UserResponse } from "@/lib/api";
+import { useTableControls } from "@/lib/use-table-controls";
 
 const ROLE_HINT =
   "Viewer: yalnızca görüntüler. Reviewer: proje/scan ekleyebilir, bulguları incelemeye alabilir. Approver: bulgu kabul/susturma ve remediation onay/red yetkisi. Admin: tüm Settings sekmeleri dahil her şeye erişir. Reviewer ve Approver, Settings'te yalnızca Policy sekmesini görür.";
 import { useCreateUser, useUpdateUserRole, useUpdateUserStatus, useUsers } from "@/lib/queries/use-users";
 
 const ROLE_OPTIONS = ["Viewer", "Reviewer", "Approver", "Admin"];
+const ALL = "all";
+
+function sortValue(user: UserResponse, key: string): string | number {
+  switch (key) {
+    case "displayName":
+      return user.displayName.toLowerCase();
+    case "username":
+      return user.username.toLowerCase();
+    case "role":
+      return user.role;
+    case "status":
+      return user.status;
+    case "createdAtUtc":
+      return new Date(user.createdAtUtc).getTime();
+    default:
+      return "";
+  }
+}
 
 export function UsersTab() {
   const usersQuery = useUsers();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [roleFilter, setRoleFilter] = useState(ALL);
 
-  const users = usersQuery.data?.ok ? (usersQuery.data.data ?? []) : [];
+  const allUsers = usersQuery.data?.ok ? (usersQuery.data.data ?? []) : [];
+  const roleFiltered = roleFilter === ALL ? allUsers : allUsers.filter((u) => u.role === roleFilter);
+
+  const table = useTableControls(roleFiltered, {
+    searchFields: (user) => [user.displayName, user.username],
+    defaultSortKey: "displayName",
+    getSortValue: sortValue,
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -44,7 +73,29 @@ export function UsersTab() {
           trail bozulmaz).
         </p>
       </GuideBanner>
-      <div className="flex justify-end">
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            placeholder="Ad veya kullanıcı adına göre ara..."
+            value={table.search}
+            onChange={(e) => table.setSearch(e.target.value)}
+            className="w-64"
+          />
+          <Select value={roleFilter} onValueChange={setRoleFilter}>
+            <SelectTrigger className="w-36">
+              <SelectValue placeholder="Rol" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Tüm Roller</SelectItem>
+              {ROLE_OPTIONS.map((role) => (
+                <SelectItem key={role} value={role}>
+                  {role}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button size="sm">+ Yeni Kullanıcı</Button>
@@ -69,24 +120,45 @@ export function UsersTab() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Ad Soyad</TableHead>
-                  <TableHead>Kullanıcı Adı</TableHead>
-                  <TableHead>
-                    <span className="inline-flex items-center gap-1">
-                      Rol
-                      <InfoHint text={ROLE_HINT} />
-                    </span>
-                  </TableHead>
-                  <TableHead>Durum</TableHead>
-                  <TableHead>Oluşturulma</TableHead>
+                  <SortableTableHead label="Ad Soyad" sortKey="displayName" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  <SortableTableHead label="Kullanıcı Adı" sortKey="username" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  <SortableTableHead
+                    label={
+                      <span className="inline-flex items-center gap-1">
+                        Rol
+                        <InfoHint text={ROLE_HINT} />
+                      </span>
+                    }
+                    sortKey="role"
+                    activeSortKey={table.sortKey}
+                    sortDirection={table.sortDirection}
+                    onSort={table.toggleSort}
+                  />
+                  <SortableTableHead label="Oluşturulma" sortKey="createdAtUtc" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  <SortableTableHead label="Durum" sortKey="status" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} className="text-right" />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {users.map((user) => (
-                  <UserRow key={user.id} user={user} />
-                ))}
+                {table.rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
+                      Filtreyle eşleşen kullanıcı yok.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  table.rows.map((user) => <UserRow key={user.id} user={user} />)
+                )}
               </TableBody>
             </Table>
+            <TablePagination
+              page={table.page}
+              totalPages={table.totalPages}
+              totalCount={table.totalCount}
+              pageSize={table.pageSize}
+              onPageChange={table.setPage}
+              onPageSizeChange={table.setPageSize}
+              itemLabel="kullanıcı"
+            />
           </CardContent>
         </Card>
       )}
@@ -134,17 +206,17 @@ function UserRow({ user }: { user: UserResponse }) {
           </SelectContent>
         </Select>
       </TableCell>
-      <TableCell>
-        <div className="flex items-center gap-2">
+      <TableCell className="text-sm text-muted-foreground">
+        {new Date(user.createdAtUtc).toLocaleDateString("tr-TR")}
+      </TableCell>
+      <TableCell className="text-right">
+        <div className="flex items-center justify-end gap-2">
           <Badge variant={user.status === "Active" ? "outline" : "secondary"}>{user.status}</Badge>
           <Button size="sm" variant="outline" onClick={handleStatusToggle} disabled={updateStatus.isPending}>
             {user.status === "Active" ? "Pasif Et" : "Aktif Et"}
           </Button>
         </div>
         {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
-      </TableCell>
-      <TableCell className="text-sm text-muted-foreground">
-        {new Date(user.createdAtUtc).toLocaleDateString("tr-TR")}
       </TableCell>
     </TableRow>
   );

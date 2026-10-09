@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -9,11 +9,29 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GuideBanner } from "@/components/ui/guide-banner";
+import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { AuditLogResponse } from "@/lib/api";
+import type { SortDirection } from "@/lib/use-table-controls";
 import { useAuditLogs } from "@/lib/queries/use-audit-logs";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useProjects } from "@/lib/queries/use-projects";
 import { isAdminOrApprover } from "@/lib/roles";
+
+function auditSortValue(log: AuditLogResponse, key: string): string | number {
+  switch (key) {
+    case "timestampUtc":
+      return new Date(log.timestampUtc).getTime();
+    case "action":
+      return log.action;
+    case "entityType":
+      return log.entityType;
+    case "actorId":
+      return log.actorId ?? "";
+    default:
+      return "";
+  }
+}
 
 const ACTION_OPTIONS = [
   "ProjectCreated",
@@ -45,6 +63,17 @@ export default function AuditLogPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [skip, setSkip] = useState(0);
+  const [sortKey, setSortKey] = useState<string | undefined>(undefined);
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
+
+  function toggleSort(key: string) {
+    if (sortKey === key) {
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDirection("asc");
+    }
+  }
 
   const auditLogsQuery = useAuditLogs({
     action: action === ALL ? undefined : action,
@@ -75,7 +104,18 @@ export default function AuditLogPage() {
     );
   }
 
-  const logs = auditLogsQuery.data?.ok ? (auditLogsQuery.data.data ?? []) : [];
+  const rawLogs = auditLogsQuery.data?.ok ? (auditLogsQuery.data.data ?? []) : [];
+  const logs = useMemo(() => {
+    if (!sortKey) return rawLogs;
+    const copy = [...rawLogs];
+    copy.sort((a, b) => {
+      const va = auditSortValue(a, sortKey);
+      const vb = auditSortValue(b, sortKey);
+      const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), "tr");
+      return sortDirection === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [rawLogs, sortKey, sortDirection]);
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -172,10 +212,10 @@ export default function AuditLogPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Zaman</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Entity</TableHead>
-                  <TableHead>Actor</TableHead>
+                  <SortableTableHead label="Zaman" sortKey="timestampUtc" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Action" sortKey="action" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Entity" sortKey="entityType" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <SortableTableHead label="Actor" sortKey="actorId" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
                   <TableHead>Metadata</TableHead>
                 </TableRow>
               </TableHeader>
