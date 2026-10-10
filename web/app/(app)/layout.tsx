@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  BookOpen,
   ChevronRight,
   FolderGit2,
   LogOut,
@@ -117,9 +118,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-screen flex-1 flex-col bg-muted/40">
         <header className="flex items-center justify-between border-b bg-card px-6 py-3.5 md:px-10">
           <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-            {visibleNavItems.find((item) => item.match(pathname))?.label ?? "Qodrion"}
+            {pathname.startsWith("/guide") ? "Kılavuz" : (visibleNavItems.find((item) => item.match(pathname))?.label ?? "Qodrion")}
           </span>
           <div className="flex items-center gap-3">
+            <Link
+              href="/guide"
+              className="flex items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-1.5 text-sm font-medium text-primary transition-colors hover:bg-primary/15"
+            >
+              <BookOpen className="size-3.5" />
+              Kılavuz
+            </Link>
             <div className="hidden text-right sm:block">
               {user ? (
                 <>
