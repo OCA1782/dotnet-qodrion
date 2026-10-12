@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -57,6 +58,7 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
 
   return (
     <div className="mx-auto max-w-3xl">
+      <BackLink href={`/scans/${scanId}`} label="Scan Sonucuna Dön" />
       <h1 className="mb-6 text-2xl font-semibold">Rapor Merkezi</h1>
 
       <GuideBanner>

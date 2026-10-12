@@ -7,7 +7,7 @@ public class PromptTemplateRegistryTests
 {
     private static readonly AiContext Context = new(
         Guid.NewGuid(), "QD-DOTNET-SEC-001", "Security", "Critical", "High",
-        "src/Settings.cs", "Hardcoded secret detected.", "Move secret to a vault.", 82, "Block");
+        "src/Settings.cs", "Hardcoded secret detected.", "Move secret to a vault.", 82, "Block", "Open");
 
     [Fact]
     public void BuildExplainFindingPrompt_ContainsTemplateIdVersionAndContextFields()
@@ -15,7 +15,7 @@ public class PromptTemplateRegistryTests
         var result = PromptTemplateRegistry.BuildExplainFindingPrompt(Context);
 
         Assert.Equal(PromptTemplateRegistry.ExplainFindingTemplateId, result.TemplateId);
-        Assert.Equal("1", result.TemplateVersion);
+        Assert.Equal("3", result.TemplateVersion);
         Assert.Contains("QD-DOTNET-SEC-001", result.PromptText);
         Assert.Contains("Hardcoded secret detected.", result.PromptText);
     }

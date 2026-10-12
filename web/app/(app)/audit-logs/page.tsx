@@ -3,12 +3,12 @@
 import { useMemo, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GuideBanner } from "@/components/ui/guide-banner";
+import { ServerPageControls } from "@/components/ui/server-page-controls";
 import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { AuditLogResponse } from "@/lib/api";
@@ -51,7 +51,6 @@ const ACTION_OPTIONS = [
 ];
 const ENTITY_TYPE_OPTIONS = ["Project", "User", "Finding", "RemediationPlan", "PatchRun", "PolicyRule"];
 
-const PAGE_SIZE = 50;
 const ALL = "all";
 
 export default function AuditLogPage() {
@@ -63,6 +62,7 @@ export default function AuditLogPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [skip, setSkip] = useState(0);
+  const [pageSize, setPageSize] = useState(50);
   const [sortKey, setSortKey] = useState<string | undefined>(undefined);
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
@@ -82,7 +82,7 @@ export default function AuditLogPage() {
     from: from ? new Date(from).toISOString() : undefined,
     to: to ? new Date(to).toISOString() : undefined,
     skip,
-    take: PAGE_SIZE,
+    take: pageSize,
   });
 
   const projects = projectsQuery.data?.ok ? (projectsQuery.data.data ?? []) : [];
@@ -249,19 +249,13 @@ export default function AuditLogPage() {
         </Card>
       )}
 
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="outline" size="sm" disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}>
-          Önceki
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={logs.length < PAGE_SIZE}
-          onClick={() => setSkip(skip + PAGE_SIZE)}
-        >
-          Sonraki
-        </Button>
-      </div>
+      <ServerPageControls
+        skip={skip}
+        pageSize={pageSize}
+        rowCount={logs.length}
+        onSkipChange={setSkip}
+        onPageSizeChange={setPageSize}
+      />
     </div>
   );
 }

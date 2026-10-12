@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { FileCode2, Lightbulb, Sparkles, Wrench } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { InfoHint } from "@/components/ui/info-hint";
+import { SimpleMarkdown } from "@/components/ui/simple-markdown";
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
+import { RuleKnowledgePanel } from "@/components/findings/rule-knowledge-panel";
 import { canManageProjects, canReviewFindings, isAdmin, isAdminOrApprover } from "@/lib/roles";
 import { useExplainFinding, useSuggestRemediation } from "@/lib/queries/use-ai";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
@@ -104,7 +108,7 @@ export function FindingDetailDialog({
 
   return (
     <Dialog open={findingId !== null} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         {findingQuery.isLoading && <Skeleton className="h-40 w-full" />}
 
         {!findingQuery.isLoading && !finding && (
@@ -123,31 +127,53 @@ export function FindingDetailDialog({
             <div className="flex flex-wrap gap-2">
               <SeverityBadge severity={finding.severity} />
               <LifecycleStatusBadge status={finding.lifecycleStatus} />
+              <span className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                {finding.category}
+              </span>
             </div>
 
-            <dl className="grid grid-cols-2 gap-3 text-sm">
-              <Field label="Category" value={finding.category} />
+            <section className="flex flex-col gap-1.5 rounded-md border p-3">
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                <FileCode2 className="size-3.5" />
+                Konum
+              </h3>
+              <p className="font-mono text-sm break-all">{finding.filePath}</p>
+              <p className="text-xs text-muted-foreground">
+                {finding.lineStart
+                  ? `Satır ${finding.lineStart}${finding.lineEnd ? `–${finding.lineEnd}` : ""}`
+                  : "Satır bilgisi yok"}
+                {" · "}
+                {finding.analyzerName} v{finding.analyzerVersion} tarafından tespit edildi
+              </p>
+            </section>
+
+            <dl className="grid grid-cols-2 gap-3 rounded-md border p-3 text-sm">
               <Field label="Confidence" value={finding.confidence} />
-              <Field label="File" value={finding.filePath} className="col-span-2 break-all" />
               <Field
-                label="Lines"
-                value={
-                  finding.lineStart
-                    ? `${finding.lineStart}${finding.lineEnd ? `-${finding.lineEnd}` : ""}`
-                    : "—"
-                }
+                label="Evidence Type"
+                value={finding.evidenceType}
+                hint="Bulgunun nasıl tespit edildiğini gösterir (ör. desen eşleşmesi, statik analiz, dosya varlığı kontrolü)."
               />
-              <Field label="Evidence Type" value={finding.evidenceType} />
-              <Field label="Evidence Hash" value={finding.evidenceHash ?? "—"} className="col-span-2 break-all" />
               <Field
-                label="Analyzer"
-                value={`${finding.analyzerName} (${finding.analyzerVersion})`}
-                className="col-span-2"
+                label="Evidence Hash"
+                value={finding.evidenceHash ?? "—"}
+                className="col-span-2 break-all"
+                hint="Gerçek kaynak kod veya secret değeri hiçbir zaman saklanmaz — burada yalnızca o kanıtın değişip değişmediğini doğrulamaya yarayan tek yönlü bir hash görürsünüz."
               />
-              {finding.remediationHint && (
-                <Field label="Remediation Hint" value={finding.remediationHint} className="col-span-2" />
-              )}
             </dl>
+
+            {finding.remediationHint && (
+              <section className="flex flex-col gap-1.5 rounded-md border border-primary/20 bg-primary/5 p-3">
+                <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-primary uppercase">
+                  <Lightbulb className="size-3.5" />
+                  Remediation Hint
+                  <InfoHint text="Analyzer kuralının kendi ürettiği, sabit ve kısa bir öneridir (AI kullanmaz, taramayla birlikte anında üretilir). Daha ayrıntılı, bu bulguya özel bir öneri için aşağıdaki 'Remediation Öner' (AI destekli) butonunu kullanabilirsiniz." />
+                </h3>
+                <p className="text-sm">{finding.remediationHint}</p>
+              </section>
+            )}
+
+            <RuleKnowledgePanel ruleId={finding.ruleId} />
 
             <FindingAiActions
               key={finding.id}
@@ -276,10 +302,23 @@ function FindingAssigneeControl({ finding }: { finding: FindingResponse }) {
   );
 }
 
-function Field({ label, value, className }: { label: string; value: string; className?: string }) {
+function Field({
+  label,
+  value,
+  className,
+  hint,
+}: {
+  label: string;
+  value: string;
+  className?: string;
+  hint?: string;
+}) {
   return (
     <div className={className}>
-      <dt className="text-muted-foreground">{label}</dt>
+      <dt className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        {label}
+        {hint && <InfoHint text={hint} />}
+      </dt>
       <dd className="font-medium">{value}</dd>
     </div>
   );
@@ -319,23 +358,62 @@ function FindingAiActions({ findingId, canSuggestRemediation }: { findingId: str
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border p-3">
-      <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-3 rounded-md border p-3">
+      <div>
+        <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          <Sparkles className="size-3.5" />
+          Bu Bulguya Özel Analiz (AI)
+          <InfoHint text="Yukarıdaki 'Kural Bilgisi' bu RuleId için HER ZAMAN AYNI, genel bir referanstır (AI kullanmaz). Aşağıdaki iki buton ise bu BELİRLİ bulgunun şu anki durumuna (lifecycle status, bu taramanın risk skoruna/gate sonucuna katkısı) bakan, bulgudan bulguya değişen dinamik bir AI analizi üretir — jenerik açıklamayı/kod örneğini tekrarlamaz, onun yerine 'şimdi ne yapmalıyım' sorusuna odaklanır." />
+        </h3>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" onClick={handleExplain} disabled={explain.isPending}>
-          {explain.isPending ? "Açıklanıyor..." : "Açıkla"}
+          <Sparkles className="size-3.5" />
+          {explain.isPending ? "Açıklanıyor..." : "Açıkla (AI)"}
         </Button>
+        <InfoHint text="Bu bulgunun GÜNCEL durumunu açıklar: lifecycle status'ü (Open/InReview/AcceptedRisk vb.) ne anlama geliyor, bu bulgu taramanın Gate sonucuna (Pass/Warn/Block) ve risk skoruna nasıl katkıda bulunuyor, ve şimdi tek bir sonraki adım olarak ne yapmalısınız. Kural Bilgisi'ndeki genel açıklamayı tekrarlamaz. Yalnızca redakte edilmiş metadata gönderilir — gerçek kaynak kod hiçbir zaman AI'a gönderilmez." />
         {canSuggestRemediation && (
-          <Button size="sm" variant="outline" onClick={handleSuggest} disabled={suggest.isPending}>
-            {suggest.isPending ? "Öneriliyor..." : "Remediation Öner"}
-          </Button>
+          <>
+            <Button size="sm" variant="outline" onClick={handleSuggest} disabled={suggest.isPending}>
+              <Sparkles className="size-3.5" />
+              {suggest.isPending ? "Öneriliyor..." : "Remediation Öner (AI)"}
+            </Button>
+            <InfoHint text="Kural Bilgisi'ndeki jenerik kod örneğini TEKRARLAMAZ. Bunun yerine, analyzer'ın bu bulguya özel 'Remediation Hint'ini temel alarak Qodrion'un kendi onay/dry-run akışında atılacak somut bir sonraki adımı önerir (ör. kaç onay gerektiğini, bu bulguyu Remediation Planı Oluştur'a nasıl ekleyeceğinizi). Öneri otomatik uygulanmaz — yalnızca bir rehberdir." />
+          </>
         )}
       </div>
 
-      {explainError && <p className="text-xs text-destructive">{explainError}</p>}
-      {explanation && <div className="rounded-md bg-muted/30 p-2 text-xs whitespace-pre-wrap">{explanation}</div>}
+      {explain.isPending && <Skeleton className="h-16 w-full" />}
+      {explainError && (
+        <Alert variant="destructive">
+          <AlertDescription>{explainError}</AlertDescription>
+        </Alert>
+      )}
+      {explanation && (
+        <div className="flex flex-col gap-1.5 rounded-md border bg-muted/20 p-3">
+          <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <Sparkles className="size-3.5" />
+            AI Açıklaması
+          </h4>
+          <SimpleMarkdown text={explanation} />
+        </div>
+      )}
 
-      {suggestError && <p className="text-xs text-destructive">{suggestError}</p>}
-      {suggestion && <div className="rounded-md bg-muted/30 p-2 text-xs whitespace-pre-wrap">{suggestion}</div>}
+      {suggest.isPending && <Skeleton className="h-16 w-full" />}
+      {suggestError && (
+        <Alert variant="destructive">
+          <AlertDescription>{suggestError}</AlertDescription>
+        </Alert>
+      )}
+      {suggestion && (
+        <div className="flex flex-col gap-1.5 rounded-md border bg-muted/20 p-3">
+          <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <Wrench className="size-3.5" />
+            AI Remediation Önerisi
+          </h4>
+          <SimpleMarkdown text={suggestion} />
+        </div>
+      )}
     </div>
   );
 }

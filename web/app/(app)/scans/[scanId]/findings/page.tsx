@@ -4,6 +4,7 @@ import { use, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -152,6 +153,7 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
 
   return (
     <div className="mx-auto max-w-5xl">
+      <BackLink href={`/scans/${scanId}`} label="Scan Sonucuna Dön" />
       <h1 className="mb-6 text-2xl font-semibold">Bulgular</h1>
 
       <GuideBanner>

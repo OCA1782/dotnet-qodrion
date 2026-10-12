@@ -35,7 +35,8 @@ public static class AiContextBuilder
             titleRedaction.Text,
             hintRedaction?.Text,
             riskScore?.OverallScore,
-            riskScore?.GateResult.ToString());
+            riskScore?.GateResult.ToString(),
+            finding.LifecycleStatus.ToString());
 
         var redactionApplied = titleRedaction.RedactionApplied || (hintRedaction?.RedactionApplied ?? false);
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { GuideBanner } from "@/components/ui/guide-banner";
@@ -35,6 +36,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   if (!projectQuery.data?.ok || !projectQuery.data.data) {
     return (
       <div className="mx-auto max-w-4xl">
+        <BackLink href="/" label="Projeler'e Dön" />
         <Alert variant="destructive">
           <AlertDescription>{projectQuery.data?.message ?? "Proje bulunamadı."}</AlertDescription>
         </Alert>
@@ -47,6 +49,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="mx-auto max-w-4xl">
+      <BackLink href="/" label="Projeler'e Dön" />
       <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">{project.name}</h1>

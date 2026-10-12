@@ -8,7 +8,7 @@ public class AiResponseValidatorTests
 {
     private static readonly AiContext Context = new(
         Guid.NewGuid(), "QD-DOTNET-SEC-001", "Security", "Critical", "High",
-        "src/Settings.cs", "Hardcoded secret detected.", "Move secret to a vault.", 82, "Block");
+        "src/Settings.cs", "Hardcoded secret detected.", "Move secret to a vault.", 82, "Block", "Open");
 
     [Fact]
     public void Validate_ResponseGroundedInEvidence_ReturnsOk()

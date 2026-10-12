@@ -6,6 +6,7 @@ import {
   generateReportNarrative,
   listPromptRuns,
   flagPromptRunForReview,
+  resolvePromptRunReview,
   suggestRemediation,
   type PromptRunFilters,
 } from "@/lib/api";
@@ -45,6 +46,14 @@ export function useFlagPromptRunForReview() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => flagPromptRunForReview(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["prompt-runs"] }),
+  });
+}
+
+export function useResolvePromptRunReview() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note?: string }) => resolvePromptRunReview(id, note),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["prompt-runs"] }),
   });
 }

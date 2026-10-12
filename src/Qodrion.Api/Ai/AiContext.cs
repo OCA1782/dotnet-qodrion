@@ -15,7 +15,8 @@ public record AiContext(
     string RedactedTitle,
     string? RedactedRemediationHint,
     int? OverallRiskScore,
-    string? GateResult);
+    string? GateResult,
+    string LifecycleStatus);
 
 /// <summary>`RedactionApplied`, bu context için `PromptRun.RedactionApplied` alanına aktarılır.</summary>
 public record AiContextResult(AiContext Context, bool RedactionApplied);

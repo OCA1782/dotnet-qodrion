@@ -17,42 +17,92 @@ public static class PromptTemplateRegistry
     public const string ModernizationRoadmapTemplateId = "ModernizationRoadmap";
     private const string Version1 = "1";
 
+    /// <summary>
+    /// QODR-0150 — kullanıcı geri bildirimi: statik "Kural Bilgisi" paneli
+    /// (bkz. `web/lib/rule-knowledge-base.ts`) eklendikten sonra, Açıkla/
+    /// Remediation Öner'in de AYNI genel kural açıklamasını/kod örneğini
+    /// tekrar üretmesi anlamsız hale geldi. v3, bu iki AI özelliğini kasıtlı
+    /// olarak farklılaştırır: Kural Bilgisi "bu TÜR bulgu genel olarak ne
+    /// demek" sorusunu statik olarak yanıtlarken, Açıkla/Remediation Öner
+    /// artık yalnızca BU bulgunun güncel, bulguya özgü durumuna (lifecycle
+    /// status, scan'in risk skoru/gate sonucuna katkısı, Qodrion'un kendi
+    /// onay/dry-run akışındaki sıradaki adım) odaklanır — jenerik açıklama/
+    /// kod örneğini kasıtlı olarak TEKRARLAMAZ.
+    /// </summary>
+    private const string Version3 = "3";
+
     public static PromptTemplateResult BuildExplainFindingPrompt(AiContext context)
     {
         var prompt = $"""
-            You are a security/code-quality assistant. Explain the following finding in
-            clear, technical language for a developer. Base your explanation ONLY on the
-            evidence below — do not invent additional issues or claims beyond it.
-
             RuleId: {context.RuleId}
             Category: {context.Category}
             Severity: {context.Severity}
             Confidence: {context.Confidence}
             File: {context.FilePath}
             Title: {context.RedactedTitle}
+            Lifecycle Status: {context.LifecycleStatus}
+            Scan Overall Risk Score: {context.OverallRiskScore?.ToString() ?? "(henüz hesaplanmadı)"}
+            Scan Gate Result: {context.GateResult ?? "(henüz hesaplanmadı)"}
+
+            You are a security/code-quality assistant integrated into Qodrion. The user is
+            already shown a separate, static, rule-level reference panel ("Kural Bilgisi")
+            that explains in general what this RuleId/Category means and shows a generic
+            before/after code example for it — do NOT repeat that generic explanation or
+            produce another generic code example. Instead, explain THIS SPECIFIC finding's
+            current situation, grounded ONLY in the evidence above. You have NOT been given
+            the project's actual source code, only this metadata — never claim to quote or
+            describe the user's literal code.
+
+            Respond in Markdown with exactly these two sections, in this order:
+            ## Bu Bulgunun Güncel Durumu
+            Explain what the current Lifecycle Status means for this finding right now, and
+            whether/how it is contributing to the scan's current Gate Result and Overall
+            Risk Score above (if provided).
+            ## Şimdi Ne Yapmalı
+            A short, direct recommendation for the single next action appropriate to this
+            specific Lifecycle Status (e.g. incelemeye almak, bir remediation planı
+            başlatmak, riski kabul etmek) — not a generic code fix.
             """;
 
-        return new PromptTemplateResult(ExplainFindingTemplateId, Version1, prompt);
+        return new PromptTemplateResult(ExplainFindingTemplateId, Version3, prompt);
     }
 
     public static PromptTemplateResult BuildSuggestRemediationPrompt(AiContext context)
     {
         var prompt = $"""
-            You are a security/code-quality assistant. Suggest a low-risk remediation plan
-            for the following finding, including an impact note and a rollback note. Do NOT
-            propose changes to authentication, payment, order, invoice, or transaction
-            boundary logic, and do NOT propose merging to the main branch or auto-merging —
-            any change must be reviewed and applied manually by the user.
-
             RuleId: {context.RuleId}
             Category: {context.Category}
             Severity: {context.Severity}
             File: {context.FilePath}
             Title: {context.RedactedTitle}
             RemediationHint: {context.RedactedRemediationHint ?? "(none provided)"}
+            Lifecycle Status: {context.LifecycleStatus}
+
+            You are a security/code-quality assistant integrated into Qodrion. The user is
+            already shown a separate, static, rule-level reference panel ("Kural Bilgisi")
+            with a generic before/after code example for this RuleId — do NOT repeat a
+            generic code example. Instead, produce a concrete ACTION PLAN for resolving
+            THIS specific finding using Qodrion's own remediation workflow, grounded ONLY in
+            the evidence above (including the RemediationHint, if provided). Do NOT propose
+            changes to authentication, payment, order, invoice, or transaction boundary
+            logic, and do NOT propose merging to the main branch or auto-merging — any
+            change must be reviewed and applied manually by the user. You have NOT been
+            given the project's actual source code, only this metadata.
+
+            Respond in Markdown with exactly these three sections, in this order:
+            ## Bu Bulguya Özel Öneri
+            Build on the RemediationHint above (if provided) for a recommendation specific
+            to this file and finding, without inventing code you cannot see.
+            ## Qodrion İçinde Sıradaki Adım
+            A concrete next step using Qodrion's own workflow — selecting this finding and
+            creating a Remediation Plan, how many approvals to require given the Severity,
+            and triggering a Dry-Run once approved. Tailor this to the Lifecycle Status
+            above (e.g. if it's already InReview or has a plan, say so).
+            ## Etki ve Geri Alma
+            An impact note and a rollback note for this change.
             """;
 
-        return new PromptTemplateResult(SuggestRemediationTemplateId, Version1, prompt);
+        return new PromptTemplateResult(SuggestRemediationTemplateId, Version3, prompt);
     }
 
     public static PromptTemplateResult BuildGenerateReportNarrativePrompt(IReadOnlyList<AiContext> contexts)

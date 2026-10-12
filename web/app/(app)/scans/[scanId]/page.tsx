@@ -6,11 +6,11 @@ import { ScanLine } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GateBadge } from "@/components/scans/gate-badge";
-import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
 import { GenerateReportControl } from "@/components/reports/generate-report-control";
 import { ModernizationRoadmapControl } from "@/components/scans/modernization-roadmap-control";
 import { GuideBanner } from "@/components/ui/guide-banner";
@@ -52,6 +52,7 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
   if (!scanQuery.data?.ok || !scanQuery.data.data) {
     return (
       <div className="mx-auto max-w-2xl">
+        <BackLink label="Geri Dön" />
         <Alert variant="destructive">
           <AlertDescription>{scanQuery.data?.message ?? "Scan bulunamadı."}</AlertDescription>
         </Alert>
@@ -63,6 +64,7 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
 
   return (
     <div className="mx-auto max-w-2xl">
+      <BackLink href={`/projects/${scan.projectId}`} label="Projeye Dön" />
       <div className="mb-8 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary/25 to-primary/5 text-primary shadow-sm">
@@ -217,7 +219,18 @@ function RiskScoreOverview({ scanId }: { scanId: string }) {
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <RiskFactorGrid score={score} />
+        <div className="flex items-center gap-4 rounded-lg border bg-muted/20 p-4">
+          <div className="text-4xl font-bold tabular-nums">{score.overallScore}</div>
+          <div className="flex flex-col gap-0.5">
+            <span className="inline-flex items-center gap-1 text-sm font-medium">
+              Genel Risk Skoru (0-100)
+              <InfoHint text="Severity %40 + Business Criticality %20 + Blast Radius %20 + Test Coverage Risk %10 + Confidence %10 ağırlıklı toplamıdır. Her faktörün puana katkısını ve dağılımını görmek için Risk Dashboard'ı açın." />
+            </span>
+            <span className="text-xs text-muted-foreground">
+              5 risk faktörünün ağırlıklı toplamı. Faktör bazlı dağılım için Risk Dashboard&apos;a bakın.
+            </span>
+          </div>
+        </div>
 
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">

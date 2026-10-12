@@ -20,7 +20,12 @@ public record PromptRunResponse(
     string ResponseHash,
     bool RedactionApplied,
     string Status,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    Guid? ReviewedByUserId,
+    DateTime? ReviewedAtUtc,
+    string? ReviewNote);
+
+public record ResolvePromptRunReviewRequest(string? Note);
 
 /// <summary>QODR-0109 — `HasApiKey` var, key'in kendisi asla döndürülmez.</summary>
 public record TenantAiConfigResponse(string? Provider, string? Model, bool HasApiKey, DateTime? UpdatedAtUtc);

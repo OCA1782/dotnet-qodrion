@@ -3,10 +3,14 @@
 import { use, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FindingDetailDialog } from "@/components/findings/finding-detail-dialog";
+import { SeverityBadge } from "@/components/findings/severity-badge";
 import { GateBadge } from "@/components/scans/gate-badge";
 import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
 import { GuideBanner } from "@/components/ui/guide-banner";
@@ -15,7 +19,7 @@ import { isAdminOrApprover } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useOverrideGateBlock, useScanRiskScore } from "@/lib/queries/use-project-scans";
-import { useScanFindingsHeatmap } from "@/lib/queries/use-findings";
+import { useScanFindings, useScanFindingsHeatmap } from "@/lib/queries/use-findings";
 import type { FindingsHeatmapCell } from "@/lib/api";
 
 const CATEGORIES = [
@@ -79,6 +83,8 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
   const [reason, setReason] = useState("");
   const [validHours, setValidHours] = useState("24");
   const [overrideError, setOverrideError] = useState<string | null>(null);
+  const [selectedCell, setSelectedCell] = useState<{ category: string; severity: string } | null>(null);
+  const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
 
   const cells = heatmapQuery.data?.ok ? (heatmapQuery.data.data ?? []) : [];
   const heatmap = buildHeatmap(cells);
@@ -108,6 +114,7 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
 
   return (
     <div className="mx-auto max-w-4xl">
+      <BackLink href={`/scans/${scanId}`} label="Scan Sonucuna Dön" />
       <h1 className="mb-6 text-2xl font-semibold">Risk Dashboard</h1>
 
       <GuideBanner>
@@ -195,7 +202,7 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
         <CardHeader>
           <CardTitle className="inline-flex items-center gap-1">
             Kategori × Severity Heatmap
-            <InfoHint text="Her hücre, o kategori+severity kombinasyonundaki bulgu sayısını gösterir. Renk koyulaştıkça (2'den fazla bulgu) o alanda birikme olduğu anlamına gelir — önceliklendirme için hangi kategoride yoğunlaşmanız gerektiğini hızlıca gösterir." />
+            <InfoHint text="Her hücre, o kategori+severity kombinasyonundaki bulgu sayısını gösterir. Renk koyulaştıkça (2'den fazla bulgu) o alanda birikme olduğu anlamına gelir — önceliklendirme için hangi kategoride yoğunlaşmanız gerektiğini hızlıca gösterir. Dolu bir hücreye tıklayarak o bulguların dosya/satır bilgisini görebilirsiniz." />
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -220,18 +227,29 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
                     return (
                       <tr key={category}>
                         <td className="p-2 font-medium">{category}</td>
-                        {SEVERITIES.map((severity) => (
-                          <td key={severity} className="p-1 text-center">
-                            <div
-                              className={cn(
-                                "rounded-md py-2 font-medium",
-                                SEVERITY_CELL_CLASSNAME[severity](row[severity]),
-                              )}
-                            >
-                              {row[severity]}
-                            </div>
-                          </td>
-                        ))}
+                        {SEVERITIES.map((severity) => {
+                          const count = row[severity];
+                          const isSelected =
+                            selectedCell?.category === category && selectedCell.severity === severity;
+                          return (
+                            <td key={severity} className="p-1 text-center">
+                              <button
+                                type="button"
+                                disabled={count === 0}
+                                onClick={() => setSelectedCell(isSelected ? null : { category, severity })}
+                                className={cn(
+                                  "w-full rounded-md py-2 font-medium transition-all",
+                                  SEVERITY_CELL_CLASSNAME[severity](count),
+                                  count > 0 && "cursor-pointer hover:brightness-95",
+                                  count === 0 && "cursor-default",
+                                  isSelected && "ring-2 ring-primary ring-offset-1",
+                                )}
+                              >
+                                {count}
+                              </button>
+                            </td>
+                          );
+                        })}
                       </tr>
                     );
                   })}
@@ -241,6 +259,89 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
           )}
         </CardContent>
       </Card>
+
+      {selectedCell && (
+        <HeatmapCellDrillDown
+          scanId={scanId}
+          category={selectedCell.category}
+          severity={selectedCell.severity}
+          onSelectFinding={setSelectedFindingId}
+        />
+      )}
+
+      <FindingDetailDialog
+        findingId={selectedFindingId}
+        scanId={scanId}
+        onOpenChange={(open) => !open && setSelectedFindingId(null)}
+      />
     </div>
+  );
+}
+
+function HeatmapCellDrillDown({
+  scanId,
+  category,
+  severity,
+  onSelectFinding,
+}: {
+  scanId: string;
+  category: string;
+  severity: string;
+  onSelectFinding: (findingId: string) => void;
+}) {
+  const findingsQuery = useScanFindings(scanId, { category, severity, take: 50 });
+  const findings = findingsQuery.data?.ok ? (findingsQuery.data.data ?? []) : [];
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="inline-flex items-center gap-1 text-base">
+          {category} × {severity} bulguları ({findings.length})
+          <InfoHint text="Bu bulguların gerçek kaynak kod içeriği (git diff benzeri bir görünüm) gösterilmez — Qodrion, gizlilik ilkesi gereği kaynak kodu veya secret değerlerini hiçbir zaman kalıcı olarak saklamaz; yalnızca dosya yolu, satır aralığı ve kanıt hash'i tutulur. Tam detay ve remediation önerisi için bir satıra tıklayın." />
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="px-0">
+        {findingsQuery.isLoading && (
+          <div className="flex flex-col gap-2 px-6">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+          </div>
+        )}
+
+        {!findingsQuery.isLoading && findings.length === 0 && (
+          <p className="px-6 text-sm text-muted-foreground">Bulgu bulunamadı.</p>
+        )}
+
+        {!findingsQuery.isLoading && findings.length > 0 && (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Rule</TableHead>
+                <TableHead>Title</TableHead>
+                <TableHead>Severity</TableHead>
+                <TableHead>Dosya / Satır</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {findings.map((finding) => (
+                <TableRow key={finding.id} className="cursor-pointer" onClick={() => onSelectFinding(finding.id)}>
+                  <TableCell className="font-mono text-xs">{finding.ruleId}</TableCell>
+                  <TableCell className="font-medium">{finding.title}</TableCell>
+                  <TableCell>
+                    <SeverityBadge severity={finding.severity} />
+                  </TableCell>
+                  <TableCell className="max-w-72 truncate text-xs text-muted-foreground">
+                    {finding.filePath}
+                    {finding.lineStart && `:${finding.lineStart}${finding.lineEnd ? `-${finding.lineEnd}` : ""}`}
+                  </TableCell>
+                  <TableCell className="text-right text-xs text-primary">Detay →</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
   );
 }

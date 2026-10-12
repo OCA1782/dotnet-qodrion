@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import { BackLink } from "@/components/ui/back-link";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,7 @@ export default function GuidePage() {
       </nav>
 
       <div className="min-w-0 flex-1 space-y-12 pb-16">
+        <BackLink label="Geri Dön" />
         <div className="flex items-center gap-3.5">
           <div className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary/25 to-primary/5 text-primary shadow-sm">
             <BookOpen className="size-5" />

@@ -6,6 +6,7 @@ import { CircleCheck, Clock3, GitCommitHorizontal, XCircle } from "lucide-react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -101,6 +102,7 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
   if (!plan) {
     return (
       <div className="mx-auto max-w-3xl">
+        <BackLink label="Geri Dön" />
         <Alert variant="destructive">
           <AlertDescription>{planQuery.data?.message ?? "Plan bulunamadı."}</AlertDescription>
         </Alert>
@@ -108,8 +110,14 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
     );
   }
 
+  const firstFinding = findingsQuery.data?.find((result) => result.ok)?.data;
+
   return (
     <div className="mx-auto max-w-3xl">
+      <BackLink
+        href={firstFinding ? `/scans/${firstFinding.scanRunId}/findings` : undefined}
+        label="Bulgulara Dön"
+      />
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Remediation Planı</h1>
         <Badge
