@@ -28,5 +28,13 @@ RUN if ls /usr/local/share/ca-certificates/extra/*.crt >/dev/null 2>&1 || ls /us
       update-ca-certificates; \
     fi
 
+# QODR-0151 — uzak Git repo taraması icin: Worker, verilen bir repo
+# URL'sini (public veya PAT ile kimlik dogrulanmis) gecici bir klasore
+# clone eder, tarar, sonra klonu siler. Bu, git CLI'nin bu imajda
+# bulunmasini gerektirir (LibGit2Sharp yerine CLI tercih edildi — bkz.
+# QODR-0151 plan notu: native binary bagimliligi eklemeden, Dockerfile
+# uzerinde tam kontrolümüz var).
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+
 COPY --from=build /app/publish .
 ENTRYPOINT ["dotnet", "Qodrion.Worker.dll"]

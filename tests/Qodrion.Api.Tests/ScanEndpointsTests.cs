@@ -513,4 +513,124 @@ public class ScanEndpointsTests
             tempDir.Delete();
         }
     }
+
+    // QODR-0151 — uzak Git repo taraması: Path/GitUrl either/or doğrulaması.
+    [Fact]
+    public async Task StartScan_WithBothPathAndGitUrl_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(tempDir.FullName, GitUrl: "https://github.com/owner/repo.git"));
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task StartScan_WithNeitherPathNorGitUrl_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans", new StartScanRequest(Path: null));
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task StartScan_WithNonHttpsGitUrl_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(Path: null, GitUrl: "git@github.com:owner/repo.git"));
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task StartScan_WithPublicGitUrlAndNoCredential_Succeeds()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(Path: null, GitUrl: "https://github.com/owner/repo.git"));
+
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task StartScan_WithUnknownGitCredentialId_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(Path: null, GitUrl: "https://github.com/owner/repo.git", GitCredentialId: Guid.NewGuid()));
+
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
 }

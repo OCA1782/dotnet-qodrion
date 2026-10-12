@@ -13,10 +13,18 @@ namespace Qodrion.Worker.Messaging;
 /// hash'i), file-local analyzer'lar yalnızca değişen/yeni dosyaları
 /// yeniden işler; null ise (varsayılan) tam tarama.
 /// </summary>
+/// <summary>
+/// QODR-0151 — `GitUrl` verilmişse (Path boş geçilir), Worker bu URL'yi
+/// doğrudan `git clone` için kullanır; URL ZATEN kimlik doğrulanmıştır
+/// (token gömülü) — Api, Worker'ın DB erişimi olmadığı için (QODR-0008)
+/// credential çözümlemesini kendi tarafında yapıp sonucu buraya gömer.
+/// `GitRef` null ise repo'nun varsayılan branch'i kullanılır.
+/// </summary>
 public record ScanRequested(
     Guid ScanRunId, Guid ProjectId, string Path, string[] IgnoreRules,
     IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null,
-    IReadOnlyDictionary<string, string>? PreviousFileHashes = null);
+    IReadOnlyDictionary<string, string>? PreviousFileHashes = null,
+    string? GitUrl = null, string? GitRef = null);
 
 public record ScanFindingMessage(
     string RuleId,

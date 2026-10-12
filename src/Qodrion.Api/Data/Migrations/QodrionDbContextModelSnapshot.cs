@@ -420,11 +420,21 @@ namespace Qodrion.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("GitCredentialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GitProvider")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("GitRepoUrlHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("IgnoreRulesJson")
                         .HasColumnType("text");
 
                     b.Property<string>("LocalPathHash")
-                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
@@ -433,6 +443,10 @@ namespace Qodrion.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("TechStackJson")
                         .HasColumnType("text");
 
@@ -440,6 +454,8 @@ namespace Qodrion.Api.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GitCredentialId");
 
                     b.HasIndex("TenantId");
 
@@ -476,6 +492,16 @@ namespace Qodrion.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -783,6 +809,49 @@ namespace Qodrion.Api.Data.Migrations
                     b.ToTable("TenantAiConfigs");
                 });
 
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.TenantGitCredential", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EncryptedToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("TenantGitCredentials");
+                });
+
             modelBuilder.Entity("Qodrion.Api.Data.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -939,6 +1008,11 @@ namespace Qodrion.Api.Data.Migrations
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.Project", b =>
                 {
+                    b.HasOne("Qodrion.Api.Data.Entities.TenantGitCredential", null)
+                        .WithMany()
+                        .HasForeignKey("GitCredentialId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
                         .WithMany("Projects")
                         .HasForeignKey("TenantId")
@@ -1034,6 +1108,17 @@ namespace Qodrion.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("Qodrion.Api.Data.Entities.TenantAiConfig", b =>
+                {
+                    b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Qodrion.Api.Data.Entities.TenantGitCredential", b =>
                 {
                     b.HasOne("Qodrion.Api.Data.Entities.Tenant", "Tenant")
                         .WithMany()

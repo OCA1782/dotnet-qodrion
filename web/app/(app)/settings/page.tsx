@@ -1,11 +1,12 @@
 "use client";
 
-import { Clock, MonitorCog, Settings as SettingsIcon, Shield, Sparkles, Users } from "lucide-react";
+import { Clock, KeyRound, MonitorCog, Settings as SettingsIcon, Shield, Sparkles, Users } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AiProviderSection } from "@/components/settings/ai-provider-section";
+import { GitCredentialsSection } from "@/components/settings/git-credentials-section";
 import { PolicyTab } from "@/components/settings/policy-tab";
 import { RetentionTab } from "@/components/settings/retention-tab";
 import { UsersTab } from "@/components/settings/users-tab";
@@ -63,6 +64,7 @@ export default function SettingsPage() {
           { term: "Retention", description: "Verilerin ne kadar süre saklandığı.", icon: Clock },
           { term: "Windows Agent", description: "Yerel .NET Framework build-doğrulama bileşeninin durumu.", icon: MonitorCog },
           { term: "AI Sağlayıcı", description: "Hangi AI modelinin kullanılacağı.", icon: Sparkles },
+          { term: "Git Kimlik Bilgileri", description: "Uzak repo (GitHub/Bitbucket/Azure DevOps) taraması için PAT/token yönetimi.", icon: KeyRound },
         ]}
       >
         <p>Tüm sekmeler yalnızca Admin rolüne açıktır.</p>
@@ -85,6 +87,9 @@ export default function SettingsPage() {
           <TabsTrigger value="ai-provider">
             <Sparkles className="size-3.5" /> AI Sağlayıcı
           </TabsTrigger>
+          <TabsTrigger value="git-credentials">
+            <KeyRound className="size-3.5" /> Git Kimlik Bilgileri
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="users">
           <UsersTab />
@@ -100,6 +105,9 @@ export default function SettingsPage() {
         </TabsContent>
         <TabsContent value="ai-provider">
           <AiProviderSection isAdmin={isAdmin} />
+        </TabsContent>
+        <TabsContent value="git-credentials">
+          <GitCredentialsSection isAdmin={isAdmin} />
         </TabsContent>
       </Tabs>
     </div>

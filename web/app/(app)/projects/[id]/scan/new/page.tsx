@@ -5,23 +5,36 @@ import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useGitCredentials } from "@/lib/queries/use-git-credentials";
 import { useAvailableAnalyzers, useStartScan } from "@/lib/queries/use-scan";
+
+const NO_CREDENTIAL = "none";
 
 export default function NewScanPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
+  const gitCredentialsQuery = useGitCredentials();
+  const [sourceMode, setSourceMode] = useState<"local" | "git">("local");
   const [path, setPath] = useState("");
+  const [gitUrl, setGitUrl] = useState("");
+  const [gitRef, setGitRef] = useState("");
+  const [gitCredentialId, setGitCredentialId] = useState(NO_CREDENTIAL);
   const [selectedAnalyzers, setSelectedAnalyzers] = useState<string[]>([]);
   const [timeoutSeconds, setTimeoutSeconds] = useState("");
   const [incrementalScan, setIncrementalScan] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const startScan = useStartScan(id);
   const availableAnalyzers = useAvailableAnalyzers();
+
+  const gitCredentials = gitCredentialsQuery.data?.ok ? (gitCredentialsQuery.data.data ?? []) : [];
 
   function toggleAnalyzer(name: string, checked: boolean) {
     setSelectedAnalyzers((prev) => (checked ? [...prev, name] : prev.filter((n) => n !== name)));
@@ -33,7 +46,13 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
 
     const parsedTimeout = timeoutSeconds.trim() === "" ? undefined : Number(timeoutSeconds);
     const result = await startScan.mutateAsync({
-      path,
+      ...(sourceMode === "local"
+        ? { path }
+        : {
+            gitUrl,
+            gitRef: gitRef.trim() || undefined,
+            gitCredentialId: gitCredentialId === NO_CREDENTIAL ? undefined : gitCredentialId,
+          }),
       enabledAnalyzers: selectedAnalyzers.length > 0 ? selectedAnalyzers : undefined,
       timeoutSeconds: parsedTimeout,
       incrementalScan,
@@ -54,26 +73,72 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
 
   return (
     <div className="mx-auto max-w-lg">
+      <BackLink href={`/projects/${id}`} label="Proje Detayına Dön" />
       <Card>
         <CardHeader>
           <CardTitle>Yeni Scan</CardTitle>
           <CardDescription>
-            Yalnızca local klasör veya local Git working copy yolu desteklenir. Kaynak kodunuz bu
-            makineden dışarı çıkmaz; path yalnızca bu istekte kullanılır, hiçbir yerde saklanmaz.
-            Şu an yalnızca "Full Scan" profili desteklenir.
+            Local klasör/Git working copy yolu veya uzak bir Git repo URL'si kullanabilirsiniz. Şu an
+            yalnızca &quot;Full Scan&quot; profili desteklenir.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1 text-sm">
-              Local klasör yolu
-              <Input
-                value={path}
-                onChange={(e) => setPath(e.target.value)}
-                placeholder="C:\Projeler\OrnekProje"
-                required
-              />
-            </label>
+            <Tabs value={sourceMode} onValueChange={(v) => setSourceMode(v as "local" | "git")}>
+              <TabsList>
+                <TabsTrigger value="local">Local Klasör</TabsTrigger>
+                <TabsTrigger value="git">Git Repo</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="local" className="flex flex-col gap-4 pt-3">
+                <label className="flex flex-col gap-1 text-sm">
+                  Local klasör yolu
+                  <Input
+                    value={path}
+                    onChange={(e) => setPath(e.target.value)}
+                    placeholder="C:\Projeler\OrnekProje"
+                    required={sourceMode === "local"}
+                  />
+                </label>
+              </TabsContent>
+
+              <TabsContent value="git" className="flex flex-col gap-4 pt-3">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="inline-flex items-center gap-1">
+                    Repo URL
+                    <InfoHint text="GitHub/Bitbucket/Azure DevOps HTTPS repo URL'si. Worker servisi bu repoyu geçici bir klasöre klonlar, tarar ve klonu hemen siler." />
+                  </span>
+                  <Input
+                    value={gitUrl}
+                    onChange={(e) => setGitUrl(e.target.value)}
+                    placeholder="https://github.com/owner/repo.git"
+                    required={sourceMode === "git"}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-sm">
+                  Branch/ref (opsiyonel)
+                  <Input value={gitRef} onChange={(e) => setGitRef(e.target.value)} placeholder="main — boş bırakılırsa repo varsayılanı" />
+                </label>
+
+                <label className="flex flex-col gap-1 text-sm">
+                  Kimlik bilgisi
+                  <Select value={gitCredentialId} onValueChange={setGitCredentialId}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_CREDENTIAL}>Herkese açık repo (token gerekmez)</SelectItem>
+                      {gitCredentials.map((cred) => (
+                        <SelectItem key={cred.id} value={cred.id}>
+                          {cred.name} ({cred.provider})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              </TabsContent>
+            </Tabs>
 
             <div className="flex flex-col gap-2 text-sm">
               <span className="inline-flex items-center gap-1">

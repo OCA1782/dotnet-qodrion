@@ -6,20 +6,26 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ServerPageControls } from "@/components/ui/server-page-controls";
 import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
-import { useFlagPromptRunForReview, usePromptRuns } from "@/lib/queries/use-ai";
+import { useFlagPromptRunForReview, usePromptRuns, useResolvePromptRunReview } from "@/lib/queries/use-ai";
 import { isAdminOrApprover } from "@/lib/roles";
 import type { PromptRunResponse } from "@/lib/api";
 import type { SortDirection } from "@/lib/use-table-controls";
 
-const STATUS_OPTIONS = ["Ok", "NeedsReview"];
-const PAGE_SIZE = 50;
+const STATUS_OPTIONS = ["Ok", "NeedsReview", "Reviewed"];
+const STATUS_BADGE_VARIANT: Record<string, "outline" | "destructive" | "secondary"> = {
+  Ok: "outline",
+  NeedsReview: "destructive",
+  Reviewed: "secondary",
+};
 const ALL = "all";
 
 function promptRunSortValue(run: PromptRunResponse, key: string): string | number {
@@ -51,7 +57,9 @@ function promptRunSortValue(run: PromptRunResponse, key: string): string | numbe
 export default function PromptRunsPage() {
   const currentUser = useCurrentUser();
   const [status, setStatus] = useState(ALL);
+  const [templateId, setTemplateId] = useState("");
   const [skip, setSkip] = useState(0);
+  const [pageSize, setPageSize] = useState(50);
   const [sortKey, setSortKey] = useState<string | undefined>(undefined);
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
@@ -66,8 +74,9 @@ export default function PromptRunsPage() {
 
   const promptRunsQuery = usePromptRuns({
     status: status === ALL ? undefined : status,
+    templateId: templateId.trim() || undefined,
     skip,
-    take: PAGE_SIZE,
+    take: pageSize,
   });
 
   const role = currentUser.data?.ok ? currentUser.data.data?.role : undefined;
@@ -131,6 +140,24 @@ export default function PromptRunsPage() {
             </SelectContent>
           </Select>
         </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Template ID
+          <Input
+            defaultValue={templateId}
+            placeholder="ör. explain-finding"
+            className="w-56"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                setTemplateId(e.currentTarget.value);
+                setSkip(0);
+              }
+            }}
+            onBlur={(e) => {
+              setTemplateId(e.currentTarget.value);
+              setSkip(0);
+            }}
+          />
+        </label>
       </div>
 
       {promptRunsQuery.isLoading && (
@@ -181,7 +208,7 @@ export default function PromptRunsPage() {
                     label={
                       <span className="inline-flex items-center gap-1">
                         Durum
-                        <InfoHint text="NeedsReview: bir Admin/Approver bu çağrıyı manuel incelenmesi gereken olarak işaretledi (ör. şüpheli bir yanıt). Bu durum geri alınamaz; yalnızca ileri yönlü bir bayraktır." />
+                        <InfoHint text="Ok: otomatik güvenlik kontrolünden geçti. NeedsReview: bir Admin/Approver bu çağrıyı manuel inceleme gereken olarak işaretledi ya da yanıt otomatik kontrolden geçemedi (ör. kanıt dışına taşan veya yasak ifade içeren bir yanıt) — 'İncelemeyi Tamamla' ile kapatılabilir. Reviewed: inceleme harici olarak yapılıp kapatıldı; gerçek prompt/response içeriği yine de hiçbir zaman gösterilmez/saklanmaz, bu yalnızca bir denetim kaydıdır." />
                       </span>
                     }
                     sortKey="status"
@@ -202,32 +229,30 @@ export default function PromptRunsPage() {
         </Card>
       )}
 
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="outline" size="sm" disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - PAGE_SIZE))}>
-          Önceki
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={promptRuns.length < PAGE_SIZE}
-          onClick={() => setSkip(skip + PAGE_SIZE)}
-        >
-          Sonraki
-        </Button>
-      </div>
+      <ServerPageControls
+        skip={skip}
+        pageSize={pageSize}
+        rowCount={promptRuns.length}
+        onSkipChange={setSkip}
+        onPageSizeChange={setPageSize}
+      />
     </div>
   );
 }
 
 function PromptRunRow({ promptRun }: { promptRun: PromptRunResponse }) {
-  // QODR-0091 — dikkat: backend'in `mark-review` endpoint'i status'u
-  // NeedsReview'e AYARLAR (bir incelemeyi ÇÖZMEZ/temizlemez) — Admin/
+  // QODR-0091 — `mark-review` status'u NeedsReview'e AYARLAR (Admin/
   // Approver'ın bir kaydı manuel olarak "gözden geçirilmesi gerekiyor"
-  // diye işaretlemesi için. Bu yüzden buton yalnızca hâlâ `Ok` durumundaki
-  // satırlarda gösterilir (zaten NeedsReview olan bir satırı tekrar
-  // işaretlemek anlamsız bir no-op olurdu).
+  // diye işaretlemesi için); bu yüzden yalnızca hâlâ `Ok` durumundaki
+  // satırlarda gösterilir.
+  // QODR-0148 — NeedsReview önceden tek yönlü bir bayraktı, kapatacak
+  // hiçbir aksiyon yoktu. `resolve-review` bunu kapatıp Reviewed'e
+  // taşıyan tek aksiyondur (yalnızca NeedsReview'den mümkündür).
   const flagForReview = useFlagPromptRunForReview();
+  const resolveReview = useResolvePromptRunReview();
   const [error, setError] = useState<string | null>(null);
+  const [showResolveForm, setShowResolveForm] = useState(false);
+  const [note, setNote] = useState("");
 
   async function handleFlagForReview() {
     setError(null);
@@ -235,6 +260,17 @@ function PromptRunRow({ promptRun }: { promptRun: PromptRunResponse }) {
     if (!result.ok) {
       setError(result.message ?? "İşaretlenemedi.");
     }
+  }
+
+  async function handleResolveReview() {
+    setError(null);
+    const result = await resolveReview.mutateAsync({ id: promptRun.id, note });
+    if (!result.ok) {
+      setError(result.message ?? "İnceleme kapatılamadı.");
+      return;
+    }
+    setShowResolveForm(false);
+    setNote("");
   }
 
   return (
@@ -253,14 +289,44 @@ function PromptRunRow({ promptRun }: { promptRun: PromptRunResponse }) {
         </Badge>
       </TableCell>
       <TableCell>
-        <Badge variant={promptRun.status === "NeedsReview" ? "destructive" : "outline"}>{promptRun.status}</Badge>
+        <Badge variant={STATUS_BADGE_VARIANT[promptRun.status] ?? "outline"}>{promptRun.status}</Badge>
+        {promptRun.status === "Reviewed" && promptRun.reviewedAtUtc && (
+          <p
+            className="mt-1 max-w-48 truncate text-xs text-muted-foreground"
+            title={promptRun.reviewNote ?? undefined}
+          >
+            İncelendi: {new Date(promptRun.reviewedAtUtc).toLocaleString("tr-TR")}
+            {promptRun.reviewNote ? ` — ${promptRun.reviewNote}` : ""}
+          </p>
+        )}
         {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
       </TableCell>
       <TableCell className="text-right">
-        {promptRun.status !== "NeedsReview" && (
+        {promptRun.status === "Ok" && (
           <Button size="sm" variant="outline" onClick={handleFlagForReview} disabled={flagForReview.isPending}>
             İncelemeye Al
           </Button>
+        )}
+        {promptRun.status === "NeedsReview" && !showResolveForm && (
+          <Button size="sm" variant="outline" onClick={() => setShowResolveForm(true)}>
+            İncelemeyi Tamamla
+          </Button>
+        )}
+        {promptRun.status === "NeedsReview" && showResolveForm && (
+          <div className="flex items-center justify-end gap-1.5">
+            <Input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Not (opsiyonel)"
+              className="h-8 w-40 text-xs"
+            />
+            <Button size="sm" variant="outline" onClick={() => setShowResolveForm(false)}>
+              Vazgeç
+            </Button>
+            <Button size="sm" onClick={handleResolveReview} disabled={resolveReview.isPending}>
+              {resolveReview.isPending ? "Kapatılıyor..." : "Onayla"}
+            </Button>
+          </div>
         )}
       </TableCell>
     </TableRow>

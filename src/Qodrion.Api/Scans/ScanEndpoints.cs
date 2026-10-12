@@ -5,6 +5,7 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Git;
 using Qodrion.Api.Messaging;
 
 namespace Qodrion.Api.Scans;
@@ -25,7 +26,8 @@ public static class ScanEndpoints
         // authenticated Admin/Reviewer başka bir tenant'ın projesi için
         // scan başlatabiliyordu.
         app.MapPost("/api/projects/{projectId:guid}/scans", async (
-            Guid projectId, StartScanRequest request, QodrionDbContext db, IScanRequestPublisher publisher, ClaimsPrincipal principal) =>
+            Guid projectId, StartScanRequest request, QodrionDbContext db, IScanRequestPublisher publisher,
+            GitCredentialResolver gitCredentialResolver, ClaimsPrincipal principal) =>
         {
             if (principal.GetTenantId() is not { } tenantId)
             {
@@ -38,12 +40,32 @@ public static class ScanEndpoints
                 return Results.NotFound();
             }
 
-            if (string.IsNullOrWhiteSpace(request.Path))
+            // QODR-0151 — Path/GitUrl birbirini dışlar: tam olarak biri verilmeli.
+            var hasPath = !string.IsNullOrWhiteSpace(request.Path);
+            var hasGitUrl = !string.IsNullOrWhiteSpace(request.GitUrl);
+            if (hasPath == hasGitUrl)
             {
-                return Results.BadRequest(new { message = "Path is required." });
+                return Results.BadRequest(new { message = "Path veya GitUrl alanlarından tam olarak biri verilmelidir." });
             }
 
-            if (!Directory.Exists(request.Path))
+            string? authenticatedGitUrl = null;
+            if (hasGitUrl)
+            {
+                if (!Uri.TryCreate(request.GitUrl, UriKind.Absolute, out var gitUri) || gitUri.Scheme != Uri.UriSchemeHttps)
+                {
+                    return Results.BadRequest(new { message = "GitUrl geçerli bir HTTPS URL'si olmalıdır." });
+                }
+
+                var (resolveStatus, resolvedUrl) = await gitCredentialResolver.ResolveAuthenticatedUrlAsync(
+                    tenantId, request.GitCredentialId, request.GitUrl!, CancellationToken.None);
+                if (resolveStatus == GitCredentialResolver.ResolveStatus.CredentialNotFound)
+                {
+                    return Results.NotFound(new { message = "Git credential bulunamadı." });
+                }
+
+                authenticatedGitUrl = resolvedUrl;
+            }
+            else if (!Directory.Exists(request.Path))
             {
                 return Results.BadRequest(new { message = "Path not found or inaccessible." });
             }
@@ -95,9 +117,10 @@ public static class ScanEndpoints
                 }
             }
 
-            // Gerçek path yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
+            // Gerçek path/GitUrl yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
             await publisher.PublishAsync(new ScanRequested(
-                scanRun.Id, project.Id, request.Path, ignoreRules, request.EnabledAnalyzers, request.TimeoutSeconds, previousFileHashes));
+                scanRun.Id, project.Id, request.Path ?? "", ignoreRules, request.EnabledAnalyzers, request.TimeoutSeconds,
+                previousFileHashes, authenticatedGitUrl, request.GitRef));
 
             return Results.Created($"/api/scans/{scanRun.Id}", ToResponse(scanRun));
         }).RequireAuthorization(Policies.AdminOrReviewer);

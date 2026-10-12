@@ -24,6 +24,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<WindowsAgentStatus> WindowsAgentStatuses => Set<WindowsAgentStatus>();
     public DbSet<GateThresholdConfig> GateThresholdConfigs => Set<GateThresholdConfig>();
     public DbSet<TenantAiConfig> TenantAiConfigs => Set<TenantAiConfig>();
+    public DbSet<TenantGitCredential> TenantGitCredentials => Set<TenantGitCredential>();
     public DbSet<GovernanceApproval> GovernanceApprovals => Set<GovernanceApproval>();
     public DbSet<RawAnalyzerOutput> RawAnalyzerOutputs => Set<RawAnalyzerOutput>();
     public DbSet<GateOverride> GateOverrides => Set<GateOverride>();
@@ -55,14 +56,24 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
         {
             entity.HasKey(p => p.Id);
             entity.Property(p => p.Name).IsRequired().HasMaxLength(200);
-            entity.Property(p => p.LocalPathHash).IsRequired().HasMaxLength(128);
+            entity.Property(p => p.LocalPathHash).HasMaxLength(128);
+            entity.Property(p => p.GitRepoUrlHash).HasMaxLength(128);
+            entity.Property(p => p.GitProvider).HasConversion<string>().HasMaxLength(30);
             entity.Property(p => p.Domain).HasConversion<string>();
             entity.Property(p => p.Criticality).HasConversion<string>();
+            entity.Property(p => p.Status).HasConversion<string>();
             entity
                 .HasOne(p => p.Tenant)
                 .WithMany(t => t.Projects)
                 .HasForeignKey(p => p.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
+            // QODR-0151 — credential silinirse proje Git-kaynaklı olduğunu
+            // kaybetmez, yalnızca hangi credential'ı kullandığı bilgisini.
+            entity
+                .HasOne<TenantGitCredential>()
+                .WithMany()
+                .HasForeignKey(p => p.GitCredentialId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<AuditLog>(entity =>
@@ -200,6 +211,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
             entity.Property(p => p.ContextHash).IsRequired().HasMaxLength(128);
             entity.Property(p => p.ResponseHash).IsRequired().HasMaxLength(128);
             entity.Property(p => p.Status).HasConversion<string>();
+            entity.Property(p => p.ReviewNote).HasMaxLength(1000);
             entity
                 .HasOne(p => p.Tenant)
                 .WithMany()
@@ -265,6 +277,22 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(c => c.TenantId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(c => c.TenantId).IsUnique();
+        });
+
+        modelBuilder.Entity<TenantGitCredential>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Name).IsRequired().HasMaxLength(200);
+            entity.Property(c => c.Provider).IsRequired().HasConversion<string>().HasMaxLength(30);
+            entity.Property(c => c.Username).HasMaxLength(200);
+            entity.Property(c => c.EncryptedToken).IsRequired();
+            entity
+                .HasOne(c => c.Tenant)
+                .WithMany()
+                .HasForeignKey(c => c.TenantId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(c => c.TenantId);
+            entity.HasIndex(c => new { c.TenantId, c.Name }).IsUnique();
         });
 
         modelBuilder.Entity<GovernanceApproval>(entity =>

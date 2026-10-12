@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FolderGit2, Loader2 } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
@@ -21,12 +24,14 @@ import { LastScanCell } from "@/components/projects/last-scan-cell";
 import { clearToken } from "@/lib/auth";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
-import { useProjects } from "@/lib/queries/use-projects";
+import { useProjects, useUpdateProject, useUpdateProjectStatus } from "@/lib/queries/use-projects";
 import { useTableControls } from "@/lib/use-table-controls";
 import type { ProjectResponse } from "@/lib/api";
 
 const ALL = "all";
 const CRITICALITY_OPTIONS = ["Low", "Normal", "High", "Critical"];
+const DOMAIN_OPTIONS = ["ECommerce", "Fintech", "InternalTool", "PublicApi", "Backoffice", "Other"];
+const STATUS_OPTIONS = ["Active", "Archived"];
 
 function projectSortValue(project: ProjectResponse, key: string): string | number {
   switch (key) {
@@ -38,6 +43,8 @@ function projectSortValue(project: ProjectResponse, key: string): string | numbe
       return CRITICALITY_OPTIONS.indexOf(project.criticality);
     case "techStack":
       return project.techStackJson ? 1 : 0;
+    case "status":
+      return project.status;
     default:
       return "";
   }
@@ -46,14 +53,17 @@ function projectSortValue(project: ProjectResponse, key: string): string | numbe
 export default function ProjectListPage() {
   const router = useRouter();
   const [criticalityFilter, setCriticalityFilter] = useState(ALL);
+  const [statusFilter, setStatusFilter] = useState(ALL);
   const projectsQuery = useProjects();
   const currentUser = useCurrentUser();
 
   const projects = projectsQuery.data?.ok ? (projectsQuery.data.data ?? []) : [];
   const criticalityFiltered =
     criticalityFilter === ALL ? projects : projects.filter((p) => p.criticality === criticalityFilter);
+  const statusFiltered =
+    statusFilter === ALL ? criticalityFiltered : criticalityFiltered.filter((p) => p.status === statusFilter);
 
-  const table = useTableControls(criticalityFiltered, {
+  const table = useTableControls(statusFiltered, {
     searchFields: (project) => [project.name, project.domain],
     defaultSortKey: "name",
     getSortValue: projectSortValue,
@@ -126,6 +136,16 @@ export default function ProjectListPage() {
               ))}
             </SelectContent>
           </Select>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-36">
+              <SelectValue placeholder="Durum" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Tüm Durumlar</SelectItem>
+              <SelectItem value="Active">Aktif</SelectItem>
+              <SelectItem value="Archived">Arşivlenmiş</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       )}
 
@@ -186,30 +206,20 @@ export default function ProjectListPage() {
                       <InfoHint text="En son tamamlanan taramanın Gate sonucu (Pass/Warn/Block) ve risk skoru. Tıklayınca tüm tarama geçmişine gidersiniz." />
                     </span>
                   </TableHead>
+                  <SortableTableHead label="Durum" sortKey="status" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
+                  {canCreateProject && <TableHead className="text-right">İşlemler</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {table.rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
+                    <TableCell colSpan={canCreateProject ? 7 : 6} className="text-center text-sm text-muted-foreground">
                       Filtreyle eşleşen proje yok.
                     </TableCell>
                   </TableRow>
                 ) : (
                   table.rows.map((project) => (
-                    <TableRow key={project.id}>
-                      <TableCell className="font-medium">
-                        <Link href={`/projects/${project.id}`} className="hover:underline">
-                          {project.name}
-                        </Link>
-                      </TableCell>
-                      <TableCell>{project.domain}</TableCell>
-                      <TableCell>{project.criticality}</TableCell>
-                      <TableCell>{project.techStackJson ? "Hazır" : "İşleniyor..."}</TableCell>
-                      <TableCell>
-                        <LastScanCell projectId={project.id} />
-                      </TableCell>
-                    </TableRow>
+                    <ProjectRow key={project.id} project={project} canManage={!!canCreateProject} />
                   ))
                 )}
               </TableBody>
@@ -227,5 +237,162 @@ export default function ProjectListPage() {
         </Card>
       )}
     </div>
+  );
+}
+
+function ProjectRow({ project, canManage }: { project: ProjectResponse; canManage: boolean }) {
+  const updateStatus = useUpdateProjectStatus();
+  const [editOpen, setEditOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isArchived = project.status === "Archived";
+
+  async function handleStatusToggle() {
+    setError(null);
+    const result = await updateStatus.mutateAsync({ id: project.id, status: isArchived ? "Active" : "Archived" });
+    if (!result.ok) {
+      setError(result.message ?? "Durum güncellenemedi.");
+    }
+  }
+
+  return (
+    <TableRow className={isArchived ? "opacity-60" : undefined}>
+      <TableCell className="font-medium">
+        <Link href={`/projects/${project.id}`} className="hover:underline">
+          {project.name}
+        </Link>
+      </TableCell>
+      <TableCell>{project.domain}</TableCell>
+      <TableCell>{project.criticality}</TableCell>
+      <TableCell>{project.techStackJson ? "Hazır" : "İşleniyor..."}</TableCell>
+      <TableCell>
+        <LastScanCell projectId={project.id} />
+      </TableCell>
+      <TableCell>
+        <Badge variant={isArchived ? "secondary" : "outline"}>{isArchived ? "Arşivlenmiş" : "Aktif"}</Badge>
+      </TableCell>
+      {canManage && (
+        <TableCell className="text-right">
+          <div className="flex items-center justify-end gap-2">
+            <Button asChild size="sm" variant="outline" disabled={isArchived}>
+              <Link
+                href={`/projects/${project.id}/scan/new`}
+                aria-disabled={isArchived}
+                tabIndex={isArchived ? -1 : undefined}
+                className={isArchived ? "pointer-events-none" : undefined}
+              >
+                Yeniden Başlat
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
+              Düzenle
+            </Button>
+            <Button size="sm" variant="outline" onClick={handleStatusToggle} disabled={updateStatus.isPending}>
+              {isArchived ? "Aktif Et" : "Arşivle"}
+            </Button>
+          </div>
+          {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+          <Dialog open={editOpen} onOpenChange={setEditOpen}>
+            <DialogContent>
+              <EditProjectForm project={project} onSuccess={() => setEditOpen(false)} />
+            </DialogContent>
+          </Dialog>
+        </TableCell>
+      )}
+    </TableRow>
+  );
+}
+
+function EditProjectForm({ project, onSuccess }: { project: ProjectResponse; onSuccess: () => void }) {
+  const updateProject = useUpdateProject();
+  const [name, setName] = useState(project.name);
+  const [domain, setDomain] = useState(project.domain);
+  const [criticality, setCriticality] = useState(project.criticality);
+  const [ignoreRulesText, setIgnoreRulesText] = useState((project.ignoreRules ?? []).join(", "));
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const ignoreRules = ignoreRulesText
+      .split(",")
+      .map((rule) => rule.trim())
+      .filter((rule) => rule.length > 0);
+
+    const result = await updateProject.mutateAsync({ id: project.id, name, domain, criticality, ignoreRules });
+    if (!result.ok) {
+      setError(result.message ?? "Proje güncellenemedi.");
+      return;
+    }
+
+    onSuccess();
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <DialogHeader>
+        <DialogTitle>Projeyi Düzenle</DialogTitle>
+      </DialogHeader>
+
+      <label className="flex flex-col gap-1 text-sm">
+        Proje adı
+        <Input value={name} onChange={(e) => setName(e.target.value)} required />
+      </label>
+
+      <label className="flex flex-col gap-1 text-sm">
+        Domain
+        <Select value={domain} onValueChange={setDomain}>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {DOMAIN_OPTIONS.map((option) => (
+              <SelectItem key={option} value={option}>
+                {option}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="inline-flex items-center gap-1">
+          Kritiklik
+          <InfoHint text="Risk skorundaki 'Business Criticality' faktörünü doğrudan belirler (Low=25, Normal=50, High=75, Critical=100)." />
+        </span>
+        <Select value={criticality} onValueChange={setCriticality}>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CRITICALITY_OPTIONS.map((option) => (
+              <SelectItem key={option} value={option}>
+                {option}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="inline-flex items-center gap-1">
+          Ignore rules (virgülle ayrılmış)
+          <InfoHint text="Tarama sırasında atlanacak klasör/dosya adı parçaları." />
+        </span>
+        <Input value={ignoreRulesText} onChange={(e) => setIgnoreRulesText(e.target.value)} />
+      </label>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      <DialogFooter>
+        <Button type="submit" disabled={updateProject.isPending}>
+          {updateProject.isPending ? "Kaydediliyor..." : "Kaydet"}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

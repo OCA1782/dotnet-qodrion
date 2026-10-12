@@ -19,6 +19,10 @@ export type ProjectResponse = {
   criticality: string;
   techStackJson: string | null;
   createdAtUtc: string;
+  gitProvider: string | null;
+  isGitSourced: boolean;
+  status: string;
+  ignoreRules: string[] | null;
 };
 
 export type ApiResult<T> = { ok: boolean; status: number; data: T | null; message?: string };
@@ -112,16 +116,38 @@ export function getProject(id: string) {
   return apiFetch<ProjectResponse>(`/api/projects/${id}`);
 }
 
+/** QODR-0151 — `path` ve `gitUrl` birbirini dışlar: tam olarak biri verilmeli. */
 export function createProject(input: {
   name: string;
-  path: string;
+  path?: string;
   domain: string;
   criticality: string;
   ignoreRules: string[];
+  gitUrl?: string;
+  gitRef?: string;
+  gitCredentialId?: string;
 }) {
   return apiFetch<ProjectResponse>("/api/projects", {
     method: "POST",
     body: JSON.stringify(input),
+  });
+}
+
+/** QODR-0152 — Path/GitUrl kasıtlı olarak düzenlenemez: bir projenin kaynağı oluşturulduktan sonra sabittir. */
+export function updateProject(
+  id: string,
+  input: { name: string; domain: string; criticality: string; ignoreRules: string[] },
+) {
+  return apiFetch<ProjectResponse>(`/api/projects/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateProjectStatus(id: string, status: string) {
+  return apiFetch<ProjectResponse>(`/api/projects/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
   });
 }
 
@@ -148,20 +174,29 @@ export function getAvailableAnalyzers() {
   return apiFetch<string[]>("/api/scans/available-analyzers");
 }
 
+/** QODR-0151 — `path` ve `gitUrl` birbirini dışlar: tam olarak biri verilmeli. */
 export function startScan(
   projectId: string,
-  path: string,
-  enabledAnalyzers?: string[],
-  timeoutSeconds?: number,
-  incrementalScan?: boolean,
+  input: {
+    path?: string;
+    enabledAnalyzers?: string[];
+    timeoutSeconds?: number;
+    incrementalScan?: boolean;
+    gitUrl?: string;
+    gitRef?: string;
+    gitCredentialId?: string;
+  },
 ) {
   return apiFetch<ScanRunResponse>(`/api/projects/${projectId}/scans`, {
     method: "POST",
     body: JSON.stringify({
-      path,
-      enabledAnalyzers: enabledAnalyzers && enabledAnalyzers.length > 0 ? enabledAnalyzers : null,
-      timeoutSeconds: timeoutSeconds ?? null,
-      incrementalScan: incrementalScan ?? false,
+      path: input.path ?? null,
+      enabledAnalyzers: input.enabledAnalyzers && input.enabledAnalyzers.length > 0 ? input.enabledAnalyzers : null,
+      timeoutSeconds: input.timeoutSeconds ?? null,
+      incrementalScan: input.incrementalScan ?? false,
+      gitUrl: input.gitUrl ?? null,
+      gitRef: input.gitRef ?? null,
+      gitCredentialId: input.gitCredentialId ?? null,
     }),
   });
 }
@@ -262,6 +297,9 @@ export type PromptRunResponse = {
   redactionApplied: boolean;
   status: string;
   createdAtUtc: string;
+  reviewedByUserId: string | null;
+  reviewedAtUtc: string | null;
+  reviewNote: string | null;
 };
 
 export type PromptRunFilters = {
@@ -283,6 +321,15 @@ export function listPromptRuns(filters: PromptRunFilters = {}) {
 
 export function flagPromptRunForReview(id: string) {
   return apiFetch<PromptRunResponse>(`/api/ai/prompt-runs/${id}/mark-review`, { method: "POST" });
+}
+
+// QODR-0148 — NeedsReview'i kapatan tek aksiyon. Yalnızca mevcut durum
+// NeedsReview iken izinlidir (backend'de de doğrulanır).
+export function resolvePromptRunReview(id: string, note?: string) {
+  return apiFetch<PromptRunResponse>(`/api/ai/prompt-runs/${id}/resolve-review`, {
+    method: "POST",
+    body: JSON.stringify({ note: note?.trim() || undefined }),
+  });
 }
 
 // QODR-0082 — tenant başına yapılandırılabilir gate eşikleri.
@@ -325,6 +372,31 @@ export function updateAiProviderConfig(input: { provider: string; apiKey: string
 
 export function removeAiProviderConfig() {
   return apiFetch<void>("/api/settings/ai-provider", { method: "DELETE" });
+}
+
+/** QODR-0151 — bir tenant birden fazla Git kimlik bilgisi tutabilir (TenantAiConfig'in aksine, tekil değil). Token hiçbir zaman döndürülmez. */
+export type GitCredentialResponse = {
+  id: string;
+  name: string;
+  provider: string;
+  username: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+};
+
+export function listGitCredentials() {
+  return apiFetch<GitCredentialResponse[]>("/api/settings/git-credentials");
+}
+
+export function createGitCredential(input: { name: string; provider: string; username?: string; token: string }) {
+  return apiFetch<GitCredentialResponse>("/api/settings/git-credentials", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteGitCredential(id: string) {
+  return apiFetch<void>(`/api/settings/git-credentials/${id}`, { method: "DELETE" });
 }
 
 export type FindingResponse = {

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Qodrion.Worker.Analyzers;
+using Qodrion.Worker.Git;
 using Qodrion.Worker.Messaging;
 using Qodrion.Worker.Orchestration;
 using RabbitMQ.Client;
@@ -26,6 +27,7 @@ public class ScanWorker(
     IOptions<CveLookupOptions> cveLookupOptions,
     IOsvVulnerabilityClient osvVulnerabilityClient,
     IWindowsAgentBuildPublisher windowsAgentBuildPublisher,
+    IGitCloneExecutor gitCloneExecutor,
     ILogger<ScanWorker> logger) : BackgroundService
 {
     private readonly RabbitMqOptions _options = options.Value;
@@ -105,37 +107,96 @@ public class ScanWorker(
                 var request = JsonSerializer.Deserialize<ScanRequested>(json);
                 if (request is not null)
                 {
-                    var execution = await RunScanAsync(_analyzers, request, stoppingToken);
-                    var result = execution.Orchestration;
-                    var status = DetermineStatus(result);
+                    // QODR-0151 — GitUrl verilmişse, taramadan önce repoyu geçici
+                    // bir klasöre clone edip `effectiveRequest.Path`'i o klasöre
+                    // çeviriyoruz; `RunScanAsync`'in kendisi DEĞİŞMİYOR (hâlâ
+                    // yalnızca bir `Path` görüyor, nereden geldiğini bilmiyor).
+                    // Clone başarısız olursa, mesajı nack'leyip ScanRun'ı
+                    // sonsuza kadar "Queued" bırakmak yerine, normal timeout
+                    // akışıyla simetrik olarak "Failed" + Reason ile düzgün bir
+                    // ScanCompleted yayınlıyoruz.
+                    string? tempCloneDir = null;
+                    var effectiveRequest = request;
+                    ScanOrchestrationResult? cloneFailureResult = null;
 
-                    var findings = result.Findings.Select(f => new ScanFindingMessage(
-                        f.RuleId, f.Title, f.Category.ToString(), f.Severity.ToString(), f.Confidence.ToString(),
-                        f.FilePath, f.LineStart, f.LineEnd, f.EvidenceType, f.EvidenceHash,
-                        f.AnalyzerName, f.AnalyzerVersion, f.RemediationHint)).ToList();
+                    if (!string.IsNullOrEmpty(request.GitUrl))
+                    {
+                        try
+                        {
+                            var cloneTimeoutSeconds = Math.Min(request.TimeoutSeconds ?? 300, 120);
+                            tempCloneDir = await gitCloneExecutor.CloneAsync(
+                                request.GitUrl, request.GitRef, TimeSpan.FromSeconds(cloneTimeoutSeconds), stoppingToken);
+                            var remainingTimeout = request.TimeoutSeconds is { } total
+                                ? Math.Max(1, total - cloneTimeoutSeconds)
+                                : (int?)null;
+                            effectiveRequest = request with { Path = tempCloneDir, TimeoutSeconds = remainingTimeout };
+                        }
+                        catch (GitCloneException ex)
+                        {
+                            logger.LogWarning(
+                                "Git clone başarısız oldu: ScanRunId={ScanRunId} Reason={Reason}", request.ScanRunId, ex.Message);
+                            cloneFailureResult = new ScanOrchestrationResult(false, ex.Message, null, [], []);
+                        }
+                    }
 
-                    var completed = new ScanCompleted(
-                        request.ScanRunId,
-                        request.ProjectId,
-                        status,
-                        result.Reason,
-                        result.TechStack is null ? null : JsonSerializer.Serialize(result.TechStack),
-                        findings,
-                        execution.FileHashes is null ? null : JsonSerializer.Serialize(execution.FileHashes),
-                        execution.SkippedFiles);
+                    try
+                    {
+                        var execution = cloneFailureResult is not null
+                            ? new ScanExecutionResult(cloneFailureResult, FileHashes: null, SkippedFiles: [])
+                            : await RunScanAsync(_analyzers, effectiveRequest, stoppingToken);
+                        var result = execution.Orchestration;
+                        var status = DetermineStatus(result);
 
-                    var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completed));
-                    await channel.BasicPublishAsync(
-                        exchange: string.Empty,
-                        routingKey: RabbitMqOptions.ScanCompletedQueue,
-                        body: body,
-                        cancellationToken: stoppingToken);
+                        var findings = result.Findings.Select(f => new ScanFindingMessage(
+                            f.RuleId, f.Title, f.Category.ToString(), f.Severity.ToString(), f.Confidence.ToString(),
+                            f.FilePath, f.LineStart, f.LineEnd, f.EvidenceType, f.EvidenceHash,
+                            f.AnalyzerName, f.AnalyzerVersion, f.RemediationHint)).ToList();
 
-                    logger.LogInformation(
-                        "Scan tamamlandı: ScanRunId={ScanRunId} Status={Status} FindingCount={FindingCount}",
-                        request.ScanRunId, status, findings.Count);
+                        var completed = new ScanCompleted(
+                            request.ScanRunId,
+                            request.ProjectId,
+                            status,
+                            result.Reason,
+                            result.TechStack is null ? null : JsonSerializer.Serialize(result.TechStack),
+                            findings,
+                            execution.FileHashes is null ? null : JsonSerializer.Serialize(execution.FileHashes),
+                            execution.SkippedFiles);
 
-                    await TryTriggerWindowsAgentAsync(request, stoppingToken);
+                        var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completed));
+                        await channel.BasicPublishAsync(
+                            exchange: string.Empty,
+                            routingKey: RabbitMqOptions.ScanCompletedQueue,
+                            body: body,
+                            cancellationToken: stoppingToken);
+
+                        logger.LogInformation(
+                            "Scan tamamlandı: ScanRunId={ScanRunId} Status={Status} FindingCount={FindingCount}",
+                            request.ScanRunId, status, findings.Count);
+
+                        // QODR-0151 — Git-kaynaklı taramalarda Windows Agent build
+                        // talebini TETİKLEMİYORUZ: o talep harici bir Agent
+                        // tarafından asenkron olarak işlenir, ama geçici clone
+                        // klasörü bu bloğun `finally`'sinde hemen siliniyor —
+                        // Agent'ın kullanacağı bir yol artık var olmayacaktı.
+                        if (cloneFailureResult is null && request.GitUrl is null)
+                        {
+                            await TryTriggerWindowsAgentAsync(effectiveRequest, stoppingToken);
+                        }
+                    }
+                    finally
+                    {
+                        if (tempCloneDir is not null)
+                        {
+                            try
+                            {
+                                Directory.Delete(tempCloneDir, recursive: true);
+                            }
+                            catch (Exception ex)
+                            {
+                                logger.LogWarning(ex, "Geçici clone klasörü silinemedi: ScanRunId={ScanRunId}", request.ScanRunId);
+                            }
+                        }
+                    }
                 }
 
                 await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, stoppingToken);

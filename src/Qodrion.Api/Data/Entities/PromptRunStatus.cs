@@ -5,4 +5,7 @@ public enum PromptRunStatus
 {
     Ok,
     NeedsReview,
+
+    /// <summary>QODR-0148 — bir Admin/Approver'ın NeedsReview kaydını incelemiş olarak kapatmasıyla set edilir. Terminal bir durumdur.</summary>
+    Reviewed,
 }

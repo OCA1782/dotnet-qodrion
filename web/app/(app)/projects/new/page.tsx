@@ -4,14 +4,17 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createProject } from "@/lib/api";
 import { getToken } from "@/lib/auth";
+import { useGitCredentials } from "@/lib/queries/use-git-credentials";
 
 const DOMAIN_OPTIONS: { value: string; label: string }[] = [
   { value: "ECommerce", label: "E-commerce" },
@@ -23,17 +26,25 @@ const DOMAIN_OPTIONS: { value: string; label: string }[] = [
 ];
 
 const CRITICALITY_OPTIONS = ["Low", "Normal", "High", "Critical"];
+const NO_CREDENTIAL = "none";
 
 export default function NewProjectPage() {
   const router = useRouter();
+  const gitCredentialsQuery = useGitCredentials();
+  const [sourceMode, setSourceMode] = useState<"local" | "git">("local");
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
+  const [gitUrl, setGitUrl] = useState("");
+  const [gitRef, setGitRef] = useState("");
+  const [gitCredentialId, setGitCredentialId] = useState(NO_CREDENTIAL);
   const [domain, setDomain] = useState(DOMAIN_OPTIONS[0].value);
   const [criticality, setCriticality] = useState("Normal");
   const [ignoreRulesText, setIgnoreRulesText] = useState("bin, obj, .git, node_modules, dist");
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const gitCredentials = gitCredentialsQuery.data?.ok ? (gitCredentialsQuery.data.data ?? []) : [];
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -55,7 +66,19 @@ export default function NewProjectPage() {
       .map((rule) => rule.trim())
       .filter((rule) => rule.length > 0);
 
-    const result = await createProject({ name, path, domain, criticality, ignoreRules });
+    const result = await createProject(
+      sourceMode === "local"
+        ? { name, path, domain, criticality, ignoreRules }
+        : {
+            name,
+            domain,
+            criticality,
+            ignoreRules,
+            gitUrl,
+            gitRef: gitRef.trim() || undefined,
+            gitCredentialId: gitCredentialId === NO_CREDENTIAL ? undefined : gitCredentialId,
+          },
+    );
     setSubmitting(false);
 
     if (result.status === 401) {
@@ -78,12 +101,13 @@ export default function NewProjectPage() {
 
   return (
     <div className="mx-auto max-w-lg">
+      <BackLink href="/" label="Projeler'e Dön" />
       <Card>
         <CardHeader>
           <CardTitle>Yeni Proje</CardTitle>
           <CardDescription>
-            Yalnızca local klasör veya local Git working copy yolu desteklenir. Kaynak kodunuz bu
-            makineden dışarı çıkmaz.
+            Local klasör/Git working copy yolu veya uzak bir Git repo URL'si (GitHub/Bitbucket/Azure
+            DevOps, public ya da kayıtlı bir token ile private) kullanabilirsiniz.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -93,18 +117,67 @@ export default function NewProjectPage() {
               <Input value={name} onChange={(e) => setName(e.target.value)} required />
             </label>
 
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="inline-flex items-center gap-1">
-                Local klasör yolu
-                <InfoHint text="Taramanın gerçekten çalıştığı Worker servisinin erişebildiği bir klasör yolu olmalı. Bu yol hiçbir zaman veritabanına açık metin olarak yazılmaz; yalnızca bir hash'i saklanır." />
-              </span>
-              <Input
-                value={path}
-                onChange={(e) => setPath(e.target.value)}
-                placeholder="C:\Projeler\OrnekProje"
-                required
-              />
-            </label>
+            <Tabs value={sourceMode} onValueChange={(v) => setSourceMode(v as "local" | "git")}>
+              <TabsList>
+                <TabsTrigger value="local">Local Klasör</TabsTrigger>
+                <TabsTrigger value="git">Git Repo</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="local" className="flex flex-col gap-4 pt-3">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="inline-flex items-center gap-1">
+                    Local klasör yolu
+                    <InfoHint text="Taramanın gerçekten çalıştığı Worker servisinin erişebildiği bir klasör yolu olmalı. Bu yol hiçbir zaman veritabanına açık metin olarak yazılmaz; yalnızca bir hash'i saklanır." />
+                  </span>
+                  <Input
+                    value={path}
+                    onChange={(e) => setPath(e.target.value)}
+                    placeholder="C:\Projeler\OrnekProje"
+                    required={sourceMode === "local"}
+                  />
+                </label>
+              </TabsContent>
+
+              <TabsContent value="git" className="flex flex-col gap-4 pt-3">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="inline-flex items-center gap-1">
+                    Repo URL
+                    <InfoHint text="GitHub/Bitbucket/Azure DevOps HTTPS repo URL'si (ör. https://github.com/owner/repo.git). Worker servisi bu repoyu geçici bir klasöre klonlar, tarar ve klonu hemen siler." />
+                  </span>
+                  <Input
+                    value={gitUrl}
+                    onChange={(e) => setGitUrl(e.target.value)}
+                    placeholder="https://github.com/owner/repo.git"
+                    required={sourceMode === "git"}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-sm">
+                  Branch/ref (opsiyonel)
+                  <Input value={gitRef} onChange={(e) => setGitRef(e.target.value)} placeholder="main — boş bırakılırsa repo varsayılanı" />
+                </label>
+
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="inline-flex items-center gap-1">
+                    Kimlik bilgisi
+                    <InfoHint text="Repo public ise 'Herkese açık repo'yu seçin — kimlik doğrulama gerekmez. Private bir repoysa, Settings → Git Kimlik Bilgileri'nde önceden kaydettiğiniz bir token'ı seçin." />
+                  </span>
+                  <Select value={gitCredentialId} onValueChange={setGitCredentialId}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_CREDENTIAL}>Herkese açık repo (token gerekmez)</SelectItem>
+                      {gitCredentials.map((cred) => (
+                        <SelectItem key={cred.id} value={cred.id}>
+                          {cred.name} ({cred.provider})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </label>
+              </TabsContent>
+            </Tabs>
 
             <label className="flex flex-col gap-1 text-sm">
               <span className="inline-flex items-center gap-1">
@@ -159,8 +232,9 @@ export default function NewProjectPage() {
                 className="mt-0.5"
               />
               <span>
-                Kaynak kodun yalnızca bu makinede işleneceğini ve dışarı çıkmayacağını okudum, kabul
-                ediyorum.
+                {sourceMode === "local"
+                  ? "Kaynak kodun yalnızca bu makinede işleneceğini ve dışarı çıkmayacağını okudum, kabul ediyorum."
+                  : "Repo'nun Worker servisi tarafından geçici bir klasöre klonlanacağını, taranıp klonun hemen silineceğini ve içeriğin üçüncü bir tarafa/dış bir servise gönderilmeyeceğini okudum, kabul ediyorum."}
               </span>
             </label>
 

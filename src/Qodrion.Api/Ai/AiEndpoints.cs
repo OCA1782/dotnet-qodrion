@@ -243,6 +243,42 @@ public static class AiEndpoints
             }
 
             promptRun.Status = PromptRunStatus.NeedsReview;
+            promptRun.ReviewedByUserId = null;
+            promptRun.ReviewedAtUtc = null;
+            promptRun.ReviewNote = null;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(ToResponse(promptRun));
+        }).RequireAuthorization(Policies.AdminOrApprover);
+
+        // QODR-0148 — NeedsReview tek yönlü bir bayraktı, kapatacak hiçbir
+        // aksiyon yoktu (kullanıcı geri bildirimi: "bu durumda nereden
+        // nasıl aksiyon almalıyım?"). Gerçek prompt/response metni yine
+        // gösterilmez/saklanmaz — bu yalnızca "bu kaydı harici olarak
+        // inceledim" sinyalini kapatan bir denetim izidir.
+        app.MapPost("/api/ai/prompt-runs/{id:guid}/resolve-review", async (
+            Guid id, ResolvePromptRunReviewRequest request, QodrionDbContext db, ClaimsPrincipal principal) =>
+        {
+            if (principal.GetUserId() is not { } userId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var promptRun = await db.PromptRuns.FindAsync(id);
+            if (promptRun is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (promptRun.Status != PromptRunStatus.NeedsReview)
+            {
+                return Results.BadRequest(new { message = "Yalnızca NeedsReview durumundaki kayıtlar incelemeye kapatılabilir." });
+            }
+
+            promptRun.Status = PromptRunStatus.Reviewed;
+            promptRun.ReviewedByUserId = userId;
+            promptRun.ReviewedAtUtc = DateTime.UtcNow;
+            promptRun.ReviewNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
             await db.SaveChangesAsync();
 
             return Results.Ok(ToResponse(promptRun));
@@ -251,7 +287,7 @@ public static class AiEndpoints
 
     private static PromptRunResponse ToResponse(PromptRun p) => new(
         p.Id, p.TemplateId, p.TemplateVersion, p.Model, p.TokenCount, p.ContextHash, p.ResponseHash,
-        p.RedactionApplied, p.Status.ToString(), p.CreatedAtUtc);
+        p.RedactionApplied, p.Status.ToString(), p.CreatedAtUtc, p.ReviewedByUserId, p.ReviewedAtUtc, p.ReviewNote);
 
     private static IResult ProviderUnavailableResult() => Results.Problem(
         title: "AI sağlayıcısına şu anda ulaşılamıyor.",

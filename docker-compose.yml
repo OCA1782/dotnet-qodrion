@@ -52,6 +52,14 @@ services:
       Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-60}
     ports:
       - "${API_PORT:-8080}:8080"
+    volumes:
+      # QODR-0151 — kullanıcı bilgisayarındaki herhangi bir projeyi
+      # tarayabilmek için: path, Api'nin "path var mı?" kontrolünü
+      # (ScanEndpoints.cs/ProjectEndpoints.cs) geçebilsin diye salt-okunur
+      # mount edilir. Kaynak kod bu mount üzerinden okunur ama hiçbir
+      # analizör/dry-run akışı buraya yazmaz (bkz. QODR-0151 doğrulaması),
+      # bu yüzden :ro ile ek bir güvence katmanı oluşturulur.
+      - ${QODRION_SCAN_ROOT:-./}:/host-projects:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,6 +77,10 @@ services:
       RabbitMq__Port: 5672
       RabbitMq__Username: ${RABBITMQ_DEFAULT_USER:-qodrion}
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-changeme}
+    volumes:
+      # QODR-0151 — asıl tarama (dosya okuma) burada gerçekleşir; Api'deki
+      # mount yalnızca "path var mı?" kontrolü için gerekliydi.
+      - ${QODRION_SCAN_ROOT:-./}:/host-projects:ro
     depends_on:
       postgres:
         condition: service_healthy

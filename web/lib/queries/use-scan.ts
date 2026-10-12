@@ -23,17 +23,15 @@ export function useScan(scanId: string) {
 export function useStartScan(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      path,
-      enabledAnalyzers,
-      timeoutSeconds,
-      incrementalScan,
-    }: {
-      path: string;
+    mutationFn: (input: {
+      path?: string;
       enabledAnalyzers?: string[];
       timeoutSeconds?: number;
       incrementalScan?: boolean;
-    }) => startScan(projectId, path, enabledAnalyzers, timeoutSeconds, incrementalScan),
+      gitUrl?: string;
+      gitRef?: string;
+      gitCredentialId?: string;
+    }) => startScan(projectId, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["project-scans", projectId] });
     },

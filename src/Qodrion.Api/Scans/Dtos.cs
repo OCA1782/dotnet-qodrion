@@ -11,8 +11,15 @@ namespace Qodrion.Api.Scans;
 /// yeniden analiz edilir; böyle bir referans yoksa (ilk scan) sessizce
 /// tam taramaya düşer (fail-open).
 /// </summary>
+/// <summary>
+/// QODR-0151 — `Path` ve `GitUrl` birbirini dışlar: ya bir local klasör
+/// yolu (Path), ya da bir uzak repo URL'si (GitUrl, + opsiyonel GitRef/
+/// GitCredentialId) verilir. İkisi de verilmezse veya ikisi de verilirse
+/// 400 döner (bkz. `ScanEndpoints`).
+/// </summary>
 public record StartScanRequest(
-    string Path, IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null, bool IncrementalScan = false);
+    string? Path, IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null, bool IncrementalScan = false,
+    string? GitUrl = null, string? GitRef = null, Guid? GitCredentialId = null);
 
 /// <summary>
 /// QODR-0115 — Worker'ın `ScanOrchestrator.DefaultAnalyzers`'ının isimleriyle

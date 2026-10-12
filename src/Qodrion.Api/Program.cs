@@ -11,6 +11,7 @@ using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Findings;
+using Qodrion.Api.Git;
 using Qodrion.Api.Messaging;
 using Qodrion.Api.PolicyLite;
 using Qodrion.Api.Projects;
@@ -156,6 +157,7 @@ builder.Services.AddSingleton<IAiProvider>(sp =>
 // `TenantAiConfig`'i olmayan tenant'lar için düşülen global varsayılan
 // olarak kalır (geriye dönük uyumlu).
 builder.Services.AddScoped<IAiProviderResolver, AiProviderResolver>();
+builder.Services.AddScoped<GitCredentialResolver>();
 builder.Services.AddHostedService<PromptRunRetentionJob>();
 
 builder.Services.AddHostedService<WindowsAgentHeartbeatConsumer>();
@@ -207,6 +209,7 @@ app.MapReportEndpoints();
 app.MapPolicyEndpoints();
 app.MapAiEndpoints();
 app.MapAiSettingsEndpoints();
+app.MapGitCredentialEndpoints();
 app.MapRemediationPlanEndpoints();
 app.MapPatchRunEndpoints();
 app.MapWindowsAgentEndpoints();

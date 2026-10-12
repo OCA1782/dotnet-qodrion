@@ -168,4 +168,154 @@ public class ProjectEndpointsTests
             tempDir.Delete();
         }
     }
+
+    [Fact]
+    public async Task Admin_CanArchiveAndReactivateProject()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-test-");
+        try
+        {
+            var createResponse = await client.PostAsJsonAsync("/api/projects",
+                new CreateProjectRequest("Archivable Project", tempDir.FullName, "Other", "Normal", null));
+            var created = await createResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+            Assert.Equal("Active", created!.Status);
+
+            var archiveResponse = await client.PatchAsJsonAsync($"/api/projects/{created.Id}/status",
+                new UpdateProjectStatusRequest("Archived"));
+            Assert.Equal(HttpStatusCode.OK, archiveResponse.StatusCode);
+            var archived = await archiveResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+            Assert.Equal("Archived", archived!.Status);
+
+            var reactivateResponse = await client.PatchAsJsonAsync($"/api/projects/{created.Id}/status",
+                new UpdateProjectStatusRequest("Active"));
+            var reactivated = await reactivateResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+            Assert.Equal("Active", reactivated!.Status);
+
+            var logsResponse = await client.GetAsync("/api/audit-logs?action=ProjectStatusChanged");
+            var logs = await logsResponse.Content.ReadFromJsonAsync<List<AuditLogResponse>>();
+            Assert.Equal(2, logs!.Count);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task UpdateProjectStatus_WithInvalidValue_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-test-");
+        try
+        {
+            var createResponse = await client.PostAsJsonAsync("/api/projects",
+                new CreateProjectRequest("Status Test Project", tempDir.FullName, "Other", "Normal", null));
+            var created = await createResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+
+            var response = await client.PatchAsJsonAsync($"/api/projects/{created!.Id}/status",
+                new UpdateProjectStatusRequest("NotARealStatus"));
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task Viewer_CannotArchiveProject()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-test-");
+        try
+        {
+            var createResponse = await client.PostAsJsonAsync("/api/projects",
+                new CreateProjectRequest("Viewer Archive Project", tempDir.FullName, "Other", "Normal", null));
+            var created = await createResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+
+            await client.PostAsJsonAsync("/api/users",
+                new CreateUserRequest("Viewer Two", "viewer2", "Str0ngP@ssw0rd!", "Viewer"));
+            var viewerLogin = await client.PostAsJsonAsync("/api/auth/login",
+                new LoginRequest("viewer2", "Str0ngP@ssw0rd!"));
+            var viewerToken = (await viewerLogin.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", viewerToken);
+
+            var response = await client.PatchAsJsonAsync($"/api/projects/{created!.Id}/status",
+                new UpdateProjectStatusRequest("Archived"));
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task Admin_CanUpdateProjectFields()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-test-");
+        try
+        {
+            var createResponse = await client.PostAsJsonAsync("/api/projects",
+                new CreateProjectRequest("Original Name", tempDir.FullName, "Other", "Low", ["bin"]));
+            var created = await createResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+
+            var updateResponse = await client.PatchAsJsonAsync($"/api/projects/{created!.Id}",
+                new UpdateProjectRequest("Renamed Project", "Fintech", "Critical", ["bin", "obj", "node_modules"]));
+            Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+            var updated = await updateResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+            Assert.Equal("Renamed Project", updated!.Name);
+            Assert.Equal("Fintech", updated.Domain);
+            Assert.Equal("Critical", updated.Criticality);
+            Assert.Equal(["bin", "obj", "node_modules"], updated.IgnoreRules);
+
+            var logsResponse = await client.GetAsync("/api/audit-logs?action=ProjectUpdated");
+            var logs = await logsResponse.Content.ReadFromJsonAsync<List<AuditLogResponse>>();
+            Assert.Single(logs!);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task UpdateProject_ForAnotherTenantsProject_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        var otherAdminToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-update");
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-test-");
+        try
+        {
+            var otherCreateResponse = await client.PostAsJsonAsync("/api/projects",
+                new CreateProjectRequest("Other Tenant Editable", tempDir.FullName, "Other", "Low", null));
+            var otherProject = await otherCreateResponse.Content.ReadFromJsonAsync<ProjectResponse>();
+
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+            var updateResponse = await client.PatchAsJsonAsync($"/api/projects/{otherProject!.Id}",
+                new UpdateProjectRequest("Hijacked Name", "Other", "Low", null));
+            Assert.Equal(HttpStatusCode.NotFound, updateResponse.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
 }

@@ -7,6 +7,7 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Git;
 using Qodrion.Api.Messaging;
 
 namespace Qodrion.Api.Projects;
@@ -31,9 +32,8 @@ public static class ProjectEndpoints
             var projects = await db.Projects
                 .Where(p => p.TenantId == tenantId)
                 .OrderByDescending(p => p.CreatedAtUtc)
-                .Select(p => new ProjectResponse(p.Id, p.Name, p.Domain.ToString(), p.Criticality.ToString(), p.TechStackJson, p.CreatedAtUtc))
                 .ToListAsync();
-            return Results.Ok(projects);
+            return Results.Ok(projects.Select(ToResponse));
         });
 
         group.MapGet("/{id:guid}", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
@@ -49,21 +49,25 @@ public static class ProjectEndpoints
                 return Results.NotFound();
             }
 
-            return Results.Ok(new ProjectResponse(
-                project.Id, project.Name, project.Domain.ToString(), project.Criticality.ToString(),
-                project.TechStackJson, project.CreatedAtUtc));
+            return Results.Ok(ToResponse(project));
         });
 
-        group.MapPost("", async (CreateProjectRequest request, QodrionDbContext db, IAuditLogger audit, IProjectFingerprintPublisher fingerprintPublisher, ClaimsPrincipal principal) =>
+        group.MapPost("", async (
+            CreateProjectRequest request, QodrionDbContext db, IAuditLogger audit,
+            IProjectFingerprintPublisher fingerprintPublisher, GitCredentialResolver gitCredentialResolver,
+            ClaimsPrincipal principal) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Path))
+            if (string.IsNullOrWhiteSpace(request.Name))
             {
-                return Results.BadRequest(new { message = "Name and path are required." });
+                return Results.BadRequest(new { message = "Name is required." });
             }
 
-            if (!Directory.Exists(request.Path))
+            // QODR-0151 — Path/GitUrl birbirini dışlar: tam olarak biri verilmeli.
+            var hasPath = !string.IsNullOrWhiteSpace(request.Path);
+            var hasGitUrl = !string.IsNullOrWhiteSpace(request.GitUrl);
+            if (hasPath == hasGitUrl)
             {
-                return Results.BadRequest(new { message = "Path not found or inaccessible." });
+                return Results.BadRequest(new { message = "Path veya GitUrl alanlarından tam olarak biri verilmelidir." });
             }
 
             if (!Enum.TryParse<ProjectDomain>(request.Domain, ignoreCase: true, out var domain))
@@ -81,12 +85,49 @@ public static class ProjectEndpoints
                 return Results.Unauthorized();
             }
 
+            string? authenticatedGitUrl = null;
+            GitProviderKind? gitProvider = null;
+            if (hasGitUrl)
+            {
+                if (!Uri.TryCreate(request.GitUrl, UriKind.Absolute, out var gitUri) || gitUri.Scheme != Uri.UriSchemeHttps)
+                {
+                    return Results.BadRequest(new { message = "GitUrl geçerli bir HTTPS URL'si olmalıdır." });
+                }
+
+                if (request.GitCredentialId is { } credentialId)
+                {
+                    var credential = await db.TenantGitCredentials
+                        .FirstOrDefaultAsync(c => c.Id == credentialId && c.TenantId == tenantId);
+                    if (credential is null)
+                    {
+                        return Results.NotFound(new { message = "Git credential bulunamadı." });
+                    }
+                    gitProvider = credential.Provider;
+                }
+
+                var (resolveStatus, resolvedUrl) = await gitCredentialResolver.ResolveAuthenticatedUrlAsync(
+                    tenantId, request.GitCredentialId, request.GitUrl!, CancellationToken.None);
+                if (resolveStatus == GitCredentialResolver.ResolveStatus.CredentialNotFound)
+                {
+                    return Results.NotFound(new { message = "Git credential bulunamadı." });
+                }
+
+                authenticatedGitUrl = resolvedUrl;
+            }
+            else if (!Directory.Exists(request.Path))
+            {
+                return Results.BadRequest(new { message = "Path not found or inaccessible." });
+            }
+
             var project = new Project
             {
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
                 Name = request.Name,
-                LocalPathHash = HashPath(request.Path),
+                LocalPathHash = hasPath ? HashPath(request.Path!) : null,
+                GitRepoUrlHash = hasGitUrl ? HashPath(request.GitUrl!) : null,
+                GitProvider = gitProvider,
+                GitCredentialId = request.GitCredentialId,
                 Domain = domain,
                 Criticality = criticality,
                 IgnoreRulesJson = request.IgnoreRules is { Count: > 0 } ? JsonSerializer.Serialize(request.IgnoreRules) : null,
@@ -98,15 +139,98 @@ public static class ProjectEndpoints
             await audit.LogAsync(tenantId, "ProjectCreated", nameof(Project), project.Id.ToString(),
                 principal.GetUserId(), metadata: new { project.Name, Domain = domain.ToString(), Criticality = criticality.ToString() });
 
-            // Gerçek path yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
+            // Gerçek path/GitUrl yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
             await fingerprintPublisher.PublishAsync(new ProjectFingerprintRequested(
-                project.Id, request.Path, request.IgnoreRules?.ToArray() ?? []));
+                project.Id, request.Path ?? "", request.IgnoreRules?.ToArray() ?? [], authenticatedGitUrl, request.GitRef));
 
-            return Results.Created($"/api/projects/{project.Id}", new ProjectResponse(
-                project.Id, project.Name, project.Domain.ToString(), project.Criticality.ToString(),
-                project.TechStackJson, project.CreatedAtUtc));
+            return Results.Created($"/api/projects/{project.Id}", ToResponse(project));
+        }).RequireAuthorization(Policies.AdminOrReviewer);
+
+        group.MapPatch("/{id:guid}", async (
+            Guid id, UpdateProjectRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.Name))
+            {
+                return Results.BadRequest(new { message = "Name is required." });
+            }
+
+            if (!Enum.TryParse<ProjectDomain>(request.Domain, ignoreCase: true, out var domain))
+            {
+                return Results.BadRequest(new { message = $"Invalid domain: {request.Domain}" });
+            }
+
+            if (!Enum.TryParse<ProjectCriticality>(request.Criticality, ignoreCase: true, out var criticality))
+            {
+                return Results.BadRequest(new { message = $"Invalid criticality: {request.Criticality}" });
+            }
+
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var project = await db.Projects.FindAsync(id);
+            if (project is null || project.TenantId != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            var previousName = project.Name;
+            var previousDomain = project.Domain.ToString();
+            var previousCriticality = project.Criticality.ToString();
+
+            project.Name = request.Name;
+            project.Domain = domain;
+            project.Criticality = criticality;
+            project.IgnoreRulesJson = request.IgnoreRules is { Count: > 0 } ? JsonSerializer.Serialize(request.IgnoreRules) : null;
+            await db.SaveChangesAsync();
+
+            await audit.LogAsync(tenantId, "ProjectUpdated", nameof(Project), project.Id.ToString(),
+                principal.GetUserId(), metadata: new
+                {
+                    NameFrom = previousName, NameTo = project.Name,
+                    DomainFrom = previousDomain, DomainTo = project.Domain.ToString(),
+                    CriticalityFrom = previousCriticality, CriticalityTo = project.Criticality.ToString(),
+                });
+
+            return Results.Ok(ToResponse(project));
+        }).RequireAuthorization(Policies.AdminOrReviewer);
+
+        group.MapPatch("/{id:guid}/status", async (
+            Guid id, UpdateProjectStatusRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+        {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (!Enum.TryParse<ProjectStatus>(request.Status, ignoreCase: true, out var status))
+            {
+                return Results.BadRequest(new { message = $"Invalid status: {request.Status}" });
+            }
+
+            var project = await db.Projects.FindAsync(id);
+            if (project is null || project.TenantId != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            var previousStatus = project.Status.ToString();
+            project.Status = status;
+            await db.SaveChangesAsync();
+
+            await audit.LogAsync(tenantId, "ProjectStatusChanged", nameof(Project), project.Id.ToString(),
+                principal.GetUserId(), metadata: new { From = previousStatus, To = project.Status.ToString() });
+
+            return Results.Ok(ToResponse(project));
         }).RequireAuthorization(Policies.AdminOrReviewer);
     }
+
+    private static ProjectResponse ToResponse(Project project) => new(
+        project.Id, project.Name, project.Domain.ToString(), project.Criticality.ToString(),
+        project.TechStackJson, project.CreatedAtUtc, project.GitProvider?.ToString(), project.GitRepoUrlHash is not null,
+        project.Status.ToString(),
+        project.IgnoreRulesJson is not null ? JsonSerializer.Deserialize<List<string>>(project.IgnoreRulesJson) : null);
 
     private static string HashPath(string path)
     {

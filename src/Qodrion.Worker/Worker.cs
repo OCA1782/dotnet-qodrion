@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Qodrion.Worker.Fingerprint;
+using Qodrion.Worker.Git;
 using Qodrion.Worker.Messaging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
@@ -15,7 +16,7 @@ namespace Qodrion.Worker;
 /// çökmez (bkz. Qodrion.Api.Messaging.ProjectFingerprintResultConsumer
 /// ile simetrik tasarım).
 /// </summary>
-public class Worker(IOptions<RabbitMqOptions> options, ILogger<Worker> logger) : BackgroundService
+public class Worker(IOptions<RabbitMqOptions> options, IGitCloneExecutor gitCloneExecutor, ILogger<Worker> logger) : BackgroundService
 {
     private readonly RabbitMqOptions _options = options.Value;
 
@@ -82,7 +83,46 @@ public class Worker(IOptions<RabbitMqOptions> options, ILogger<Worker> logger) :
                 var request = JsonSerializer.Deserialize<ProjectFingerprintRequested>(json);
                 if (request is not null)
                 {
-                    var result = ProjectFingerprintScanner.Scan(request.Path, request.IgnoreRules);
+                    // QODR-0151 — ScanWorker'daki ile aynı desen: GitUrl
+                    // verilmişse önce geçici bir klasöre clone edilir,
+                    // fingerprint o klasöre karşı çalışır, sonra klon silinir.
+                    string? tempCloneDir = null;
+                    FingerprintScanResult result;
+
+                    if (!string.IsNullOrEmpty(request.GitUrl))
+                    {
+                        try
+                        {
+                            tempCloneDir = await gitCloneExecutor.CloneAsync(
+                                request.GitUrl, request.GitRef, TimeSpan.FromSeconds(120), stoppingToken);
+                            result = ProjectFingerprintScanner.Scan(tempCloneDir, request.IgnoreRules);
+                        }
+                        catch (GitCloneException ex)
+                        {
+                            logger.LogWarning(
+                                "Git clone başarısız oldu: ProjectId={ProjectId} Reason={Reason}", request.ProjectId, ex.Message);
+                            result = new FingerprintScanResult(false, ex.Message, null);
+                        }
+                        finally
+                        {
+                            if (tempCloneDir is not null)
+                            {
+                                try
+                                {
+                                    Directory.Delete(tempCloneDir, recursive: true);
+                                }
+                                catch (Exception ex)
+                                {
+                                    logger.LogWarning(ex, "Geçici clone klasörü silinemedi: ProjectId={ProjectId}", request.ProjectId);
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        result = ProjectFingerprintScanner.Scan(request.Path, request.IgnoreRules);
+                    }
+
                     var completed = new ProjectFingerprintCompleted(
                         request.ProjectId,
                         result.Supported,

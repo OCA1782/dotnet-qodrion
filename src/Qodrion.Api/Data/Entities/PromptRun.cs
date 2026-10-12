@@ -26,5 +26,10 @@ public class PromptRun
 
     public PromptRunStatus Status { get; set; } = PromptRunStatus.Ok;
 
+    /// <summary>QODR-0148 — NeedsReview'den Reviewed'e geçişin denetim izi. Yalnızca bu geçişte set edilir.</summary>
+    public Guid? ReviewedByUserId { get; set; }
+    public DateTime? ReviewedAtUtc { get; set; }
+    public string? ReviewNote { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }
