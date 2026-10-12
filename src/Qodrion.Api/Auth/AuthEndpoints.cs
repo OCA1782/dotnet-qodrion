@@ -70,7 +70,7 @@ public static class AuthEndpoints
                 return Results.Unauthorized();
             }
 
-            var token = tokenService.CreateToken(user);
+            var token = tokenService.CreateToken(user, request.RememberMe);
             return Results.Ok(new LoginResponse(token, user.Username, user.Role.ToString()));
         }).RequireRateLimiting("login");
 

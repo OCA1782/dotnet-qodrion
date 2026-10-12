@@ -8,6 +8,7 @@ import { ShieldCheck } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,6 +26,7 @@ export default function LoginPage() {
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const [tenantName, setTenantName] = useState("Qodrion Local");
   const [displayName, setDisplayName] = useState("");
 
@@ -49,11 +51,11 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
 
-    const result = await login(username, password);
+    const result = await login(username, password, rememberMe);
     setSubmitting(false);
 
     if (result.ok && result.data) {
-      setToken(result.data.token);
+      setToken(result.data.token, rememberMe);
       router.push("/");
       return;
     }
@@ -234,6 +236,10 @@ export default function LoginPage() {
               <label className="flex flex-col gap-1 text-sm">
                 Şifre
                 <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={rememberMe} onCheckedChange={(checked) => setRememberMe(checked === true)} />
+                Beni hatırla
               </label>
               {error && (
                 <Alert variant="destructive">

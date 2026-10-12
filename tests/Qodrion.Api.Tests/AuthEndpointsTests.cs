@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -124,6 +125,30 @@ public class AuthEndpointsTests
 
         var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "Str0ngP@ssw0rd!"));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_WithRememberMe_IssuesLongerLivedTokenThanDefault()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        await client.PostAsJsonAsync("/api/setup/first-admin",
+            new FirstAdminSetupRequest("Qodrion Local", "Admin User", "admin", "Str0ngP@ssw0rd!"));
+
+        var defaultLogin = await client.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest("admin", "Str0ngP@ssw0rd!"));
+        var defaultToken = (await defaultLogin.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
+
+        var rememberedLogin = await client.PostAsJsonAsync("/api/auth/login",
+            new LoginRequest("admin", "Str0ngP@ssw0rd!", RememberMe: true));
+        var rememberedToken = (await rememberedLogin.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
+
+        var handler = new JwtSecurityTokenHandler();
+        var defaultExpiry = handler.ReadJwtToken(defaultToken).ValidTo;
+        var rememberedExpiry = handler.ReadJwtToken(rememberedToken).ValidTo;
+
+        Assert.True(rememberedExpiry - defaultExpiry > TimeSpan.FromDays(1));
     }
 
     [Fact]

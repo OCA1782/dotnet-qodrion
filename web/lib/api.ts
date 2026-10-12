@@ -97,10 +97,10 @@ export function createTenant(input: {
   });
 }
 
-export function login(username: string, password: string) {
+export function login(username: string, password: string, rememberMe = false) {
   return apiFetch<LoginResponse>("/api/auth/login", {
     method: "POST",
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, rememberMe }),
   });
 }
 

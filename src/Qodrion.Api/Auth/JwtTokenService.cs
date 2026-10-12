@@ -11,7 +11,7 @@ public class JwtTokenService(IOptions<JwtOptions> options)
 {
     private readonly JwtOptions _options = options.Value;
 
-    public string CreateToken(User user)
+    public string CreateToken(User user, bool rememberMe = false)
     {
         var claims = new List<Claim>
         {
@@ -24,11 +24,15 @@ public class JwtTokenService(IOptions<JwtOptions> options)
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
+        var expires = rememberMe
+            ? DateTime.UtcNow.AddDays(_options.RememberMeExpiryDays)
+            : DateTime.UtcNow.AddMinutes(_options.ExpiryMinutes);
+
         var token = new JwtSecurityToken(
             issuer: _options.Issuer,
             audience: _options.Issuer,
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(_options.ExpiryMinutes),
+            expires: expires,
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
