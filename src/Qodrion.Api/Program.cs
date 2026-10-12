@@ -35,6 +35,8 @@ builder.Services.AddDbContext<QodrionDbContext>(options =>
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 builder.Services.AddSingleton<JwtTokenService>();
 
+builder.Services.Configure<ScanPathOptions>(builder.Configuration.GetSection(ScanPathOptions.SectionName));
+
 var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
 var jwtSecret = jwtSection["Secret"]
     ?? throw new InvalidOperationException("Jwt:Secret configuration is required.");

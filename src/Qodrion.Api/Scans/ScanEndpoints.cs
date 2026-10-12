@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
@@ -27,7 +28,8 @@ public static class ScanEndpoints
         // scan başlatabiliyordu.
         app.MapPost("/api/projects/{projectId:guid}/scans", async (
             Guid projectId, StartScanRequest request, QodrionDbContext db, IScanRequestPublisher publisher,
-            GitCredentialResolver gitCredentialResolver, ClaimsPrincipal principal) =>
+            GitCredentialResolver gitCredentialResolver, IOptions<ScanPathOptions> scanPathOptions,
+            ClaimsPrincipal principal) =>
         {
             if (principal.GetTenantId() is not { } tenantId)
             {
@@ -49,6 +51,7 @@ public static class ScanEndpoints
             }
 
             string? authenticatedGitUrl = null;
+            string? resolvedLocalPath = null;
             if (hasGitUrl)
             {
                 if (!Uri.TryCreate(request.GitUrl, UriKind.Absolute, out var gitUri) || gitUri.Scheme != Uri.UriSchemeHttps)
@@ -65,9 +68,22 @@ public static class ScanEndpoints
 
                 authenticatedGitUrl = resolvedUrl;
             }
-            else if (!Directory.Exists(request.Path))
+            else
             {
-                return Results.BadRequest(new { message = "Path not found or inaccessible." });
+                // QODR-0154 — kullanıcı ham host (Windows) yolunu yazar; Api bunu
+                // QODRION_SCAN_ROOT mount'una göre container-side yola çevirir.
+                var (pathOk, resolved, pathError) = HostPathResolver.Resolve(scanPathOptions.Value.HostRoot, request.Path!);
+                if (!pathOk)
+                {
+                    return Results.BadRequest(new { message = pathError });
+                }
+
+                if (!Directory.Exists(resolved))
+                {
+                    return Results.BadRequest(new { message = "Path not found or inaccessible." });
+                }
+
+                resolvedLocalPath = resolved;
             }
 
             // QODR-0115 — Worker'ın tanıdığı analyzer adlarıyla eşleşmeyen bir
@@ -119,7 +135,7 @@ public static class ScanEndpoints
 
             // Gerçek path/GitUrl yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
             await publisher.PublishAsync(new ScanRequested(
-                scanRun.Id, project.Id, request.Path ?? "", ignoreRules, request.EnabledAnalyzers, request.TimeoutSeconds,
+                scanRun.Id, project.Id, resolvedLocalPath ?? "", ignoreRules, request.EnabledAnalyzers, request.TimeoutSeconds,
                 previousFileHashes, authenticatedGitUrl, request.GitRef));
 
             return Results.Created($"/api/scans/{scanRun.Id}", ToResponse(scanRun));

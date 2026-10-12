@@ -3,12 +3,14 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Git;
 using Qodrion.Api.Messaging;
+using Qodrion.Api.Scans;
 
 namespace Qodrion.Api.Projects;
 
@@ -55,7 +57,7 @@ public static class ProjectEndpoints
         group.MapPost("", async (
             CreateProjectRequest request, QodrionDbContext db, IAuditLogger audit,
             IProjectFingerprintPublisher fingerprintPublisher, GitCredentialResolver gitCredentialResolver,
-            ClaimsPrincipal principal) =>
+            IOptions<ScanPathOptions> scanPathOptions, ClaimsPrincipal principal) =>
         {
             if (string.IsNullOrWhiteSpace(request.Name))
             {
@@ -86,6 +88,7 @@ public static class ProjectEndpoints
             }
 
             string? authenticatedGitUrl = null;
+            string? resolvedLocalPath = null;
             GitProviderKind? gitProvider = null;
             if (hasGitUrl)
             {
@@ -114,9 +117,22 @@ public static class ProjectEndpoints
 
                 authenticatedGitUrl = resolvedUrl;
             }
-            else if (!Directory.Exists(request.Path))
+            else
             {
-                return Results.BadRequest(new { message = "Path not found or inaccessible." });
+                // QODR-0154 — kullanıcı ham host (Windows) yolunu yazar; Api bunu
+                // QODRION_SCAN_ROOT mount'una göre container-side yola çevirir.
+                var (pathOk, resolved, pathError) = HostPathResolver.Resolve(scanPathOptions.Value.HostRoot, request.Path!);
+                if (!pathOk)
+                {
+                    return Results.BadRequest(new { message = pathError });
+                }
+
+                if (!Directory.Exists(resolved))
+                {
+                    return Results.BadRequest(new { message = "Path not found or inaccessible." });
+                }
+
+                resolvedLocalPath = resolved;
             }
 
             var project = new Project
@@ -141,7 +157,7 @@ public static class ProjectEndpoints
 
             // Gerçek path/GitUrl yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
             await fingerprintPublisher.PublishAsync(new ProjectFingerprintRequested(
-                project.Id, request.Path ?? "", request.IgnoreRules?.ToArray() ?? [], authenticatedGitUrl, request.GitRef));
+                project.Id, resolvedLocalPath ?? "", request.IgnoreRules?.ToArray() ?? [], authenticatedGitUrl, request.GitRef));
 
             return Results.Created($"/api/projects/{project.Id}", ToResponse(project));
         }).RequireAuthorization(Policies.AdminOrReviewer);
