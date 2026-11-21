@@ -54,6 +54,19 @@ public static class GitCredentialEndpoints
                 return Results.BadRequest(new { message = $"Invalid provider: {request.Provider}" });
             }
 
+            // QODR-0155 — credential, kaydedildiği host DIŞINDA hiçbir yere
+            // kullanılamaz (bkz. `TenantGitCredential.Host` yorumu); bu
+            // yüzden `Host` zorunlu ve sade bir hostname olmalı (şema/path/
+            // kimlik bilgisi İÇERMEMELİ — bunlar `GitUrl` alanına aittir).
+            var host = request.Host?.Trim().ToLowerInvariant();
+            // Self-hosted (Generic provider) sunucular bazen IP ile çalışır,
+            // bu yüzden DNS hostname'in yanında IPv4/IPv6 de kabul edilir.
+            var hostNameType = string.IsNullOrWhiteSpace(host) ? UriHostNameType.Unknown : Uri.CheckHostName(host);
+            if (hostNameType is not (UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6))
+            {
+                return Results.BadRequest(new { message = "Host, şema/yol/boşluk içermeyen geçerli bir hostname olmalıdır (ör. 'github.com')." });
+            }
+
             if (principal.GetTenantId() is not { } tenantId)
             {
                 return Results.Unauthorized();
@@ -71,6 +84,7 @@ public static class GitCredentialEndpoints
                 TenantId = tenantId,
                 Name = request.Name,
                 Provider = provider,
+                Host = host,
                 Username = string.IsNullOrWhiteSpace(request.Username) ? null : request.Username,
                 EncryptedToken = protector.Protect(request.Token),
             };
@@ -78,7 +92,7 @@ public static class GitCredentialEndpoints
             await db.SaveChangesAsync(cancellationToken);
 
             await audit.LogAsync(tenantId, "TenantGitCredentialCreated", nameof(TenantGitCredential), credential.Id.ToString(),
-                principal.GetUserId(), metadata: new { credential.Name, Provider = provider.ToString() });
+                principal.GetUserId(), metadata: new { credential.Name, Provider = provider.ToString(), Host = host });
 
             return Results.Created($"/api/settings/git-credentials/{credential.Id}", ToResponse(credential));
         }).RequireAuthorization(Policies.AdminOnly);
@@ -108,5 +122,5 @@ public static class GitCredentialEndpoints
     }
 
     private static GitCredentialResponse ToResponse(TenantGitCredential c) =>
-        new(c.Id, c.Name, c.Provider.ToString(), c.Username, c.CreatedAtUtc, c.UpdatedAtUtc);
+        new(c.Id, c.Name, c.Provider.ToString(), c.Host, c.Username, c.CreatedAtUtc, c.UpdatedAtUtc);
 }

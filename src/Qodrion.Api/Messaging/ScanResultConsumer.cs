@@ -199,11 +199,19 @@ public class ScanResultConsumer(
         // Yalnızca bu andan sonra tamamlanan scan'leri etkiler; geçmiş
         // scan'lerdeki bulgular geriye dönük değiştirilmez (bilinçli MVP
         // kararı, bkz. QODR-0039).
-        var disabledRuleIds = await db.PolicyRules
-            .Where(r => r.PolicyPack!.IsActive && !r.IsEnabled)
-            .Select(r => r.RuleId)
-            .ToListAsync(cancellationToken);
-        var disabledRuleIdSet = disabledRuleIds.ToHashSet();
+        //
+        // QODR-0155 — bu sorgu daha önce TENANT'A BAKMIYORDU: herhangi bir
+        // tenant'ın PolicyPack'inde disable edilmiş bir RuleId, TÜM
+        // tenant'ların bu scan'deki bulgularını filtreliyordu. `project`
+        // null ise (teorik olarak olmamalı — FK zorunlu) hangi tenant'a ait
+        // olduğu bilinmediğinden, güvenli taraf: hiçbir kural filtrelenmez.
+        var disabledRuleIdSet = project is null
+            ? []
+            : (await db.PolicyRules
+                .Where(r => r.PolicyPack!.TenantId == project.TenantId && r.PolicyPack!.IsActive && !r.IsEnabled)
+                .Select(r => r.RuleId)
+                .ToListAsync(cancellationToken))
+                .ToHashSet();
 
         var newFindings = new List<Finding>();
         var filteredByPolicyCount = 0;

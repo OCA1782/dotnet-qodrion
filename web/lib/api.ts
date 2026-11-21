@@ -374,11 +374,15 @@ export function removeAiProviderConfig() {
   return apiFetch<void>("/api/settings/ai-provider", { method: "DELETE" });
 }
 
-/** QODR-0151 — bir tenant birden fazla Git kimlik bilgisi tutabilir (TenantAiConfig'in aksine, tekil değil). Token hiçbir zaman döndürülmez. */
+/**
+ * QODR-0151 — bir tenant birden fazla Git kimlik bilgisi tutabilir (TenantAiConfig'in aksine, tekil değil). Token hiçbir zaman döndürülmez.
+ * QODR-0155 — `host`, bu credential'ın kullanılabileceği TEK host'tur (ör. "github.com"); credential, GitUrl'de yazılan başka bir host'a kullanılamaz.
+ */
 export type GitCredentialResponse = {
   id: string;
   name: string;
   provider: string;
+  host: string | null;
   username: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
@@ -388,7 +392,7 @@ export function listGitCredentials() {
   return apiFetch<GitCredentialResponse[]>("/api/settings/git-credentials");
 }
 
-export function createGitCredential(input: { name: string; provider: string; username?: string; token: string }) {
+export function createGitCredential(input: { name: string; provider: string; host: string; username?: string; token: string }) {
   return apiFetch<GitCredentialResponse>("/api/settings/git-credentials", {
     method: "POST",
     body: JSON.stringify(input),

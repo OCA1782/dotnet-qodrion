@@ -202,6 +202,34 @@ public class ScanResultConsumerPolicyFilteringTests
         Assert.False(await db.RawAnalyzerOutputs.AnyAsync(r => r.ScanRunId == scanRun.Id));
     }
 
+    // QODR-0155 — bu sorgu daha önce tenant'a bakmıyordu: bir tenant'ın
+    // devre dışı bıraktığı kural, TÜM tenant'ların bulgularını filtreliyordu.
+    [Fact]
+    public async Task HandleMessageAsync_DisabledRuleInOtherTenant_DoesNotFilterThisTenantsFindings()
+    {
+        await using var db = CreateContext();
+        var (tenantId, projectId) = await SeedTenantAndProjectAsync(db);
+
+        var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+        db.Add(otherTenant);
+        await db.SaveChangesAsync();
+        await DisableRuleAsync(db, otherTenant.Id, "QD-DOTNET-SEC-001");
+
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = projectId, Status = ScanStatus.AnalyzerRunning };
+        db.ScanRuns.Add(scanRun);
+        await db.SaveChangesAsync();
+
+        var message = new ScanCompleted(scanRun.Id, projectId, "Completed", null, null,
+        [
+            MakeFindingMessage("QD-DOTNET-SEC-001", "Security", "Critical", "High", "src/Settings.cs"),
+        ]);
+
+        await ScanResultConsumer.HandleMessageAsync(db, new AuditLogger(db), NullLogger.Instance, message, CancellationToken.None);
+
+        var persisted = Assert.Single(await db.Findings.Where(f => f.ScanRunId == scanRun.Id).ToListAsync());
+        Assert.Equal("QD-DOTNET-SEC-001", persisted.RuleId);
+    }
+
     [Fact]
     public async Task HandleMessageAsync_WhenRuleIsReEnabled_FindingsArePersistedAgain()
     {

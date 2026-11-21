@@ -25,17 +25,26 @@ public class ModernizationRoadmapEndpointTests
         return (client, login!.Token);
     }
 
+    /// <summary>QODR-0155 — bkz. `AiEndpointsTests.GetTenantIdAsync` yorumu: seed, admin'in GERÇEK tenant'ını kullanmalı.</summary>
+    private static async Task<Guid> GetTenantIdAsync(HttpClient client, string adminToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var response = await client.SendAsync(request);
+        var me = await response.Content.ReadFromJsonAsync<MeResponse>();
+        return me!.TenantId;
+    }
+
     private static async Task<Guid> SeedScanRunAsync(
-        CustomWebApplicationFactory factory, bool includeLegacyFinding)
+        CustomWebApplicationFactory factory, Guid tenantId, bool includeLegacyFinding)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
 
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
         var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
 
-        db.AddRange(tenant, project, scanRun);
+        db.AddRange(project, scanRun);
 
         db.Findings.Add(new Finding
         {
@@ -82,7 +91,7 @@ public class ModernizationRoadmapEndpointTests
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var scanRunId = await SeedScanRunAsync(factory, includeLegacyFinding: true);
+        var scanRunId = await SeedScanRunAsync(factory, await GetTenantIdAsync(client, adminToken), includeLegacyFinding: true);
 
         var response = await client.PostAsJsonAsync(
             "/api/ai/generate-modernization-roadmap", new GenerateModernizationRoadmapRequest(scanRunId));
@@ -104,7 +113,7 @@ public class ModernizationRoadmapEndpointTests
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var scanRunId = await SeedScanRunAsync(factory, includeLegacyFinding: false);
+        var scanRunId = await SeedScanRunAsync(factory, await GetTenantIdAsync(client, adminToken), includeLegacyFinding: false);
 
         var response = await client.PostAsJsonAsync(
             "/api/ai/generate-modernization-roadmap", new GenerateModernizationRoadmapRequest(scanRunId));
@@ -141,7 +150,7 @@ public class ModernizationRoadmapEndpointTests
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
 
-        var scanRunId = await SeedScanRunAsync(factory, includeLegacyFinding: true);
+        var scanRunId = await SeedScanRunAsync(factory, await GetTenantIdAsync(client, adminToken), includeLegacyFinding: true);
 
         var response = await client.PostAsJsonAsync(
             "/api/ai/generate-modernization-roadmap", new GenerateModernizationRoadmapRequest(scanRunId));

@@ -26,6 +26,23 @@ public class AiEndpointsTests
         return (client, login!.Token);
     }
 
+    /// <summary>
+    /// QODR-0155 — çoğu test fixture'ı önceden Finding/ScanRun'ı admin'in
+    /// KENDİ tenant'ından BAĞIMSIZ, yeni bir `Tenant` altında seed ediyordu;
+    /// bu yalnızca AI endpoint'lerinin tenant kontrolü yapmadığı (bug)
+    /// sürümde "tesadüfen" çalışıyordu. Artık gerçek tenant izolasyonu
+    /// zorunlu olduğundan, happy-path testleri admin'in gerçek `TenantId`'si
+    /// (`/api/me`'den) altında seed yapmalı.
+    /// </summary>
+    private static async Task<Guid> GetTenantIdAsync(HttpClient client, string adminToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var response = await client.SendAsync(request);
+        var me = await response.Content.ReadFromJsonAsync<MeResponse>();
+        return me!.TenantId;
+    }
+
     private static async Task<string> CreateUserAndLoginAsync(HttpClient client, string adminToken, string username, string role)
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
@@ -36,13 +53,12 @@ public class AiEndpointsTests
         return login!.Token;
     }
 
-    private static async Task<(Guid scanRunId, Guid findingId)> SeedScanWithFindingAsync(CustomWebApplicationFactory factory)
+    private static async Task<(Guid scanRunId, Guid findingId)> SeedScanWithFindingAsync(CustomWebApplicationFactory factory, Guid tenantId)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
 
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
         var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
         var finding = new Finding
         {
@@ -61,7 +77,7 @@ public class AiEndpointsTests
         };
         var riskScore = new RiskScore { Id = Guid.NewGuid(), ScanRunId = scanRun.Id, OverallScore = 82, GateResult = GateResult.Block };
 
-        db.AddRange(tenant, project, scanRun, finding, riskScore);
+        db.AddRange(project, scanRun, finding, riskScore);
         await db.SaveChangesAsync();
 
         return (scanRun.Id, finding.Id);
@@ -74,7 +90,7 @@ public class AiEndpointsTests
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var (_, findingId) = await SeedScanWithFindingAsync(factory);
+        var (_, findingId) = await SeedScanWithFindingAsync(factory, await GetTenantIdAsync(client, adminToken));
 
         var response = await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(findingId));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -105,12 +121,13 @@ public class AiEndpointsTests
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
+        var tenantId = await GetTenantIdAsync(client, adminToken);
+
         Guid scanRunId;
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
-            var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-            var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+            var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
             var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
             var finding = new Finding
             {
@@ -127,7 +144,7 @@ public class AiEndpointsTests
                 AnalyzerVersion = "1.0.0",
             };
 
-            db.AddRange(tenant, project, scanRun, finding);
+            db.AddRange(project, scanRun, finding);
             await db.SaveChangesAsync();
             scanRunId = scanRun.Id;
         }
@@ -164,7 +181,7 @@ public class AiEndpointsTests
         using var factory = new CustomWebApplicationFactory();
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
 
-        var (_, findingId) = await SeedScanWithFindingAsync(factory);
+        var (_, findingId) = await SeedScanWithFindingAsync(factory, await GetTenantIdAsync(client, adminToken));
 
         var viewerToken = await CreateUserAndLoginAsync(client, adminToken, "viewer1", "Viewer");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", viewerToken);
@@ -184,7 +201,7 @@ public class AiEndpointsTests
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var (scanRunId, _) = await SeedScanWithFindingAsync(factory);
+        var (scanRunId, _) = await SeedScanWithFindingAsync(factory, await GetTenantIdAsync(client, adminToken));
 
         var response = await client.PostAsJsonAsync("/api/ai/generate-report-narrative", new GenerateReportNarrativeRequest(scanRunId));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -200,14 +217,15 @@ public class AiEndpointsTests
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
+        var tenantId = await GetTenantIdAsync(client, adminToken);
+
         Guid scanRunId;
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
-            var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-            var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+            var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
             var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id };
-            db.AddRange(tenant, project, scanRun);
+            db.AddRange(project, scanRun);
             await db.SaveChangesAsync();
             scanRunId = scanRun.Id;
         }
@@ -224,7 +242,7 @@ public class AiEndpointsTests
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var (_, findingId) = await SeedScanWithFindingAsync(factory);
+        var (_, findingId) = await SeedScanWithFindingAsync(factory, await GetTenantIdAsync(client, adminToken));
         var explainResponse = await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(findingId));
         var completion = await explainResponse.Content.ReadFromJsonAsync<AiCompletionResponse>();
 
@@ -263,7 +281,7 @@ public class AiEndpointsTests
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var (scanRunId, findingId) = await SeedScanWithFindingAsync(factory);
+        var (scanRunId, findingId) = await SeedScanWithFindingAsync(factory, await GetTenantIdAsync(client, adminToken));
 
         var explainResponse = await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(findingId));
         var explainCompletion = await explainResponse.Content.ReadFromJsonAsync<AiCompletionResponse>();
@@ -319,6 +337,138 @@ public class AiEndpointsTests
         Assert.Equal(HttpStatusCode.OK, okResponse.StatusCode);
     }
 
+    // QODR-0155 — AI endpoint'leri daha önce yalnızca Finding/ScanRun'ın VAR
+    // OLUP OLMADIĞINI kontrol ediyordu, tenant'a bakmıyordu; aşağıdaki
+    // testler bu beş uç noktanın artık tutarlı şekilde 404 döndüğünü
+    // doğrular.
+    private static async Task<(Guid scanRunId, Guid findingId)> SeedOtherTenantScanWithFindingAsync(
+        CustomWebApplicationFactory factory, FindingCategory category = FindingCategory.Security)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+
+        var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = otherTenant.Id, Name = "OtherProject", LocalPathHash = "hash" };
+        var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
+        var finding = new Finding
+        {
+            Id = Guid.NewGuid(),
+            ScanRunId = scanRun.Id,
+            RuleId = category == FindingCategory.Legacy ? "QD-LEGACY-EOL-001" : "QD-DOTNET-SEC-001",
+            Title = "Other tenant's finding.",
+            Category = category,
+            Severity = FindingSeverity.Critical,
+            Confidence = FindingConfidence.High,
+            FilePath = "src/Secret.cs",
+            EvidenceType = "regex-match",
+            AnalyzerName = "GitleaksSecretScanner",
+            AnalyzerVersion = "1.0.0",
+        };
+
+        db.AddRange(otherTenant, project, scanRun, finding);
+        await db.SaveChangesAsync();
+
+        return (scanRun.Id, finding.Id);
+    }
+
+    [Fact]
+    public async Task ExplainFinding_ForAnotherTenantsFinding_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, otherFindingId) = await SeedOtherTenantScanWithFindingAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(otherFindingId));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SuggestRemediation_ForAnotherTenantsFinding_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (_, otherFindingId) = await SeedOtherTenantScanWithFindingAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/ai/suggest-remediation", new SuggestRemediationRequest(otherFindingId));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GenerateReportNarrative_ForAnotherTenantsScanRun_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (otherScanRunId, _) = await SeedOtherTenantScanWithFindingAsync(factory);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/ai/generate-report-narrative", new GenerateReportNarrativeRequest(otherScanRunId));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GenerateModernizationRoadmap_ForAnotherTenantsScanRun_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var (otherScanRunId, _) = await SeedOtherTenantScanWithFindingAsync(factory, FindingCategory.Legacy);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/ai/generate-modernization-roadmap", new GenerateModernizationRoadmapRequest(otherScanRunId));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PromptRuns_GetMarkReviewAndResolveReview_ForAnotherTenantsPromptRun_ReturnsNotFound()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        Guid otherPromptRunId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            var otherTenant = new Tenant { Id = Guid.NewGuid(), Name = "OtherCo" };
+            var promptRun = new PromptRun
+            {
+                Id = Guid.NewGuid(),
+                TenantId = otherTenant.Id,
+                FindingIdsJson = "[]",
+                TemplateId = "OtherTemplate",
+                TemplateVersion = "1",
+                Model = "stub-v1",
+                ContextHash = "hash",
+                ResponseHash = "hash",
+                Status = PromptRunStatus.NeedsReview,
+            };
+            db.AddRange(otherTenant, promptRun);
+            await db.SaveChangesAsync();
+            otherPromptRunId = promptRun.Id;
+        }
+
+        var getResponse = await client.GetAsync($"/api/ai/prompt-runs/{otherPromptRunId}");
+        Assert.Equal(HttpStatusCode.NotFound, getResponse.StatusCode);
+
+        var markReviewResponse = await client.PostAsync($"/api/ai/prompt-runs/{otherPromptRunId}/mark-review", null);
+        Assert.Equal(HttpStatusCode.NotFound, markReviewResponse.StatusCode);
+
+        var resolveReviewResponse = await client.PostAsJsonAsync(
+            $"/api/ai/prompt-runs/{otherPromptRunId}/resolve-review", new ResolvePromptRunReviewRequest(null));
+        Assert.Equal(HttpStatusCode.NotFound, resolveReviewResponse.StatusCode);
+    }
+
     [Fact]
     public async Task ListPromptRuns_DoesNotLeakAnotherTenantsPromptRuns()
     {
@@ -330,7 +480,7 @@ public class AiEndpointsTests
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
-        var (_, findingId) = await SeedScanWithFindingAsync(factory);
+        var (_, findingId) = await SeedScanWithFindingAsync(factory, await GetTenantIdAsync(client, adminToken));
         await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(findingId));
 
         using (var scope = factory.Services.CreateScope())

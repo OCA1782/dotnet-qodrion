@@ -8,19 +8,31 @@ namespace Qodrion.Api.Scans;
 /// "/host-projects/center-service" olarak görebilir. Bu sınıf, ham host
 /// yolunu mount noktasına göre container-side yola çevirir — böylece
 /// kullanıcı hiçbir zaman "/host-projects/..." yazmak zorunda kalmaz.
+///
+/// QODR-0155 — eski sürüm ham string `StartsWith` karşılaştırması
+/// kullanıyordu: (1) "C:/PROJECTS" kökü "C:/PROJECTSFOO" gibi bir KARDEŞ
+/// dizini de "altında" sayıyordu (ayraçsız prefix eşleşmesi), (2) girdi
+/// zaten `..` segmentleri içeriyorsa (ör. "/host-projects/../etc" veya
+/// "C:/PROJECTS/../../etc") bunlar hiç çözümlenmeden mount kökü dışına
+/// taşınabiliyordu. Düzeltme: hem girdi hem kök önce segment bazlı olarak
+/// kanonikleştirilir (`.`/`..` çözülür), ardından TAM segment listesi
+/// karşılaştırılır — ne ayraçsız prefix eşleşmesi ne de `..` ile kök dışına
+/// çıkış mümkün olur.
 /// </summary>
 public static class HostPathResolver
 {
     private const string ContainerMountRoot = "/host-projects";
+    private static readonly IReadOnlyList<string> ContainerMountSegments = ResolveSegments(ContainerMountRoot);
 
     public static (bool Ok, string? ResolvedPath, string? Error) Resolve(string? hostRoot, string rawPath)
     {
-        var normalizedInput = NormalizeSlashes(rawPath);
+        var inputSegments = ResolveSegments(NormalizeSlashes(rawPath));
 
-        // Zaten container-native bir yol verilmişse (ileri düzey kullanım), olduğu gibi kullan.
-        if (normalizedInput.StartsWith(ContainerMountRoot, StringComparison.Ordinal))
+        // Zaten container-native bir yol verilmişse (ileri düzey kullanım):
+        // `..` çözümlendikten SONRA hâlâ mount kökü altındaysa olduğu gibi kullan.
+        if (SegmentsStartWith(inputSegments, ContainerMountSegments, StringComparison.Ordinal))
         {
-            return (true, normalizedInput, null);
+            return (true, "/" + string.Join('/', inputSegments), null);
         }
 
         if (string.IsNullOrWhiteSpace(hostRoot))
@@ -29,17 +41,73 @@ public static class HostPathResolver
             return (true, rawPath, null);
         }
 
-        var normalizedRoot = NormalizeSlashes(hostRoot).TrimEnd('/');
-        if (!normalizedInput.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+        var rootSegments = ResolveSegments(NormalizeSlashes(hostRoot));
+        if (!SegmentsStartWith(inputSegments, rootSegments, StringComparison.OrdinalIgnoreCase))
         {
             return (false, null,
                 $"Path, QODRION_SCAN_ROOT ('{hostRoot}') altında olmalıdır. Girilen: '{rawPath}'.");
         }
 
-        var relative = normalizedInput[normalizedRoot.Length..].TrimStart('/');
-        var resolved = relative.Length == 0 ? ContainerMountRoot : $"{ContainerMountRoot}/{relative}";
+        var relativeSegments = inputSegments.Skip(rootSegments.Count).ToArray();
+        var resolved = relativeSegments.Length == 0
+            ? ContainerMountRoot
+            : $"{ContainerMountRoot}/{string.Join('/', relativeSegments)}";
         return (true, resolved, null);
     }
 
     private static string NormalizeSlashes(string path) => path.Replace('\\', '/');
+
+    /// <summary>
+    /// Yolu '/' ile segmentlerine ayırır, "." segmentlerini atlar, ".."
+    /// segmentlerini bir önceki segmenti pop ederek çözer. Kökün üstüne
+    /// çıkmaya çalışan bir ".." (stack boşken) sessizce yok sayılır —
+    /// sonuçtaki segment listesi artık beklenen kök/mount prefix'iyle
+    /// eşleşmeyeceğinden, aşağıdaki `SegmentsStartWith` kontrolü bunu zaten
+    /// reddeder (ör. "/host-projects/../etc" → ["etc"], "host-projects"
+    /// prefix'iyle eşleşmez).
+    /// </summary>
+    private static List<string> ResolveSegments(string normalizedPath)
+    {
+        var stack = new List<string>();
+        foreach (var segment in normalizedPath.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == ".")
+            {
+                continue;
+            }
+
+            if (segment == "..")
+            {
+                if (stack.Count > 0)
+                {
+                    stack.RemoveAt(stack.Count - 1);
+                }
+
+                continue;
+            }
+
+            stack.Add(segment);
+        }
+
+        return stack;
+    }
+
+    /// <summary>Tam segment eşleşmesi — alt dizgi (substring) eşleşmesi DEĞİL. "PROJECTS" != "PROJECTSFOO".</summary>
+    private static bool SegmentsStartWith(IReadOnlyList<string> segments, IReadOnlyList<string> prefix, StringComparison comparison)
+    {
+        if (segments.Count < prefix.Count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < prefix.Count; i++)
+        {
+            if (!string.Equals(segments[i], prefix[i], comparison))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

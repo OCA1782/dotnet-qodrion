@@ -21,7 +21,11 @@ public static class AiEndpoints
                 return Results.Unauthorized();
             }
 
-            if (!await db.Findings.AnyAsync(f => f.Id == request.FindingId, cancellationToken))
+            // QODR-0155 — eskiden yalnızca Finding'in VAR OLUP OLMADIĞI kontrol
+            // ediliyordu; herhangi bir tenant, başka bir tenant'ın Finding'i
+            // için AI açıklaması üretebiliyordu (bkz. TenantOwnership deseni,
+            // diğer tüm endpoint'lerde zaten kullanılıyor).
+            if (await TenantOwnership.FindingTenantIdAsync(db, request.FindingId) != tenantId)
             {
                 return Results.NotFound();
             }
@@ -52,7 +56,7 @@ public static class AiEndpoints
                 return Results.Unauthorized();
             }
 
-            if (!await db.Findings.AnyAsync(f => f.Id == request.FindingId, cancellationToken))
+            if (await TenantOwnership.FindingTenantIdAsync(db, request.FindingId) != tenantId)
             {
                 return Results.NotFound();
             }
@@ -83,7 +87,7 @@ public static class AiEndpoints
                 return Results.Unauthorized();
             }
 
-            if (!await db.ScanRuns.AnyAsync(s => s.Id == request.ScanRunId, cancellationToken))
+            if (await TenantOwnership.ScanRunTenantIdAsync(db, request.ScanRunId) != tenantId)
             {
                 return Results.NotFound();
             }
@@ -137,7 +141,7 @@ public static class AiEndpoints
                 return Results.Unauthorized();
             }
 
-            if (!await db.ScanRuns.AnyAsync(s => s.Id == request.ScanRunId, cancellationToken))
+            if (await TenantOwnership.ScanRunTenantIdAsync(db, request.ScanRunId) != tenantId)
             {
                 return Results.NotFound();
             }
@@ -228,15 +232,29 @@ public static class AiEndpoints
             return Results.Ok(promptRuns.Select(ToResponse).ToList());
         }).RequireAuthorization(Policies.AdminOrApprover);
 
-        app.MapGet("/api/ai/prompt-runs/{id:guid}", async (Guid id, QodrionDbContext db) =>
+        // QODR-0155 — `FindAsync(id)` tenant'a bakmıyordu; liste endpoint'i
+        // (yukarıda) zaten `TenantId`'ye göre filtreliyordu ama ID bilinen bir
+        // kayıt doğrudan GET/mark-review/resolve-review ile başka bir
+        // tenant'tan da okunabiliyor/değiştirilebiliyordu.
+        app.MapGet("/api/ai/prompt-runs/{id:guid}", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
-            var promptRun = await db.PromptRuns.FindAsync(id);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var promptRun = await db.PromptRuns.FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenantId);
             return promptRun is null ? Results.NotFound() : Results.Ok(ToResponse(promptRun));
         }).RequireAuthorization(Policies.AdminOrApprover);
 
-        app.MapPost("/api/ai/prompt-runs/{id:guid}/mark-review", async (Guid id, QodrionDbContext db) =>
+        app.MapPost("/api/ai/prompt-runs/{id:guid}/mark-review", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
-            var promptRun = await db.PromptRuns.FindAsync(id);
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var promptRun = await db.PromptRuns.FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenantId);
             if (promptRun is null)
             {
                 return Results.NotFound();
@@ -259,12 +277,12 @@ public static class AiEndpoints
         app.MapPost("/api/ai/prompt-runs/{id:guid}/resolve-review", async (
             Guid id, ResolvePromptRunReviewRequest request, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
-            if (principal.GetUserId() is not { } userId)
+            if (principal.GetTenantId() is not { } tenantId || principal.GetUserId() is not { } userId)
             {
                 return Results.Unauthorized();
             }
 
-            var promptRun = await db.PromptRuns.FindAsync(id);
+            var promptRun = await db.PromptRuns.FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenantId);
             if (promptRun is null)
             {
                 return Results.NotFound();

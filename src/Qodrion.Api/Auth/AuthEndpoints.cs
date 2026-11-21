@@ -44,6 +44,13 @@ public static class AuthEndpoints
         // admin oluşturur. Unauthenticated (first-admin-setup gibi):
         // yeni tenant'ın henüz hiçbir kullanıcısı olmadığı için
         // olağan bir şekilde kimlik doğrulanamaz.
+        // QODR-0155 — bu uç nokta kimlik doğrulamasız kalmaya devam ediyor
+        // (QODR-0095'teki bilinçli karar), ama artık IP başına saatte 3 ile
+        // sınırlı (brute-force/otomatik kitlesel tenant oluşturmayı
+        // engeller) ve her oluşturma ayrı bir `TenantCreated` audit olayına
+        // sahip (önceden yalnızca `UserCreated` vardı — "kim, ne zaman, ne
+        // sıklıkla yeni tenant açtı" sorusu bir tenant'ın KENDİ audit
+        // log'undan dahi cevaplanamıyordu).
         group.MapPost("/tenants", async (FirstAdminSetupRequest request, QodrionDbContext db, IAuditLogger audit) =>
         {
             var (result, error) = await CreateTenantAndAdminAsync(request, db, audit, source: "tenant-signup");
@@ -52,8 +59,11 @@ public static class AuthEndpoints
                 return error;
             }
 
-            return Results.Created($"/api/users/{result!.Id}", result);
-        });
+            await audit.LogAsync(result!.TenantId, "TenantCreated", nameof(Tenant), result.TenantId.ToString(), actorId: null,
+                metadata: new { result.Username });
+
+            return Results.Created($"/api/users/{result.Id}", result);
+        }).RequireRateLimiting("tenant-signup");
 
         group.MapPost("/auth/login", async (LoginRequest request, QodrionDbContext db, JwtTokenService tokenService) =>
         {

@@ -29,13 +29,22 @@ public class AiProviderSelectionTests
         return (client, login!.Token);
     }
 
-    private static async Task<Guid> SeedFindingAsync(WebApplicationFactory<Program> factory)
+    /// <summary>QODR-0155 — bkz. `AiEndpointsTests.GetTenantIdAsync` yorumu: seed, admin'in GERÇEK tenant'ını kullanmalı.</summary>
+    private static async Task<Guid> GetTenantIdAsync(HttpClient client, string adminToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/me");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var response = await client.SendAsync(request);
+        var me = await response.Content.ReadFromJsonAsync<MeResponse>();
+        return me!.TenantId;
+    }
+
+    private static async Task<Guid> SeedFindingAsync(WebApplicationFactory<Program> factory, Guid tenantId)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
 
-        var tenant = new Tenant { Id = Guid.NewGuid(), Name = "Acme" };
-        var project = new Project { Id = Guid.NewGuid(), TenantId = tenant.Id, Name = "Sample", LocalPathHash = "hash" };
+        var project = new Project { Id = Guid.NewGuid(), TenantId = tenantId, Name = "Sample", LocalPathHash = "hash" };
         var scanRun = new ScanRun { Id = Guid.NewGuid(), ProjectId = project.Id, Status = ScanStatus.Completed };
         var finding = new Finding
         {
@@ -52,7 +61,7 @@ public class AiProviderSelectionTests
             AnalyzerVersion = "1.0.0",
         };
 
-        db.AddRange(tenant, project, scanRun, finding);
+        db.AddRange(project, scanRun, finding);
         await db.SaveChangesAsync();
 
         return finding.Id;
@@ -111,7 +120,7 @@ public class AiProviderSelectionTests
 
         var (client, adminToken) = await CreateClientWithAdminAsync(factory);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
-        var findingId = await SeedFindingAsync(factory);
+        var findingId = await SeedFindingAsync(factory, await GetTenantIdAsync(client, adminToken));
 
         var response = await client.PostAsJsonAsync("/api/ai/explain-finding", new ExplainFindingRequest(findingId));
 

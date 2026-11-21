@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Git;
 using Qodrion.Api.Projects;
 using Qodrion.Api.Scans;
 using Qodrion.Api.Users;
@@ -627,6 +628,67 @@ public class ScanEndpointsTests
                 new StartScanRequest(Path: null, GitUrl: "https://github.com/owner/repo.git", GitCredentialId: Guid.NewGuid()));
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    // QODR-0155 — bir credential yalnızca kaydedildiği host için
+    // kullanılabilir (bkz. `TenantGitCredential.Host`); aksi halde token,
+    // `GitUrl`'e yazılan KEYFİ bir host'a gömülebiliyordu.
+    [Fact]
+    public async Task StartScan_WithGitCredentialForDifferentHost_ReturnsBadRequest()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var createCredentialResponse = await client.PostAsJsonAsync("/api/settings/git-credentials",
+            new CreateGitCredentialRequest("GitHub token", "GitHub", "github.com", null, "ghp_token"));
+        var credential = await createCredentialResponse.Content.ReadFromJsonAsync<GitCredentialResponse>();
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            // Credential GitHub için kayıtlı, ama GitUrl farklı bir host'u gösteriyor.
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(Path: null, GitUrl: "https://attacker-controlled.example.com/owner/repo.git",
+                    GitCredentialId: credential!.Id));
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task StartScan_WithGitCredentialForMatchingHost_Succeeds()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var createCredentialResponse = await client.PostAsJsonAsync("/api/settings/git-credentials",
+            new CreateGitCredentialRequest("GitHub token", "GitHub", "github.com", null, "ghp_token"));
+        var credential = await createCredentialResponse.Content.ReadFromJsonAsync<GitCredentialResponse>();
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-test-");
+        try
+        {
+            var project = await CreateProjectAsync(client, tempDir.FullName);
+
+            var response = await client.PostAsJsonAsync(
+                $"/api/projects/{project.Id}/scans",
+                new StartScanRequest(Path: null, GitUrl: "https://github.com/owner/repo.git", GitCredentialId: credential!.Id));
+
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         }
         finally
         {

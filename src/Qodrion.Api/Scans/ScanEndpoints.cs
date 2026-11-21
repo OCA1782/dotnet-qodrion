@@ -66,6 +66,18 @@ public static class ScanEndpoints
                     return Results.NotFound(new { message = "Git credential bulunamadı." });
                 }
 
+                // QODR-0155 — bir credential yalnızca kaydedildiği host için
+                // kullanılabilir (bkz. `TenantGitCredential.Host`); başka bir
+                // host'a kullanılmaya çalışılırsa token asla o URL'ye gömülmez.
+                if (resolveStatus == GitCredentialResolver.ResolveStatus.HostMismatch)
+                {
+                    return Results.BadRequest(new
+                    {
+                        message = "Seçili Git kimlik bilgisi bu repo'nun host'u için kayıtlı değil. " +
+                            "Settings → Git Kimlik Bilgileri'nde bu host için yeni bir kimlik bilgisi ekleyin.",
+                    });
+                }
+
                 authenticatedGitUrl = resolvedUrl;
             }
             else

@@ -131,7 +131,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
                       <SelectItem value={NO_CREDENTIAL}>Herkese açık repo (token gerekmez)</SelectItem>
                       {gitCredentials.map((cred) => (
                         <SelectItem key={cred.id} value={cred.id}>
-                          {cred.name} ({cred.provider})
+                          {cred.name} ({cred.provider} · {cred.host ?? "host yok"})
                         </SelectItem>
                       ))}
                     </SelectContent>

@@ -26,6 +26,7 @@ export function GitCredentialsSection({ isAdmin }: { isAdmin: boolean }) {
 
   const [name, setName] = useState("");
   const [provider, setProvider] = useState(PROVIDER_OPTIONS[0]);
+  const [host, setHost] = useState("");
   const [username, setUsername] = useState("");
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -46,14 +47,15 @@ export function GitCredentialsSection({ isAdmin }: { isAdmin: boolean }) {
 
   async function handleCreate() {
     setError(null);
-    if (!name.trim() || !token.trim()) {
-      setError("İsim ve token zorunludur.");
+    if (!name.trim() || !host.trim() || !token.trim()) {
+      setError("İsim, host ve token zorunludur.");
       return;
     }
 
     const result = await createMutation.mutateAsync({
       name: name.trim(),
       provider,
+      host: host.trim(),
       username: username.trim() || undefined,
       token: token.trim(),
     });
@@ -63,6 +65,7 @@ export function GitCredentialsSection({ isAdmin }: { isAdmin: boolean }) {
     }
 
     setName("");
+    setHost("");
     setUsername("");
     setToken("");
   }
@@ -83,7 +86,8 @@ export function GitCredentialsSection({ isAdmin }: { isAdmin: boolean }) {
       <CardContent className="flex flex-col gap-4">
         <p className="text-sm text-muted-foreground">
           Uzak GitHub/Bitbucket/Azure DevOps repo taraması için PAT/token kaydedin. Kaydedilen bir token şifreli saklanır ve
-          hiçbir zaman geri gösterilmez — rotasyon için sil + yeniden ekle.
+          hiçbir zaman geri gösterilmez — rotasyon için sil + yeniden ekle. Her kimlik bilgisi yalnızca kaydedildiği host için
+          kullanılabilir (ör. "github.com") — başka bir host'a tarama başlatılırsa bu credential kullanılamaz.
         </p>
 
         {credentials.length === 0 ? (
@@ -95,6 +99,13 @@ export function GitCredentialsSection({ isAdmin }: { isAdmin: boolean }) {
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{cred.name}</span>
                   <Badge variant="outline">{cred.provider}</Badge>
+                  {cred.host ? (
+                    <Badge variant="secondary">{cred.host}</Badge>
+                  ) : (
+                    <Badge variant="destructive" title="QODR-0155 öncesi oluşturulmuş; artık kullanılamaz, silip yeniden ekleyin.">
+                      host yok
+                    </Badge>
+                  )}
                   {cred.username && <span className="text-xs text-muted-foreground">({cred.username})</span>}
                 </div>
                 {isAdmin && (
@@ -138,6 +149,15 @@ export function GitCredentialsSection({ isAdmin }: { isAdmin: boolean }) {
                     ))}
                   </SelectContent>
                 </Select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Host
+                <Input
+                  value={host}
+                  onChange={(e) => setHost(e.target.value)}
+                  placeholder="github.com"
+                  className="h-9 w-40"
+                />
               </label>
               <label className="flex flex-col gap-1 text-sm">
                 Kullanıcı adı (opsiyonel)

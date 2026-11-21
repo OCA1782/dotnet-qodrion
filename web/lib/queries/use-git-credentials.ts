@@ -12,7 +12,8 @@ export function useGitCredentials() {
 export function useCreateGitCredential() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; provider: string; username?: string; token: string }) => createGitCredential(input),
+    mutationFn: (input: { name: string; provider: string; host: string; username?: string; token: string }) =>
+      createGitCredential(input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["git-credentials"] }),
   });
 }

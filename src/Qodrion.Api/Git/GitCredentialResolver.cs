@@ -19,6 +19,14 @@ public class GitCredentialResolver(QodrionDbContext db, IDataProtectionProvider 
     {
         Ok,
         CredentialNotFound,
+
+        /// <summary>
+        /// QODR-0155 — credential, `repoUrl`'ün host'u için kayıtlı DEĞİL
+        /// (veya `QODR-0155`'ten ÖNCE oluşturulmuş, `Host`'u null bir
+        /// "eski" satır). Eskiden bu kontrol hiç yoktu: bir GitHub token'ı,
+        /// `GitUrl` alanına yazılan KEYFİ bir host'a gönderilebiliyordu.
+        /// </summary>
+        HostMismatch,
     }
 
     public async Task<(ResolveStatus Status, string? AuthenticatedUrl)> ResolveAuthenticatedUrlAsync(
@@ -35,6 +43,12 @@ public class GitCredentialResolver(QodrionDbContext db, IDataProtectionProvider 
         if (credential is null)
         {
             return (ResolveStatus.CredentialNotFound, null);
+        }
+
+        var targetHost = new Uri(repoUrl, UriKind.Absolute).Host;
+        if (credential.Host is null || !string.Equals(credential.Host, targetHost, StringComparison.OrdinalIgnoreCase))
+        {
+            return (ResolveStatus.HostMismatch, null);
         }
 
         var protector = dataProtectionProvider.CreateProtector(DataProtectionPurpose);

@@ -94,7 +94,7 @@ builder.Services.AddRateLimiter(options =>
     {
         context.HttpContext.Response.ContentType = "application/json";
         await context.HttpContext.Response.WriteAsJsonAsync(
-            new { message = "Too many login attempts. Please try again later." }, cancellationToken);
+            new { message = "Too many requests. Please try again later." }, cancellationToken);
     };
 
     options.AddPolicy("login", httpContext => RateLimitPartition.GetFixedWindowLimiter(
@@ -103,6 +103,21 @@ builder.Services.AddRateLimiter(options =>
         {
             Window = TimeSpan.FromMinutes(1),
             PermitLimit = 5,
+            QueueLimit = 0,
+        }));
+
+    // QODR-0155 — `/api/tenants` bilinçli olarak gate'lenmemiş (QODR-0095:
+    // yeni bir tenant'ın kendi admin'ini kaydedebilmesinin tek yolu), ama
+    // kimlik doğrulamasız ve önceden hiçbir hız sınırı yoktu — otomatik,
+    // kitlesel tenant/kullanıcı oluşturmaya açıktı. `login` ile aynı desen,
+    // daha sıkı bir pencere (saatte birkaç kayıt, bir self-serve kurulum
+    // akışı için yeterli).
+    options.AddPolicy("tenant-signup", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromHours(1),
+            PermitLimit = 3,
             QueueLimit = 0,
         }));
 });
