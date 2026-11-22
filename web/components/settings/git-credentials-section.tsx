@@ -87,7 +87,7 @@ export function GitCredentialsSection({ isAdmin }: { isAdmin: boolean }) {
         <p className="text-sm text-muted-foreground">
           Uzak GitHub/Bitbucket/Azure DevOps repo taraması için PAT/token kaydedin. Kaydedilen bir token şifreli saklanır ve
           hiçbir zaman geri gösterilmez — rotasyon için sil + yeniden ekle. Her kimlik bilgisi yalnızca kaydedildiği host için
-          kullanılabilir (ör. "github.com") — başka bir host'a tarama başlatılırsa bu credential kullanılamaz.
+          kullanılabilir (ör. &quot;github.com&quot;) — başka bir host&apos;a tarama başlatılırsa bu credential kullanılamaz.
         </p>
 
         {credentials.length === 0 ? (
