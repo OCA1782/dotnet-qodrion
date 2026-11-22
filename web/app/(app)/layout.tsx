@@ -59,11 +59,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const hasToken = useSyncExternalStore(subscribeToNothing, hasTokenSnapshot, hasTokenServerSnapshot);
   const currentUser = useCurrentUser();
 
+  // QODR-0157 düzeltme/düzeltme — bu effect `hasToken`'a DEĞİL, doğrudan
+  // `getToken()`'a bakmalı: `useSyncExternalStore`'un hydration sonrası
+  // "gerçek" değere düzeltme re-render'ı ile bu effect'in İLK mount'ta
+  // çalışması AYNI commit'te olabiliyor — `hasToken` o anda hâlâ SSR
+  // snapshot'ı (`false`) olabileceğinden, buna bakan bir effect token
+  // GERÇEKTEN VARKEN BİLE yanlışlıkla `/login`'e yönlendirebiliyordu
+  // (canlı testte yakalandı). `getToken()` effect içinde senkron ve
+  // doğru olduğundan bu yarış durumu oluşmaz.
   useEffect(() => {
-    if (!hasToken) {
+    if (!getToken()) {
       router.replace("/login");
     }
-  }, [hasToken, router]);
+  }, [router]);
 
   function handleLogout() {
     clearToken();
