@@ -106,7 +106,7 @@ export default function NewProjectPage() {
         <CardHeader>
           <CardTitle>Yeni Proje</CardTitle>
           <CardDescription>
-            Local klasör/Git working copy yolu veya uzak bir Git repo URL'si (GitHub/Bitbucket/Azure
+            Local klasör/Git working copy yolu veya uzak bir Git repo URL&apos;si (GitHub/Bitbucket/Azure
             DevOps, public ya da kayıtlı bir token ile private) kullanabilirsiniz.
           </CardDescription>
         </CardHeader>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   BookOpen,
   ChevronRight,
@@ -28,6 +28,24 @@ import { canAccessSettings, isAdminOrApprover } from "@/lib/roles";
  * yönlendirme. Bu, yalnızca korumalı route group'u (`(app)`) kapsar —
  * `(auth)/login` guard'sızdır.
  */
+// QODR-0157 — `getToken()` yalnızca client'ta (localStorage/sessionStorage)
+// anlamlı; önceden bir `useEffect` içinde senkron `setChecked(true)`
+// çağrılıyordu (react-hooks/set-state-in-effect). `useSyncExternalStore`,
+// tam olarak bunun için var: server/ilk client render'da SSR-güvenli
+// `false` döner (hydration mismatch yaratmaz), hydration'dan hemen sonra
+// gerçek client değerine geçer — ayrı bir effect+state gerekmez.
+function subscribeToNothing() {
+  return () => {};
+}
+
+function hasTokenSnapshot() {
+  return getToken() !== null;
+}
+
+function hasTokenServerSnapshot() {
+  return false;
+}
+
 const NAV_ITEMS = [
   { href: "/", label: "Projeler", icon: FolderGit2, match: (p: string) => p === "/" || p.startsWith("/projects") || p.startsWith("/scans") || p.startsWith("/remediation-plans") },
   { href: "/audit-logs", label: "Audit Log", icon: ScrollText, requiresAuditAccess: true, match: (p: string) => p.startsWith("/audit-logs") },
@@ -38,23 +56,21 @@ const NAV_ITEMS = [
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [checked, setChecked] = useState(false);
+  const hasToken = useSyncExternalStore(subscribeToNothing, hasTokenSnapshot, hasTokenServerSnapshot);
   const currentUser = useCurrentUser();
 
   useEffect(() => {
-    if (!getToken()) {
+    if (!hasToken) {
       router.replace("/login");
-      return;
     }
-    setChecked(true);
-  }, [router]);
+  }, [hasToken, router]);
 
   function handleLogout() {
     clearToken();
     router.push("/login");
   }
 
-  if (!checked) {
+  if (!hasToken) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Skeleton className="h-8 w-32" />

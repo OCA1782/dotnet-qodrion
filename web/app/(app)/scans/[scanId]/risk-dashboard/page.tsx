@@ -120,7 +120,7 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
       <GuideBanner>
         <p>
           Risk skorunu, kategori/severity dağılımını (heatmap) ve gerekirse bir{" "}
-          <strong>Break-Glass override</strong>'u bir arada görürsünüz. Break-Glass, yalnızca gate
+          <strong>Break-Glass override</strong>&apos;u bir arada görürsünüz. Break-Glass, yalnızca gate
           Block durumundayken ve Admin/Approver rolündeyken kullanılabilir; gerçek risk skorunu
           DEĞİŞTİRMEZ, yalnızca denetlenebilir bir istisna kaydı (gerekçe + süre sınırlı) oluşturarak
           ilerlemenize izin verir.
@@ -187,7 +187,7 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
                         Vazgeç
                       </Button>
                       <Button size="sm" variant="destructive" onClick={handleOverride} disabled={overrideGate.isPending}>
-                        Override'ı Onayla
+                        Override&apos;ı Onayla
                       </Button>
                     </div>
                   </div>

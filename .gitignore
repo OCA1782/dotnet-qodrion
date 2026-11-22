@@ -14,6 +14,13 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 *.tsbuildinfo
+# QODR-0157 — Next.js 16, `next dev` ilk çalıştığında web/ kökünde
+# bunları otomatik üretiyor ("Generated AGENTS.md and CLAUDE.md for AI
+# agents."); bu repo'nun kendi CLAUDE.md'si (proje kuralları)
+# docs/qodrion altında tutuluyor, bununla karışmasın.
+web/AGENTS.md
+web/CLAUDE.md
+web/next-env.d.ts
 
 # Env / secrets
 .env

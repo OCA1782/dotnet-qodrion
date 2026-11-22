@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,17 +18,17 @@ export function GateThresholdSection({ isAdmin }: { isAdmin: boolean }) {
   const query = useGateThresholds();
   const updateMutation = useUpdateGateThresholds();
 
-  const [warnThreshold, setWarnThreshold] = useState("");
-  const [blockThreshold, setBlockThreshold] = useState("");
+  // QODR-0157 — eskiden bir `useEffect` + `setState` ile `query.data`
+  // geldiğinde bu alanlar dolduruluyordu (react-hooks/set-state-in-effect).
+  // Bunun yerine: kullanıcı henüz düzenlemediyse (override `null`) fetch
+  // edilen değer doğrudan render sırasında gösterilir; kullanıcı bir
+  // alanı değiştirince override devreye girer ve sonraki arkaplan
+  // refetch'leri artık (eskisinden farklı olarak, bu da bir iyileştirme)
+  // kullanıcının henüz kaydetmediği değişikliğin üzerine yazamaz.
+  const [warnOverride, setWarnOverride] = useState<string | null>(null);
+  const [blockOverride, setBlockOverride] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    if (query.data?.ok && query.data.data) {
-      setWarnThreshold(String(query.data.data.warnThreshold));
-      setBlockThreshold(String(query.data.data.blockThreshold));
-    }
-  }, [query.data]);
 
   if (query.isLoading) {
     return <Skeleton className="h-32 w-full" />;
@@ -41,6 +41,9 @@ export function GateThresholdSection({ isAdmin }: { isAdmin: boolean }) {
       </Alert>
     );
   }
+
+  const warnThreshold = warnOverride ?? String(query.data.data.warnThreshold);
+  const blockThreshold = blockOverride ?? String(query.data.data.blockThreshold);
 
   async function handleSave() {
     setError(null);
@@ -83,7 +86,7 @@ export function GateThresholdSection({ isAdmin }: { isAdmin: boolean }) {
               min={0}
               max={100}
               value={warnThreshold}
-              onChange={(e) => setWarnThreshold(e.target.value)}
+              onChange={(e) => setWarnOverride(e.target.value)}
               disabled={!isAdmin}
               className="h-9 w-24"
             />
@@ -98,7 +101,7 @@ export function GateThresholdSection({ isAdmin }: { isAdmin: boolean }) {
               min={0}
               max={100}
               value={blockThreshold}
-              onChange={(e) => setBlockThreshold(e.target.value)}
+              onChange={(e) => setBlockOverride(e.target.value)}
               disabled={!isAdmin}
               className="h-9 w-24"
             />

@@ -87,6 +87,23 @@ export default function AuditLogPage() {
 
   const projects = projectsQuery.data?.ok ? (projectsQuery.data.data ?? []) : [];
 
+  // QODR-0157 — bu `useMemo`, aşağıdaki erken `return`'den (role kontrolü)
+  // ÖNCE çağrılmalı; aksi halde hook sırası render'lar arası değişir
+  // (react-hooks/rules-of-hooks). `rawLogs`'un hesaplanması da callback'in
+  // İÇİNE taşındı (react-hooks/exhaustive-deps önerisi).
+  const logs = useMemo(() => {
+    const rawLogs = auditLogsQuery.data?.ok ? (auditLogsQuery.data.data ?? []) : [];
+    if (!sortKey) return rawLogs;
+    const copy = [...rawLogs];
+    copy.sort((a, b) => {
+      const va = auditSortValue(a, sortKey);
+      const vb = auditSortValue(b, sortKey);
+      const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), "tr");
+      return sortDirection === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [auditLogsQuery.data, sortKey, sortDirection]);
+
   function handleFilterChange(setter: (value: string) => void, value: string) {
     setter(value);
     setSkip(0);
@@ -103,19 +120,6 @@ export default function AuditLogPage() {
       </div>
     );
   }
-
-  const rawLogs = auditLogsQuery.data?.ok ? (auditLogsQuery.data.data ?? []) : [];
-  const logs = useMemo(() => {
-    if (!sortKey) return rawLogs;
-    const copy = [...rawLogs];
-    copy.sort((a, b) => {
-      const va = auditSortValue(a, sortKey);
-      const vb = auditSortValue(b, sortKey);
-      const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), "tr");
-      return sortDirection === "asc" ? cmp : -cmp;
-    });
-    return copy;
-  }, [rawLogs, sortKey, sortDirection]);
 
   return (
     <div className="mx-auto max-w-6xl">

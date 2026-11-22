@@ -78,7 +78,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
         <CardHeader>
           <CardTitle>Yeni Scan</CardTitle>
           <CardDescription>
-            Local klasör/Git working copy yolu veya uzak bir Git repo URL'si kullanabilirsiniz. Şu an
+            Local klasör/Git working copy yolu veya uzak bir Git repo URL&apos;si kullanabilirsiniz. Şu an
             yalnızca &quot;Full Scan&quot; profili desteklenir.
           </CardDescription>
         </CardHeader>

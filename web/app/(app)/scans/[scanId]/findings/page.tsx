@@ -138,8 +138,10 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
   }
 
   const canManage = Boolean(currentUser.data?.ok && canManageProjects(currentUser.data.data?.role));
-  const rawFindings = findingsQuery.data?.ok ? (findingsQuery.data.data ?? []) : [];
+  // QODR-0157 — `rawFindings`'in hesaplanması `useMemo`'nun callback'ine
+  // taşındı (react-hooks/exhaustive-deps önerisi).
   const findings = useMemo(() => {
+    const rawFindings = findingsQuery.data?.ok ? (findingsQuery.data.data ?? []) : [];
     if (!sortKey) return rawFindings;
     const copy = [...rawFindings];
     copy.sort((a, b) => {
@@ -149,7 +151,7 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
       return sortDirection === "asc" ? cmp : -cmp;
     });
     return copy;
-  }, [rawFindings, sortKey, sortDirection]);
+  }, [findingsQuery.data, sortKey, sortDirection]);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -160,7 +162,7 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
         <p>
           Bu taramada tespit edilen tüm bulgular aşağıda listelenir. Bir satıra tıklayarak detayını
           (kanıt, remediation önerisi) görebilirsiniz. Düzeltmek istediğiniz bulguları işaretleyip{" "}
-          <strong>Remediation Planı Oluştur</strong>'a basarak onaya bağlı bir düzeltme planı
+          <strong>Remediation Planı Oluştur</strong>&apos;a basarak onaya bağlı bir düzeltme planı
           başlatabilirsiniz.
         </p>
       </GuideBanner>

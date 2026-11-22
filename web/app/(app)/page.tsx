@@ -31,7 +31,6 @@ import type { ProjectResponse } from "@/lib/api";
 const ALL = "all";
 const CRITICALITY_OPTIONS = ["Low", "Normal", "High", "Critical"];
 const DOMAIN_OPTIONS = ["ECommerce", "Fintech", "InternalTool", "PublicApi", "Backoffice", "Other"];
-const STATUS_OPTIONS = ["Active", "Archived"];
 
 function projectSortValue(project: ProjectResponse, key: string): string | number {
   switch (key) {

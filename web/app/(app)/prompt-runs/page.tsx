@@ -79,6 +79,23 @@ export default function PromptRunsPage() {
     take: pageSize,
   });
 
+  // QODR-0157 — bkz. `audit-logs/page.tsx`'teki aynı düzeltme: bu
+  // `useMemo`, aşağıdaki erken `return`'den (role kontrolü) ÖNCE
+  // çağrılmalı (react-hooks/rules-of-hooks); `rawPromptRuns`'ın
+  // hesaplanması da callback'in içine taşındı (exhaustive-deps).
+  const promptRuns = useMemo(() => {
+    const rawPromptRuns = promptRunsQuery.data?.ok ? (promptRunsQuery.data.data ?? []) : [];
+    if (!sortKey) return rawPromptRuns;
+    const copy = [...rawPromptRuns];
+    copy.sort((a, b) => {
+      const va = promptRunSortValue(a, sortKey);
+      const vb = promptRunSortValue(b, sortKey);
+      const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), "tr");
+      return sortDirection === "asc" ? cmp : -cmp;
+    });
+    return copy;
+  }, [promptRunsQuery.data, sortKey, sortDirection]);
+
   const role = currentUser.data?.ok ? currentUser.data.data?.role : undefined;
 
   if (currentUser.data && !isAdminOrApprover(role)) {
@@ -90,19 +107,6 @@ export default function PromptRunsPage() {
       </div>
     );
   }
-
-  const rawPromptRuns = promptRunsQuery.data?.ok ? (promptRunsQuery.data.data ?? []) : [];
-  const promptRuns = useMemo(() => {
-    if (!sortKey) return rawPromptRuns;
-    const copy = [...rawPromptRuns];
-    copy.sort((a, b) => {
-      const va = promptRunSortValue(a, sortKey);
-      const vb = promptRunSortValue(b, sortKey);
-      const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb), "tr");
-      return sortDirection === "asc" ? cmp : -cmp;
-    });
-    return copy;
-  }, [rawPromptRuns, sortKey, sortDirection]);
 
   return (
     <div className="mx-auto max-w-6xl">
