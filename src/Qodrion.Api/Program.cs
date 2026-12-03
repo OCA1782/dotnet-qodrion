@@ -30,6 +30,9 @@ QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// QODR-0162 — yanlış/eksik yapılandırma servis ayağa kalkmadan, tüm hatalar birlikte raporlanarak reddedilir.
+Qodrion.Api.Config.StartupConfigValidator.ValidateOrThrow(builder.Configuration, builder.Environment.IsDevelopment());
+
 builder.Services.AddOpenApi();
 
 builder.Services.AddDbContext<QodrionDbContext>(options =>
@@ -132,6 +135,10 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.AdminOrReviewer, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer)))
     .AddPolicy(Policies.AdminOrReviewerOrApprover, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer), nameof(UserRole.Approver)));
 
+builder.Services.AddHealthChecks()
+    .AddCheck<Qodrion.Api.Health.DatabaseHealthCheck>("database", tags: ["ready"])
+    .AddCheck<Qodrion.Api.Health.RabbitMqHealthCheck>("rabbitmq", tags: ["ready"])
+    .AddCheck<Qodrion.Api.Health.OutboxHealthCheck>("outbox", tags: ["ready"]);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentTenant, HttpContextCurrentTenant>();
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();
@@ -223,10 +230,8 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
 {
     using var migrationScope = app.Services.CreateScope();
     var migrationDb = migrationScope.ServiceProvider.GetRequiredService<QodrionDbContext>();
-    if (migrationDb.Database.IsRelational())
-    {
-        await migrationDb.Database.MigrateAsync();
-    }
+    // QODR-0162 — çoklu kopya yarışına karşı advisory lock ile.
+    await MigrationRunner.MigrateWithLockAsync(migrationDb);
 }
 
 if (app.Environment.IsDevelopment())
@@ -263,6 +268,21 @@ app.MapGet("/health", () => Results.Ok(new
 }))
 .WithName("Health");
 
+// QODR-0162 — liveness: süreç ayakta mı (bağımlılık kontrolü yok). Readiness: DB (Unhealthy→503), RabbitMQ/outbox (Degraded→200).
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            status = report.Status.ToString(),
+            checks = report.Entries.ToDictionary(e => e.Key, e => new { status = e.Value.Status.ToString(), description = e.Value.Description }),
+        });
+    },
+});
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapAuditEndpoints();

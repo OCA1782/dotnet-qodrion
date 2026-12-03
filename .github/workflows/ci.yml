@@ -141,3 +141,24 @@ jobs:
       - name: Stack logs on failure
         if: failure()
         run: docker compose logs --tail=200 api worker web
+
+  # QODR-0162 — docker-compose yapılandırması farklı port kombinasyonlarında doğru türetiliyor mu?
+  compose-lint:
+    runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: ci-compose-lint-secret-at-least-thirty-two-characters-long-01
+    steps:
+      - uses: actions/checkout@v4
+      - name: Default ports
+        run: |
+          docker compose config > default.yml
+          grep -q "Cors__AllowedOrigins__0: http://localhost:3000" default.yml
+          grep -q "QODRION_API_BASE_URL: http://localhost:8080" default.yml
+      - name: Custom ports (API_PORT/WEB_PORT must propagate to CORS and the web runtime config)
+        env:
+          API_PORT: "18080"
+          WEB_PORT: "13000"
+        run: |
+          docker compose config > custom.yml
+          grep -q "Cors__AllowedOrigins__0: http://localhost:13000" custom.yml
+          grep -q "QODRION_API_BASE_URL: http://localhost:18080" custom.yml

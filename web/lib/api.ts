@@ -1,6 +1,16 @@
 import { getToken } from "./auth";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
+/**
+ * QODR-0162 — API adresi çalışma zamanında `/config.js` ile (window.__QODRION_CONFIG__) gelir; böylece
+ * `API_PORT`/host değişince imaj yeniden derlenmez. Yedek: build-time NEXT_PUBLIC_API_BASE_URL, sonra varsayılan.
+ */
+export function getApiBaseUrl(): string {
+  const runtime =
+    typeof window !== "undefined"
+      ? (window as unknown as { __QODRION_CONFIG__?: { apiBaseUrl?: string } }).__QODRION_CONFIG__?.apiBaseUrl
+      : undefined;
+  return runtime ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
+}
 
 export type SetupStatusResponse = { setupRequired: boolean };
 export type LoginResponse = { token: string; username: string; role: string };
@@ -37,7 +47,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<Api
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+    response = await fetch(`${getApiBaseUrl()}${path}`, { ...options, headers });
   } catch {
     return { ok: false, status: 0, data: null, message: "Qodrion API'ye ulaşılamadı." };
   }
@@ -523,7 +533,7 @@ export async function downloadReport(
   const token = getToken();
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}/api/reports/${report.id}/download`, {
+    response = await fetch(`${getApiBaseUrl()}/api/reports/${report.id}/download`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
   } catch {
@@ -569,7 +579,7 @@ export async function fetchReportPreview(report: Pick<ReportResponse, "id" | "fo
   const token = getToken();
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}/api/reports/${report.id}/download`, {
+    response = await fetch(`${getApiBaseUrl()}/api/reports/${report.id}/download`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
   } catch {
@@ -783,7 +793,7 @@ export function activatePolicyPack(id: string) {
 export async function exportPolicyPack(id: string): Promise<{ ok: boolean; text: string | null; message?: string }> {
   const token = getToken();
   try {
-    const response = await fetch(`${API_BASE_URL}/api/policies/packs/${id}/export`, {
+    const response = await fetch(`${getApiBaseUrl()}/api/policies/packs/${id}/export`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     const text = await response.text();
