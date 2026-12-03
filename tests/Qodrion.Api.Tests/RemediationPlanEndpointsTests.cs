@@ -306,6 +306,27 @@ public class RemediationPlanEndpointsTests
     }
 
     [Fact]
+    public async Task Admin_CannotApproveOrReject_ReturnsForbidden()
+    {
+        // v6.1 §4: remediation onay/red yetkisi yalnızca Approver rolündedir.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
+        var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
+            new CreateRemediationPlanRequest([findingId], null));
+        var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        var approve = await client.PostAsync($"/api/remediation-plans/{plan!.Id}/approve", null);
+        var reject = await client.PostAsJsonAsync(
+            $"/api/remediation-plans/{plan.Id}/reject", new RejectRemediationPlanRequest("No."));
+
+        Assert.Equal(HttpStatusCode.Forbidden, approve.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, reject.StatusCode);
+    }
+
+    [Fact]
     public async Task Reject_WithoutReason_ReturnsBadRequest()
     {
         using var factory = new CustomWebApplicationFactory();
@@ -316,6 +337,9 @@ public class RemediationPlanEndpointsTests
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
             new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
 
         var response = await client.PostAsJsonAsync(
             $"/api/remediation-plans/{plan!.Id}/reject", new RejectRemediationPlanRequest(""));
@@ -334,6 +358,9 @@ public class RemediationPlanEndpointsTests
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
             new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
 
         await client.PostAsync($"/api/remediation-plans/{plan!.Id}/approve", null);
 
@@ -392,7 +419,8 @@ public class RemediationPlanEndpointsTests
             new CreateRemediationPlanRequest([otherFindingId], null));
         var otherPlan = await otherCreateResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
 
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
 
         var approveResponse = await client.PostAsync($"/api/remediation-plans/{otherPlan!.Id}/approve", null);
         Assert.Equal(HttpStatusCode.NotFound, approveResponse.StatusCode);
@@ -401,6 +429,8 @@ public class RemediationPlanEndpointsTests
             $"/api/remediation-plans/{otherPlan.Id}/reject", new RejectRemediationPlanRequest("Not mine"));
         Assert.Equal(HttpStatusCode.NotFound, rejectResponse.StatusCode);
 
+        // Dry-run Admin/Reviewer yetkisidir; Approver'ın yetkisi değil.
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
         var dryRunResponse = await client.PostAsJsonAsync(
             $"/api/remediation-plans/{otherPlan.Id}/dry-run", new TriggerDryRunRequest("C:/fake/repo"));
         Assert.Equal(HttpStatusCode.NotFound, dryRunResponse.StatusCode);

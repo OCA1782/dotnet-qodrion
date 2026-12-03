@@ -136,7 +136,8 @@ public static class FindingEndpoints
                 return Results.BadRequest(new { message = $"Invalid status: {request.Status}" });
             }
 
-            var isApprover = principal.IsInRole(nameof(UserRole.Admin)) || principal.IsInRole(nameof(UserRole.Approver));
+            // v6.1 §4: accepted risk / suppression yalnızca Approver rolünün yetkisidir (Admin değil).
+            var isApprover = principal.IsInRole(nameof(UserRole.Approver));
 
             switch (newStatus)
             {

@@ -20,7 +20,7 @@ import { InfoHint } from "@/components/ui/info-hint";
 import { SimpleMarkdown } from "@/components/ui/simple-markdown";
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
 import { RuleKnowledgePanel } from "@/components/findings/rule-knowledge-panel";
-import { canManageProjects, canReviewFindings, isAdmin, isAdminOrApprover } from "@/lib/roles";
+import { canManageProjects, canReviewFindings, isAdmin, isApprover } from "@/lib/roles";
 import { useExplainFinding, useSuggestRemediation } from "@/lib/queries/use-ai";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useFinding, useUpdateFindingAssignee, useUpdateFindingStatus } from "@/lib/queries/use-findings";
@@ -97,7 +97,7 @@ export function FindingDetailDialog({
 
   const role = currentUser.data?.ok ? currentUser.data.data?.role : undefined;
   const canReview = canReviewFindings(role);
-  const canApprove = isAdminOrApprover(role);
+  const canApprove = isApprover(role);
 
   const finding = findingQuery.data?.ok ? findingQuery.data.data : null;
 

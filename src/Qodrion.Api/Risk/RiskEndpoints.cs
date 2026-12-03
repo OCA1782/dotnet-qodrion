@@ -63,7 +63,7 @@ public static class RiskEndpoints
                 activeOverride?.Reason));
         }).RequireAuthorization();
 
-        // QODR-0122 — v6.1 §4/§9/§15 "Break-Glass": bir Approver/Admin,
+        // QODR-0122 — v6.1 §4/§9/§15 "Break-Glass": yalnızca Approver rolü (v6.1 §4),
         // gerekçe + süre sınırlı olarak bir Block gate kararını aşabilir.
         // `GateResult` bu sistemde hiçbir eylemi programatik olarak
         // engellemediğinden (yalnızca rapor/dashboard'da gösteriliyor),
@@ -135,7 +135,7 @@ public static class RiskEndpoints
             return Results.Created($"/api/scans/{scanId}/risk-score", new GateOverrideResponse(
                 gateOverride.Id, gateOverride.ScanRunId, gateOverride.ApproverUserId, gateOverride.Reason,
                 gateOverride.ExpiresAtUtc, gateOverride.CreatedAtUtc));
-        }).RequireAuthorization(Policies.AdminOrApprover);
+        }).RequireAuthorization(Policies.ApproverOnly);
 
         app.MapGet("/api/risk/gate-thresholds", async (QodrionDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {

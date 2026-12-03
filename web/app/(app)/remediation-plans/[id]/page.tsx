@@ -15,7 +15,7 @@ import { SeverityBadge } from "@/components/findings/severity-badge";
 import { UnifiedDiffViewer } from "@/components/remediation/unified-diff-viewer";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
-import { canManageProjects, isAdminOrApprover } from "@/lib/roles";
+import { canManageProjects, isApprover } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import {
   useApproveRemediationPlan,
@@ -48,8 +48,8 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
   const patchRunId = activePatchRunId ?? (latestValidation.data?.ok ? (latestValidation.data.data?.id ?? null) : null);
 
   const role = currentUser.data?.ok ? currentUser.data.data?.role : undefined;
-  // Policies.AdminOrApprover — remediation onay/red aynı kuralı kullanır (bkz. RemediationPlanEndpoints).
-  const canApprove = isAdminOrApprover(role);
+  // Policies.ApproverOnly — remediation onay/red (v6.1 §4: yalnızca Approver) (bkz. RemediationPlanEndpoints).
+  const canApprove = isApprover(role);
   // Policies.AdminOrReviewer — plan oluşturma/dry-run tetikleme.
   const canManage = canManageProjects(role);
 
@@ -181,7 +181,7 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
           <CardHeader>
             <CardTitle className="inline-flex items-center gap-1">
               Onay
-              <InfoHint text="Yalnızca Admin/Approver rolündeki kullanıcılar onaylayabilir/reddedebilir. Plan birden fazla onay gerektiriyorsa (N-of-M), her onay ayrı bir kullanıcıdan gelmelidir — aynı kişi iki kez onaylayarak sayıyı tamamlayamaz." />
+              <InfoHint text="Yalnızca Approver rolündeki kullanıcılar onaylayabilir/reddedebilir. Plan birden fazla onay gerektiriyorsa (N-of-M), her onay ayrı bir kullanıcıdan gelmelidir — aynı kişi iki kez onaylayarak sayıyı tamamlayamaz." />
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">

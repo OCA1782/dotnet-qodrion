@@ -89,14 +89,25 @@ public class PatchRunEndpointsTests
         return login!.Token;
     }
 
-    private static async Task<RemediationPlanResponse> CreateAndApprovePlanAsync(HttpClient client, string adminToken, Guid findingId)
+    private static async Task<RemediationPlanResponse> CreateAndApprovePlanAsync(
+        HttpClient client, string adminToken, Guid findingId, string approverUsername = "approver-patch")
     {
+        // Plan oluşturma Admin/Reviewer, onay yalnızca Approver yetkisidir (v6.1 §4).
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans", new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
 
+        await client.PostAsJsonAsync("/api/users",
+            new CreateUserRequest(approverUsername, approverUsername, "Str0ngP@ssw0rd!", "Approver"));
+        var approverLogin = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(approverUsername, "Str0ngP@ssw0rd!"));
+        var approverToken = (await approverLogin.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
         var approveResponse = await client.PostAsync($"/api/remediation-plans/{plan!.Id}/approve", null);
-        return (await approveResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>())!;
+        var approved = (await approveResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>())!;
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        return approved;
     }
 
     [Fact]
@@ -149,7 +160,14 @@ public class PatchRunEndpointsTests
         var createResponse = await client.PostAsJsonAsync("/api/remediation-plans", new CreateRemediationPlanRequest([findingId], null));
         var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
 
-        await client.PostAsJsonAsync($"/api/remediation-plans/{plan!.Id}/reject", new RejectRemediationPlanRequest("Not needed"));
+        await client.PostAsJsonAsync("/api/users",
+            new CreateUserRequest("approver-patch", "approver-patch", "Str0ngP@ssw0rd!", "Approver"));
+        var approverLogin = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("approver-patch", "Str0ngP@ssw0rd!"));
+        var approverToken = (await approverLogin.Content.ReadFromJsonAsync<LoginResponse>())!.Token;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
+        var rejectResponse = await client.PostAsJsonAsync($"/api/remediation-plans/{plan!.Id}/reject", new RejectRemediationPlanRequest("Not needed"));
+        Assert.Equal(HttpStatusCode.OK, rejectResponse.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var dryRunResponse = await client.PostAsJsonAsync(
             $"/api/remediation-plans/{plan.Id}/dry-run", new TriggerDryRunRequest("C:/fake/repo"));
@@ -267,7 +285,7 @@ public class PatchRunEndpointsTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherAdminToken);
         var otherMe = await client.GetFromJsonAsync<MeResponse>("/api/me");
         var otherFindingId = await SeedEligibleFindingAsync(factory, otherMe!.TenantId);
-        var otherPlan = await CreateAndApprovePlanAsync(client, otherAdminToken, otherFindingId);
+        var otherPlan = await CreateAndApprovePlanAsync(client, otherAdminToken, otherFindingId, "approver-patch-other");
 
         var otherDryRunResponse = await client.PostAsJsonAsync(
             $"/api/remediation-plans/{otherPlan.Id}/dry-run", new TriggerDryRunRequest("C:/fake/repo"));

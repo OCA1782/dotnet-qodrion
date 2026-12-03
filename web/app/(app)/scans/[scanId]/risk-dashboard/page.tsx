@@ -15,7 +15,7 @@ import { GateBadge } from "@/components/scans/gate-badge";
 import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
-import { isAdminOrApprover } from "@/lib/roles";
+import { isApprover } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useOverrideGateBlock, useScanRiskScore } from "@/lib/queries/use-project-scans";
@@ -88,7 +88,7 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
 
   const cells = heatmapQuery.data?.ok ? (heatmapQuery.data.data ?? []) : [];
   const heatmap = buildHeatmap(cells);
-  const canOverride = isAdminOrApprover(currentUser.data?.ok ? currentUser.data.data?.role : undefined);
+  const canOverride = isApprover(currentUser.data?.ok ? currentUser.data.data?.role : undefined);
   const riskScore = riskScoreQuery.data?.ok ? riskScoreQuery.data.data : null;
 
   async function handleOverride() {
@@ -121,7 +121,7 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
         <p>
           Risk skorunu, kategori/severity dağılımını (heatmap) ve gerekirse bir{" "}
           <strong>Break-Glass override</strong>&apos;u bir arada görürsünüz. Break-Glass, yalnızca gate
-          Block durumundayken ve Admin/Approver rolündeyken kullanılabilir; gerçek risk skorunu
+          Block durumundayken ve Approver rolündeyken kullanılabilir; gerçek risk skorunu
           DEĞİŞTİRMEZ, yalnızca denetlenebilir bir istisna kaydı (gerekçe + süre sınırlı) oluşturarak
           ilerlemenize izin verir.
         </p>

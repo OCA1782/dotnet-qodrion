@@ -147,7 +147,7 @@ public static class RemediationPlanEndpoints
             await audit.LogAsync(plan.TenantId, "RemediationApproved", nameof(RemediationPlan), plan.Id.ToString(), actorId);
 
             return Results.Ok(await ToResponseAsync(plan, db));
-        }).RequireAuthorization(Policies.AdminOrApprover);
+        }).RequireAuthorization(Policies.ApproverOnly);
 
         // QODR-0097 — daha önce tenant kontrolü yoktu.
         app.MapPost("/api/remediation-plans/{id:guid}/reject", async (
@@ -182,7 +182,7 @@ public static class RemediationPlanEndpoints
                 principal.GetUserId(), metadata: new { request.Reason });
 
             return Results.Ok(await ToResponseAsync(plan, db));
-        }).RequireAuthorization(Policies.AdminOrApprover);
+        }).RequireAuthorization(Policies.ApproverOnly);
 
         // QODR-0097 — daha önce tenant kontrolü yoktu.
         app.MapPost("/api/remediation-plans/{id:guid}/dry-run", async (

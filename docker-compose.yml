@@ -56,9 +56,14 @@ services:
       # (bkz. HostPathResolver). Boş kalırsa (QODRION_SCAN_ROOT set değilse)
       # path çeviri yapılmadan olduğu gibi kullanılır.
       Scan__HostRoot: ${QODRION_SCAN_ROOT:-}
+      # QODR-0158 — DataProtection anahtarları kalıcı volume'da; aksi halde
+      # konteyner yeniden oluşturulunca şifreli Git PAT/AI API anahtarları
+      # çözülemez hale gelir.
+      DataProtection__KeysPath: /var/lib/qodrion/dp-keys
     ports:
       - "${API_PORT:-8080}:8080"
     volumes:
+      - qodrion_api_dp_keys:/var/lib/qodrion/dp-keys
       # QODR-0151 — kullanıcı bilgisayarındaki herhangi bir projeyi
       # tarayabilmek için: path, Api'nin "path var mı?" kontrolünü
       # (ScanEndpoints.cs/ProjectEndpoints.cs) geçebilsin diye salt-okunur
@@ -107,3 +112,4 @@ services:
 volumes:
   qodrion_postgres_data:
   qodrion_rabbitmq_data:
+  qodrion_api_dp_keys:

@@ -83,7 +83,7 @@ export default function GuidePage() {
             </li>
             <li>
               <strong>Human-approved remediation:</strong> hiçbir değişiklik otomatik
-              uygulanmaz/commit edilmez; her düzeltme önerisi bir insanın (Approver/Admin)
+              uygulanmaz/commit edilmez; her düzeltme önerisi bir insanın (Approver)
               onayından geçer.
             </li>
           </ul>
@@ -123,7 +123,7 @@ export default function GuidePage() {
               number={5}
               title="Remediation Planı Oluştur (opsiyonel)"
               location="Bulgular → bulgu seç → Remediation Planı Oluştur"
-              description="Düzeltmek istediğiniz bulguları işaretleyip bir plan başlatırsınız. Plan bir Admin/Approver onayından geçer, ardından gerçek kodunuza karşı bir 'dry-run' çalıştırılıp bir git diff üretilir — hiçbir değişiklik otomatik commit edilmez, diff'i uygulamak her zaman sizin elinizdedir."
+              description="Düzeltmek istediğiniz bulguları işaretleyip bir plan başlatırsınız. Plan bir Approver onayından geçer, ardından gerçek kodunuza karşı bir 'dry-run' çalıştırılıp bir git diff üretilir — hiçbir değişiklik otomatik commit edilmez, diff'i uygulamak her zaman sizin elinizdedir."
             />
             <Step
               number={6}
@@ -145,7 +145,7 @@ export default function GuidePage() {
             <ScreenCard
               icon={ScanLine}
               title="Scan Sonucu / Risk Dashboard"
-              description="Bir taramanın risk skoru, kategori×severity ısı haritası ve Gate Block durumunda (yalnızca Admin/Approver için) bir 'Break-Glass' acil durum geçişi."
+              description="Bir taramanın risk skoru, kategori×severity ısı haritası ve Gate Block durumunda (yalnızca Approver için) bir 'Break-Glass' acil durum geçişi."
             />
             <ScreenCard
               icon={AlertTriangle}
@@ -214,8 +214,9 @@ export default function GuidePage() {
                 <tr>
                   <td className="px-4 py-3 font-medium">Admin</td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    Her şeye erişir — kullanıcı yönetimi, policy kurallarını doğrudan değiştirme,
-                    retention/AI sağlayıcı ayarları dahil tüm Settings sekmeleri.
+                    Kullanıcı yönetimi, policy kurallarını doğrudan değiştirme, retention/AI
+                    sağlayıcı ayarları dahil tüm Settings sekmeleri. Onay, risk kabulü ve
+                    Break-Glass yetkisi yoktur (yalnızca Approver).
                   </td>
                 </tr>
               </tbody>

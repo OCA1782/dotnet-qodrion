@@ -183,7 +183,8 @@ public class RiskEndpointsTests
             await db.SaveChangesAsync();
         }
 
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
         var response = await client.PostAsJsonAsync($"/api/scans/{scanRunId}/gate-override",
             new GateOverrideRequest("Reason.", 24));
 
@@ -196,7 +197,8 @@ public class RiskEndpointsTests
         using var factory = new CustomWebApplicationFactory();
         var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         var scanRunId = await SeedScanRunWithBlockedRiskScoreAsync(factory, tenantId);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
 
         var first = await client.PostAsJsonAsync($"/api/scans/{scanRunId}/gate-override",
             new GateOverrideRequest("First override.", 24));
@@ -213,7 +215,8 @@ public class RiskEndpointsTests
         using var factory = new CustomWebApplicationFactory();
         var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         var scanRunId = await SeedScanRunWithBlockedRiskScoreAsync(factory, tenantId);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
 
         var response = await client.PostAsJsonAsync($"/api/scans/{scanRunId}/gate-override",
             new GateOverrideRequest("", 24));
@@ -229,12 +232,28 @@ public class RiskEndpointsTests
         using var factory = new CustomWebApplicationFactory();
         var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
         var scanRunId = await SeedScanRunWithBlockedRiskScoreAsync(factory, tenantId);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
 
         var response = await client.PostAsJsonAsync($"/api/scans/{scanRunId}/gate-override",
             new GateOverrideRequest("Reason.", validHours));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GateOverride_AdminRole_ReturnsForbidden()
+    {
+        // v6.1 §4: Break-glass yetkisi yalnızca Approver rolündedir; Admin yapamaz.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        var scanRunId = await SeedScanRunWithBlockedRiskScoreAsync(factory, tenantId);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.PostAsJsonAsync($"/api/scans/{scanRunId}/gate-override",
+            new GateOverrideRequest("Reason.", 24));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
@@ -264,7 +283,8 @@ public class RiskEndpointsTests
         var meResponse = await client.GetFromJsonAsync<MeResponse>("/api/me");
         var otherScanRunId = await SeedScanRunWithBlockedRiskScoreAsync(factory, meResponse!.TenantId);
 
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
         var response = await client.PostAsJsonAsync($"/api/scans/{otherScanRunId}/gate-override",
             new GateOverrideRequest("Reason.", 24));
 

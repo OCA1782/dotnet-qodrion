@@ -1,6 +1,9 @@
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -124,6 +127,7 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(nameof(UserRole.Admin)))
+    .AddPolicy(Policies.ApproverOnly, policy => policy.RequireRole(nameof(UserRole.Approver)))
     .AddPolicy(Policies.AdminOrApprover, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Approver)))
     .AddPolicy(Policies.AdminOrReviewer, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer)))
     .AddPolicy(Policies.AdminOrReviewerOrApprover, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer), nameof(UserRole.Approver)));
@@ -157,7 +161,25 @@ builder.Services.AddHostedService<ArtifactRetentionJob>();
 // zorunluluğu dahil) inşa edilmesini sağlar — Stub varsayılanken hiç
 // oluşturulmaz.
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
-builder.Services.AddDataProtection();
+// QODR-0158 — şifreli Git PAT'leri ve tenant AI API anahtarları
+// DataProtection ile korunur. Konteynerde varsayılan anahtar deposu
+// kalıcı değildir: konteyner yeniden oluşturulunca eski anahtar kaybolur ve
+// DB'deki şifreli değerler çözülemez olur. `DataProtection:KeysPath`
+// verilirse (docker-compose bunu kalıcı bir volume'a bağlar) anahtarlar
+// orada saklanır; boşsa framework varsayılanı (geliştirici makinesinde
+// kullanıcı profili — kalıcı) kullanılır. Yol, host tamamen kurulduktan
+// sonra (QODR-0071'deki gibi) tembel okunur; böylece test
+// `ConfigureAppConfiguration` override'ları da görünür.
+builder.Services.AddDataProtection().SetApplicationName("Qodrion");
+builder.Services.AddOptions<KeyManagementOptions>().Configure<IConfiguration, ILoggerFactory>(
+    (options, configuration, loggerFactory) =>
+    {
+        var keysPath = configuration["DataProtection:KeysPath"];
+        if (!string.IsNullOrWhiteSpace(keysPath))
+        {
+            options.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(keysPath), loggerFactory);
+        }
+    });
 builder.Services.AddSingleton<StubAiProvider>();
 builder.Services.AddSingleton<IAiProvider>(sp =>
 {

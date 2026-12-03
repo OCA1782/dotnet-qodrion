@@ -21,11 +21,18 @@ export function canReviewFindings(role: string | undefined): boolean {
 }
 
 /**
- * Backend'in `Policies.AdminOrApprover`'ıyla (ve `FindingEndpoints`'in
- * inline `isApprover` kontrolüyle — Reviewer YETERLİ DEĞİL) birebir
- * eşleşen genel kural. Kullanım yerleri: bulgu `InReview →
- * AcceptedRisk`/`Suppressed` geçişleri, remediation planı onay/red,
- * Audit Log ekranı görünürlüğü.
+ * v6.1 §4: remediation onay/red, accepted risk, suppression ve break-glass
+ * yalnızca Approver rolünün yetkisidir (Admin değil). Backend'de
+ * `Policies.ApproverOnly` ile birebir eşleşir; güvenlik sınırı DEĞİL, yalnızca
+ * UI görünürlük kuralıdır.
+ */
+export function isApprover(role: string | undefined): boolean {
+  return role === "Approver";
+}
+
+/**
+ * Backend'in `Policies.AdminOrApprover`'ıyla birebir eşleşen kural.
+ * Kullanım yerleri: Audit Log ve Prompt Runs ekranı görünürlüğü.
  */
 export function isAdminOrApprover(role: string | undefined): boolean {
   return role !== undefined && ADMIN_OR_APPROVER_ROLES.has(role);

@@ -99,10 +99,30 @@ public class FindingLifecycleTests
 
         var finding = await SeedFindingAsync(factory, tenantId, FindingLifecycleStatus.InReview);
 
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
+
         var response = await client.PatchAsJsonAsync($"/api/findings/{finding.Id}/status",
             new UpdateFindingStatusRequest("AcceptedRisk", null, DateTime.UtcNow.AddDays(30)));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("AcceptedRisk")]
+    [InlineData("Suppressed")]
+    public async Task Admin_CannotAcceptRiskOrSuppress_ReturnsForbidden(string targetStatus)
+    {
+        // v6.1 §4: risk kabulü ve suppression yalnızca Approver rolünün yetkisidir.
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var finding = await SeedFindingAsync(factory, tenantId, FindingLifecycleStatus.InReview);
+
+        var response = await client.PatchAsJsonAsync($"/api/findings/{finding.Id}/status",
+            new UpdateFindingStatusRequest(targetStatus, "Business decision", DateTime.UtcNow.AddDays(30)));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
@@ -113,6 +133,9 @@ public class FindingLifecycleTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
 
         var finding = await SeedFindingAsync(factory, tenantId, FindingLifecycleStatus.InReview);
+
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
 
         var response = await client.PatchAsJsonAsync($"/api/findings/{finding.Id}/status",
             new UpdateFindingStatusRequest("Suppressed", "Temporary business decision", DateTime.UtcNow.AddDays(120)));
