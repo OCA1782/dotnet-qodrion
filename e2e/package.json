@@ -1,0 +1,12 @@
+{
+  "name": "qodrion-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "QODR-0160 — gerçek tarayıcıyla (Playwright) uçtan uca arayüz testleri. Ayağa kalkmış bir Qodrion yığınına (docker compose) karşı çalışır.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.55.0"
+  }
+}

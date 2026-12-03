@@ -149,7 +149,8 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
                 {availableAnalyzers.isLoading && (
                   <span className="text-muted-foreground text-xs">Yükleniyor...</span>
                 )}
-                {availableAnalyzers.data?.data?.map((name) => (
+                {/* QODR-0159 — hata yanıtında `data` bir dizi değildir; ok kontrolü olmadan .map() çöküyordu. */}
+                {(availableAnalyzers.data?.ok && Array.isArray(availableAnalyzers.data.data) ? availableAnalyzers.data.data : []).map((name) => (
                   <label key={name} className="flex items-center gap-2">
                     <Checkbox
                       checked={selectedAnalyzers.includes(name)}

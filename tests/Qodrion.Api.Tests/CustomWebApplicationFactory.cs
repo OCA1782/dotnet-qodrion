@@ -26,6 +26,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.AddDbContext<QodrionDbContext>(options =>
                 options.UseInMemoryDatabase(_databaseName));
 
+            // QODR-0160 — testlerde gerçek bir broker'a (CI'da localhost) mesaj sızmasın.
+            services.PostConfigure<Qodrion.Api.Messaging.OutboxOptions>(options => options.Enabled = false);
             services.PostConfigure<ReportsOptions>(options => options.StorageRoot = _reportsStorageRoot);
             services.PostConfigure<RemediationOptions>(options => options.StorageRoot = _remediationStorageRoot);
         });

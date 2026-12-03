@@ -39,3 +39,7 @@ Thumbs.db
 # IDE
 .idea/
 *.swp
+
+# test coverage output
+coverage/
+TestResults/

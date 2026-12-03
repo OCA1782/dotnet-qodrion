@@ -14,7 +14,10 @@ export function useScanReports(scanId: string) {
     queryKey: ["scan-reports", scanId],
     queryFn: () => listScanReports(scanId),
     refetchInterval: (query) => {
-      const reports = query.state.data?.data;
+      // QODR-0159 — hata yanıtında (ok=false) `data` bir dizi değil `{ message }` nesnesidir;
+      // önceden `reports?.some is not a function` TypeError'ı fırlatıyordu.
+      const result = query.state.data;
+      const reports = result?.ok && Array.isArray(result.data) ? result.data : null;
       const hasInProgress = reports?.some((report) => IN_PROGRESS_STATUSES.has(report.status));
       return hasInProgress ? 2000 : false;
     },

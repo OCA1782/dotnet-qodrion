@@ -9,6 +9,34 @@ on:
 jobs:
   dotnet-build:
     runs-on: ubuntu-latest
+    # QODR-0159 — Worker/Windows Agent/Api'nin RabbitMQ'ya bağlı arka plan
+    # servisleri GERÇEK bir broker'a karşı test edilir. Broker olmadan bu
+    # testler atlanır ve coverage eşiği tutmaz.
+    services:
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      # QODR-0159 — temiz bir veritabanında migration'ların başlangıçta uygulandığını doğrulayan test.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      QODRION_TEST_RABBITMQ_HOST: localhost
+      QODRION_TEST_POSTGRES: "Host=localhost;Username=postgres;Password=pw;Database=postgres"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -18,8 +46,35 @@ jobs:
         run: dotnet restore
       - name: Build
         run: dotnet build --no-restore --configuration Release
-      - name: Test
-        run: dotnet test --no-build --configuration Release
+      # -m:1: test projeleri aynı RabbitMQ kuyruklarını (sabit adlı) kullandığından
+      # birbirinden bağımsız ve sırayla çalıştırılır.
+      - name: Test (with coverage)
+        run: >-
+          dotnet test --no-build --configuration Release -m:1
+          --settings tests/coverlet.runsettings
+          --collect:"XPlat Code Coverage"
+          --results-directory TestResults
+      - name: Coverage gate (line coverage >= 90%)
+        run: |
+          dotnet tool install -g dotnet-reportgenerator-globaltool
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          reportgenerator \
+            -reports:"TestResults/**/coverage.cobertura.xml" \
+            -targetdir:coverage \
+            -reporttypes:"JsonSummary;TextSummary;MarkdownSummaryGithub" \
+            -assemblyfilters:"+Qodrion.Api;+Qodrion.Worker;+Qodrion.WindowsAgent" \
+            -classfilters:"-*.Migrations.*"
+          head -20 coverage/Summary.txt
+          cat coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+          LINE=$(jq '.summary.linecoverage' coverage/Summary.json)
+          echo "Line coverage: ${LINE}%"
+          awk -v l="$LINE" 'BEGIN { if (l + 0 < 90) { print "Line coverage " l "% is below the 90% gate"; exit 1 } }'
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage
 
   web-build:
     runs-on: ubuntu-latest
@@ -33,5 +88,55 @@ jobs:
           node-version: "20"
       - name: Install dependencies
         run: npm ci
+      - name: Lint
+        run: npm run lint
+      # QODR-0159 — Vitest + React Testing Library; vitest.config.mts içindeki
+      # coverage eşikleri (satır/statement/function %90, branch %80) altında kalırsa adım başarısız olur.
+      - name: Unit tests (with coverage gate)
+        run: npm run test:coverage
+      - name: Upload web coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-coverage-report
+          path: web/coverage
       - name: Build
         run: npm run build
+
+  # QODR-0160 — gerçek tarayıcı + gerçek yığın (docker compose) ile uçtan uca arayüz testleri.
+  e2e:
+    runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: ci-e2e-secret-at-least-thirty-two-characters-long-0123456789
+      QODRION_SCAN_ROOT: ${{ github.workspace }}/e2e/fixtures
+      E2E_WEB_URL: http://localhost:3000
+      E2E_API_URL: http://localhost:8080
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the stack
+        run: docker compose up -d --build api worker web postgres rabbitmq
+      - name: Wait for API and web
+        run: |
+          for i in $(seq 1 90); do curl -fs "$E2E_API_URL/api/auth/status" >/dev/null && break; sleep 2; done
+          for i in $(seq 1 60); do curl -fs "$E2E_WEB_URL/login" >/dev/null && break; sleep 2; done
+          curl -fs "$E2E_API_URL/api/auth/status"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Browser tests
+        working-directory: e2e
+        run: npx playwright test
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: e2e/playwright-report
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose logs --tail=200 api worker web

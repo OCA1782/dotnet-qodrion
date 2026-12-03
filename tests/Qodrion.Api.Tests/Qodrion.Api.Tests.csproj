@@ -24,4 +24,8 @@
     <ProjectReference Include="..\..\src\Qodrion.Api\Qodrion.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

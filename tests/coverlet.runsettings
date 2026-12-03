@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  QODR-0159 - code coverage ayarlari. Kullanim: dotnet test komutuna
+  settings parametresi olarak bu dosya ve collect parametresi olarak
+  "XPlat Code Coverage" verilir. Yalnizca makine tarafindan uretilen kod
+  kapsam disidir; elle yazilmis hicbir kod haric tutulmaz:
+  - [GeneratedCode]: GeneratedRegex kaynak uretecinin ve OpenAPI source
+    generator'in cikti kodu. DIKKAT: CompilerGenerated ozniteligi BILEREK
+    haric tutulmaz; derleyici async metot govdelerini ve lambda'lari
+    (minimal API endpoint handler'lari) bu ozniteligi tasiyan siniflara
+    koyar, haric tutmak gercek kodu olcumden silerdi.
+  - EF Core migration dosyaları (otomatik üretilir)
+-->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat code coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <ExcludeByAttribute>GeneratedCodeAttribute</ExcludeByAttribute>
+          <ExcludeByFile>**/Migrations/**/*.cs</ExcludeByFile>
+          <SkipAutoProps>true</SkipAutoProps>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>
