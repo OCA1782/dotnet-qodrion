@@ -39,8 +39,12 @@ public class OutboxDispatcher(
     IOptions<RabbitMqOptions> rabbitOptions,
     IOptions<OutboxOptions> outboxOptions,
     OutboxSignal signal,
-    ILogger<OutboxDispatcher> logger) : BackgroundService
+    ILogger<OutboxDispatcher> logger,
+    TimeProvider? timeProvider = null) : BackgroundService
 {
+    /// <summary>QODR-0164 — saat enjekte edilebilir (testlerde FakeTimeProvider); varsayılan sistem saati.</summary>
+    private DateTime Now => (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+
     private readonly RabbitMqOptions _rabbit = rabbitOptions.Value;
     private readonly OutboxOptions _options = outboxOptions.Value;
 
@@ -160,7 +164,7 @@ public class OutboxDispatcher(
     /// </summary>
     public async Task<List<OutboxMessage>> ClaimDueAsync(QodrionDbContext db, CancellationToken cancellationToken)
     {
-        var now = DateTime.UtcNow;
+        var now = Now;
         if (!db.Database.IsRelational())
         {
             return await db.OutboxMessages
@@ -190,7 +194,7 @@ public class OutboxDispatcher(
         message.LastError = ex.GetType().Name + ": " + ex.Message;
         if (message.Attempts >= _options.MaxAttempts)
         {
-            message.AbandonedAtUtc = DateTime.UtcNow;
+            message.AbandonedAtUtc = Now;
             message.ProtectedPayload = null; // token vb. içeren payload'u saklamaya devam etme
             logger.LogError(ex, "Outbox mesajından vazgeçildi (Id={OutboxId}, Queue={Queue}, Attempts={Attempts}).",
                 message.Id, message.Queue, message.Attempts);
@@ -198,7 +202,7 @@ public class OutboxDispatcher(
         else
         {
             var backoff = Math.Min(Math.Pow(2, message.Attempts), _options.MaxBackoffSeconds);
-            message.NextAttemptAtUtc = DateTime.UtcNow.AddSeconds(backoff);
+            message.NextAttemptAtUtc = Now.AddSeconds(backoff);
             logger.LogWarning(ex, "Outbox mesajı teslim edilemedi, {Backoff:0}s sonra yeniden denenecek (Id={OutboxId}, Queue={Queue}, Attempts={Attempts}).",
                 backoff, message.Id, message.Queue, message.Attempts);
         }

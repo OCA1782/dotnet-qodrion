@@ -46,13 +46,14 @@ jobs:
         run: dotnet restore
       - name: Build
         run: dotnet build --no-restore --configuration Release
-      # -m:1: test projeleri aynı RabbitMQ kuyruklarını (sabit adlı) kullandığından
-      # birbirinden bağımsız ve sırayla çalıştırılır.
+      # -m:1: kuyruklar artık süreç başına benzersiz önekli (QODRION_QUEUE_PREFIX, tests/Shared/QueueIsolation.cs);
+      # yine de zamana duyarlı testler CPU çekişmesinde flake üretmesin diye test projeleri sırayla koşar.
       - name: Test (with coverage)
         run: >-
           dotnet test --no-build --configuration Release -m:1
           --settings tests/coverlet.runsettings
           --collect:"XPlat Code Coverage"
+          --logger "trx"
           --results-directory TestResults
       - name: Coverage gate (line coverage >= 90%)
         run: |
@@ -69,12 +70,27 @@ jobs:
           LINE=$(jq '.summary.linecoverage' coverage/Summary.json)
           echo "Line coverage: ${LINE}%"
           awk -v l="$LINE" 'BEGIN { if (l + 0 < 90) { print "Line coverage " l "% is below the 90% gate"; exit 1 } }'
+      # QODR-0164 — nadir/açıklanamayan test hatalarında TRX (hata iletisi + yığın izi) kanıt olarak saklanır.
+      - name: Upload test results (TRX)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-trx
+          path: TestResults/**/*.trx
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
           path: coverage
+      # QODR-0164 — PR'da yalnızca DEĞİŞEN satırların kapsamı >= %90 olmalı (genel %90 kapısı eski kodla "ortalamaya
+      # saklanmayı" engellemez; bu adım yeni/değişen kodu tek tek ölçer).
+      - name: Changed-lines coverage gate (PR only)
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin "${{ github.base_ref }}" --depth=200
+          pip install --quiet diff-cover
+          diff-cover TestResults/**/coverage.cobertura.xml --compare-branch="origin/${{ github.base_ref }}" --fail-under=90 --include "src/**/*.cs" --exclude "**/Migrations/**"
 
   web-build:
     runs-on: ubuntu-latest

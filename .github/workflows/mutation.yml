@@ -1,0 +1,32 @@
+# QODR-0164 — MUTASYON TESTİ: satır kapsamı "kod çalıştı mı"yı ölçer, mutasyon skoru "testler hatayı yakalar mı"yı ölçer.
+# Yavaş olduğundan PR'da değil; haftalık ve elle tetiklenir. Skor `break` eşiğinin (%60) altına düşerse iş kırılır.
+name: Mutation testing
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+jobs:
+  stryker-dotnet:
+    runs-on: ubuntu-latest
+    services:
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        ports: ["5672:5672"]
+    env:
+      QODRION_TEST_RABBITMQ_HOST: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet tool install -g dotnet-stryker
+      - name: Stryker.NET (kritik modüller)
+        working-directory: tests/Qodrion.Api.Tests
+        run: dotnet stryker
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stryker-report
+          path: tests/Qodrion.Api.Tests/StrykerOutput

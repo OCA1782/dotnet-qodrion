@@ -50,7 +50,7 @@ public sealed class RabbitMqHealthCheck(IOptions<RabbitMqOptions> options) : IHe
 }
 
 /// <summary>Vazgeçilmiş outbox satırı veya uzun süredir bekleyen mesaj varsa <c>Degraded</c>.</summary>
-public sealed class OutboxHealthCheck(QodrionDbContext db) : IHealthCheck
+public sealed class OutboxHealthCheck(QodrionDbContext db, TimeProvider? timeProvider = null) : IHealthCheck
 {
     public static readonly TimeSpan MaxPendingAge = TimeSpan.FromMinutes(5);
 
@@ -59,7 +59,7 @@ public sealed class OutboxHealthCheck(QodrionDbContext db) : IHealthCheck
         try
         {
             var abandoned = await db.OutboxMessages.CountAsync(m => m.AbandonedAtUtc != null, cancellationToken);
-            var cutoff = DateTime.UtcNow - MaxPendingAge;
+            var cutoff = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime - MaxPendingAge;
             var stale = await db.OutboxMessages.CountAsync(m => m.AbandonedAtUtc == null && m.CreatedAtUtc < cutoff, cancellationToken);
             return abandoned > 0 || stale > 0
                 ? HealthCheckResult.Degraded($"Outbox: {abandoned} vazgeçilmiş, {stale} uzun süredir bekleyen mesaj var.")

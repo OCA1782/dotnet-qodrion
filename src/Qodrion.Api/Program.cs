@@ -152,6 +152,7 @@ builder.Services.AddHealthChecks()
     .AddCheck<Qodrion.Api.Health.DatabaseHealthCheck>("database", tags: ["ready"])
     .AddCheck<Qodrion.Api.Health.RabbitMqHealthCheck>("rabbitmq", tags: ["ready"])
     .AddCheck<Qodrion.Api.Health.OutboxHealthCheck>("outbox", tags: ["ready"]);
+builder.Services.AddSingleton(TimeProvider.System); // QODR-0164 — zaman bağımlılığı enjekte edilebilir
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentTenant, HttpContextCurrentTenant>();
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();

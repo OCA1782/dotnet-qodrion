@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stryker-mutator/stryker-net/master/src/Stryker.Core/Stryker.Core/stryker-config.schema.json",
+  "stryker-config": {
+    "project": "Qodrion.Api.csproj",
+    "test-projects": ["Qodrion.Api.Tests.csproj"],
+    "mutate": [
+      "**/Risk/GateEvaluator.cs",
+      "**/Risk/RiskScoreCalculator.cs",
+      "**/Risk/LegacyObsolescenceIndexCalculator.cs",
+      "**/Auth/JwtTokenService.cs",
+      "**/Auth/TenantOwnership.cs",
+      "**/Auth/ClaimsPrincipalExtensions.cs",
+      "**/Messaging/OutboxDispatcher.cs",
+      "**/Messaging/StuckJobReconciler.cs"
+    ],
+    "reporters": ["progress", "markdown", "json"],
+    "thresholds": { "high": 85, "low": 70, "break": 60 },
+    "concurrency": 2
+  }
+}

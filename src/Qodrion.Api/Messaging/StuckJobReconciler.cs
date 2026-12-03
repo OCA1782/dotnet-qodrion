@@ -27,7 +27,8 @@ public class ReconcilerOptions
 /// aynı mesaj yeniden üretilemez; kullanıcı taramayı yeniden başlatır.)
 /// </summary>
 public class StuckJobReconciler(
-    IServiceScopeFactory scopeFactory, IOptions<ReconcilerOptions> options, ILogger<StuckJobReconciler> logger) : BackgroundService
+    IServiceScopeFactory scopeFactory, IOptions<ReconcilerOptions> options, ILogger<StuckJobReconciler> logger,
+    TimeProvider? timeProvider = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -44,7 +45,8 @@ public class StuckJobReconciler(
                 using var scope = scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
                 var audit = scope.ServiceProvider.GetRequiredService<IAuditLogger>();
-                var count = await RunOnceAsync(db, audit, TimeSpan.FromMinutes(settings.StuckAfterMinutes), DateTime.UtcNow, stoppingToken);
+                var count = await RunOnceAsync(db, audit, TimeSpan.FromMinutes(settings.StuckAfterMinutes),
+                    (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime, stoppingToken);
                 if (count > 0)
                 {
                     logger.LogWarning("StuckJobReconciler: {Count} takılı iş Failed yapıldı.", count);

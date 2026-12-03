@@ -23,9 +23,9 @@ public static class MessagingOpsEndpoints
 
     public static void MapMessagingOpsEndpoints(this WebApplication app)
     {
-        app.MapGet("/api/ops/messaging", async (QodrionDbContext db, IOptions<RabbitMqOptions> rabbit, CancellationToken cancellationToken) =>
+        app.MapGet("/api/ops/messaging", async (QodrionDbContext db, IOptions<RabbitMqOptions> rabbit, TimeProvider time, CancellationToken cancellationToken) =>
         {
-            var now = DateTime.UtcNow;
+            var now = time.GetUtcNow().UtcDateTime;
             var pending = await db.OutboxMessages.CountAsync(m => m.AbandonedAtUtc == null, cancellationToken);
             var abandoned = await db.OutboxMessages.CountAsync(m => m.AbandonedAtUtc != null, cancellationToken);
             var oldest = await db.OutboxMessages.Where(m => m.AbandonedAtUtc == null)
