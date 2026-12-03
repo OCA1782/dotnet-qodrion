@@ -8,6 +8,7 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Remediation;
+using Qodrion.Messaging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -91,7 +92,7 @@ public class RemediationResultConsumer(
             catch (Exception ex)
             {
                 logger.LogError(ex, "RemediationDryRunCompleted mesajı işlenemedi.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+                await DeadLetter.HandleFailureAsync(channel, RabbitMqOptions.RemediationDryRunCompletedQueue, ea, ex, logger, stoppingToken);
             }
         };
 

@@ -9,6 +9,7 @@ using Qodrion.Api.Audit;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
 using Qodrion.Api.Risk;
+using Qodrion.Messaging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -118,7 +119,7 @@ public class ScanResultConsumer(
             catch (Exception ex)
             {
                 logger.LogError(ex, "ScanCompleted mesajı işlenemedi.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+                await DeadLetter.HandleFailureAsync(channel, RabbitMqOptions.ScanCompletedQueue, ea, ex, logger, stoppingToken);
             }
         };
 

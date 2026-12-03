@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Qodrion.Api.Data;
+using Qodrion.Messaging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -88,7 +89,7 @@ public class ProjectFingerprintResultConsumer(
             catch (Exception ex)
             {
                 logger.LogError(ex, "ProjectFingerprintCompleted mesajı işlenemedi.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+                await DeadLetter.HandleFailureAsync(channel, RabbitMqOptions.ProjectFingerprintCompletedQueue, ea, ex, logger, stoppingToken);
             }
         };
 

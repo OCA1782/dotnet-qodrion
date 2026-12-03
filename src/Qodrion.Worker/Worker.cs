@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Qodrion.Worker.Fingerprint;
 using Qodrion.Worker.Git;
 using Qodrion.Worker.Messaging;
+using Qodrion.Messaging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -146,7 +147,7 @@ public class Worker(IOptions<RabbitMqOptions> options, IGitCloneExecutor gitClon
             catch (Exception ex)
             {
                 logger.LogError(ex, "ProjectFingerprintRequested mesajı işlenemedi.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+                await DeadLetter.HandleFailureAsync(channel, RabbitMqOptions.ProjectFingerprintQueue, ea, ex, logger, stoppingToken);
             }
         };
 

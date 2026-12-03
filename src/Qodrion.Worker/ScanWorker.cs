@@ -5,6 +5,7 @@ using Qodrion.Worker.Analyzers;
 using Qodrion.Worker.Git;
 using Qodrion.Worker.Messaging;
 using Qodrion.Worker.Orchestration;
+using Qodrion.Messaging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -204,7 +205,7 @@ public class ScanWorker(
             catch (Exception ex)
             {
                 logger.LogError(ex, "ScanRequested mesajı işlenemedi.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+                await DeadLetter.HandleFailureAsync(channel, RabbitMqOptions.ScanRequestedQueue, ea, ex, logger, stoppingToken);
             }
         };
 

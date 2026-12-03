@@ -4,8 +4,11 @@ using Qodrion.Api.Data.Entities;
 
 namespace Qodrion.Api.Data;
 
-public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbContext(options)
+public class QodrionDbContext(DbContextOptions<QodrionDbContext> options, ICurrentTenant? currentTenant = null) : DbContext(options)
 {
+    /// <summary>EF sorgu filtreleri bu özelliği her sorguda yeniden değerlendirir (context örneğine bağlı).</summary>
+    private Guid? CurrentTenantId => currentTenant?.TenantId;
+
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Project> Projects => Set<Project>();
@@ -40,6 +43,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<User>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(u => u.Id);
             entity.Property(u => u.DisplayName).IsRequired().HasMaxLength(200);
             entity.Property(u => u.Username).IsRequired().HasMaxLength(100);
@@ -55,6 +59,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<Project>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(p => p.Id);
             entity.Property(p => p.Name).IsRequired().HasMaxLength(200);
             entity.Property(p => p.LocalPathHash).HasMaxLength(128);
@@ -79,6 +84,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<AuditLog>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(a => a.Id);
             entity.Property(a => a.Action).IsRequired().HasMaxLength(100);
             entity.Property(a => a.EntityType).IsRequired().HasMaxLength(100);
@@ -162,6 +168,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<PolicyPack>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(p => p.Id);
             entity.Property(p => p.Name).IsRequired().HasMaxLength(200);
             entity.Property(p => p.Version).IsRequired().HasMaxLength(50);
@@ -187,6 +194,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<PolicyChangeRequest>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(r => r.Id);
             entity.Property(r => r.Type).HasConversion<string>();
             entity.Property(r => r.TargetId).IsRequired().HasMaxLength(100);
@@ -204,6 +212,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<PromptRun>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(p => p.Id);
             entity.Property(p => p.FindingIdsJson).IsRequired();
             entity.Property(p => p.TemplateId).IsRequired().HasMaxLength(100);
@@ -223,6 +232,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<RemediationPlan>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(p => p.Id);
             entity.Property(p => p.FindingIdsJson).IsRequired();
             entity.Property(p => p.Strategy).IsRequired().HasMaxLength(100);
@@ -265,6 +275,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<GateThresholdConfig>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(g => g.Id);
             entity
                 .HasOne(g => g.Tenant)
@@ -276,6 +287,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<TenantAiConfig>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(c => c.Id);
             entity.Property(c => c.Provider).IsRequired().HasMaxLength(50);
             entity.Property(c => c.EncryptedApiKey).IsRequired();
@@ -290,6 +302,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<TenantGitCredential>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(c => c.Id);
             entity.Property(c => c.Name).IsRequired().HasMaxLength(200);
             entity.Property(c => c.Provider).IsRequired().HasConversion<string>().HasMaxLength(30);
@@ -306,6 +319,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<GovernanceApproval>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(a => a.Id);
             entity.Property(a => a.EntityType).HasConversion<string>();
             entity
@@ -318,6 +332,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<RawAnalyzerOutput>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(r => r.Id);
             entity.Property(r => r.RawFindingsJson).IsRequired();
             entity
@@ -335,6 +350,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
 
         modelBuilder.Entity<GateOverride>(entity =>
         {
+            entity.HasQueryFilter(e => CurrentTenantId == null || e.TenantId == CurrentTenantId);
             entity.HasKey(g => g.Id);
             entity.Property(g => g.Reason).IsRequired().HasMaxLength(1000);
             entity

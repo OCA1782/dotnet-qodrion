@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Qodrion.Worker.Messaging;
 using Qodrion.Worker.Remediation;
+using Qodrion.Messaging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -101,7 +102,7 @@ public class RemediationWorker(IOptions<RabbitMqOptions> options, ILogger<Remedi
             catch (Exception ex)
             {
                 logger.LogError(ex, "RemediationDryRunRequested mesajı işlenemedi.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+                await DeadLetter.HandleFailureAsync(channel, RabbitMqOptions.RemediationDryRunRequestedQueue, ea, ex, logger, stoppingToken);
             }
         };
 

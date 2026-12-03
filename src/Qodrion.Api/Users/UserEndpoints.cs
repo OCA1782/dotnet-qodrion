@@ -43,7 +43,7 @@ public static class UserEndpoints
                 return Results.BadRequest(new { message = $"Invalid role: {request.Role}" });
             }
 
-            if (await db.Users.AnyAsync(u => u.Username == request.Username))
+            if (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == request.Username))
             {
                 return Results.Conflict(new { message = "Username already exists." });
             }

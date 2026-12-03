@@ -22,6 +22,9 @@ public class OutboxOptions
     public int MaxAttempts { get; set; } = 20;
 
     public int MaxBackoffSeconds { get; set; } = 60;
+
+    /// <summary>Talep edilen satırın başka dispatcher'a görünmeyeceği süre (kopyalar arası çakışmayı önler).</summary>
+    public int LeaseSeconds { get; set; } = 120;
 }
 
 /// <summary>
@@ -81,12 +84,7 @@ public class OutboxDispatcher(
     /// <summary>Vadesi gelen satırları teslim eder; teslim edilen satır sayısını döndürür.</summary>
     public async Task<int> DispatchPendingAsync(QodrionDbContext db, IDataProtector protector, CancellationToken cancellationToken)
     {
-        var now = DateTime.UtcNow;
-        var due = await db.OutboxMessages
-            .Where(m => m.AbandonedAtUtc == null && m.NextAttemptAtUtc <= now)
-            .OrderBy(m => m.CreatedAtUtc)
-            .Take(_options.BatchSize)
-            .ToListAsync(cancellationToken);
+        var due = await ClaimDueAsync(db, cancellationToken);
         if (due.Count == 0)
         {
             return 0;
@@ -151,6 +149,39 @@ public class OutboxDispatcher(
         }
 
         return delivered;
+    }
+
+    /// <summary>
+    /// QODR-0161 — vadesi gelen satırları TALEP eder. PostgreSQL'de tek atomik
+    /// <c>UPDATE … WHERE Id IN (SELECT … FOR UPDATE SKIP LOCKED) RETURNING *</c> ile satırlar bir "kira"
+    /// süresiyle (NextAttemptAtUtc ileri alınır) alınır; böylece birden fazla API kopyası (veya aynı
+    /// anda iki tur) aynı satırı ASLA birlikte göndermez. Çöken bir dispatcher'ın satırları kira
+    /// bitince başkası tarafından alınır. İlişkisel olmayan sağlayıcıda (testlerde InMemory) düz sorgu.
+    /// </summary>
+    public async Task<List<OutboxMessage>> ClaimDueAsync(QodrionDbContext db, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        if (!db.Database.IsRelational())
+        {
+            return await db.OutboxMessages
+                .Where(m => m.AbandonedAtUtc == null && m.NextAttemptAtUtc <= now)
+                .OrderBy(m => m.CreatedAtUtc)
+                .Take(_options.BatchSize)
+                .ToListAsync(cancellationToken);
+        }
+
+        var leaseUntil = now.AddSeconds(_options.LeaseSeconds);
+        return await db.OutboxMessages
+            .FromSqlInterpolated($"""
+                UPDATE "OutboxMessages" SET "NextAttemptAtUtc" = {leaseUntil}
+                WHERE "Id" IN (
+                    SELECT "Id" FROM "OutboxMessages"
+                    WHERE "AbandonedAtUtc" IS NULL AND "NextAttemptAtUtc" <= {now}
+                    ORDER BY "CreatedAtUtc" LIMIT {_options.BatchSize}
+                    FOR UPDATE SKIP LOCKED)
+                RETURNING *
+                """)
+            .ToListAsync(cancellationToken);
     }
 
     private async Task RecordFailureAsync(QodrionDbContext db, OutboxMessage message, Exception ex, CancellationToken cancellationToken)

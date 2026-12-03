@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Messaging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -88,7 +89,7 @@ public class WindowsAgentHeartbeatConsumer(
             catch (Exception ex)
             {
                 logger.LogError(ex, "WindowsAgentHeartbeat mesajı işlenemedi.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+                await DeadLetter.HandleFailureAsync(channel, RabbitMqOptions.WindowsAgentHeartbeatQueue, ea, ex, logger, stoppingToken);
             }
         };
 

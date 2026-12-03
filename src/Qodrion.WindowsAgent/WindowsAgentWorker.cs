@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Qodrion.WindowsAgent.Messaging;
+using Qodrion.Messaging;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
@@ -102,7 +103,7 @@ public class WindowsAgentWorker(IOptions<RabbitMqOptions> options, ILogger<Windo
             catch (Exception ex)
             {
                 logger.LogError(ex, "WindowsAgentBuildRequested mesajı işlenemedi.");
-                await channel.BasicNackAsync(ea.DeliveryTag, multiple: false, requeue: false, stoppingToken);
+                await DeadLetter.HandleFailureAsync(channel, RabbitMqOptions.WindowsAgentBuildRequestedQueue, ea, ex, logger, stoppingToken);
             }
         };
 

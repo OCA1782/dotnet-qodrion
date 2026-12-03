@@ -132,6 +132,8 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Policies.AdminOrReviewer, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer)))
     .AddPolicy(Policies.AdminOrReviewerOrApprover, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Reviewer), nameof(UserRole.Approver)));
 
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentTenant, HttpContextCurrentTenant>();
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();
 
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
@@ -147,6 +149,9 @@ builder.Services.AddHostedService<OutboxDispatcher>();
 builder.Services.AddHostedService<ProjectFingerprintResultConsumer>();
 builder.Services.AddHostedService<ScanResultConsumer>();
 builder.Services.AddHostedService<SuppressionExpiryJob>();
+// QODR-0161 — takılı iş bekçisi.
+builder.Services.Configure<ReconcilerOptions>(builder.Configuration.GetSection(ReconcilerOptions.SectionName));
+builder.Services.AddHostedService<StuckJobReconciler>();
 
 builder.Services.Configure<RemediationOptions>(builder.Configuration.GetSection(RemediationOptions.SectionName));
 builder.Services.AddHostedService<RemediationResultConsumer>();
@@ -261,6 +266,7 @@ app.MapGet("/health", () => Results.Ok(new
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapAuditEndpoints();
+app.MapMessagingOpsEndpoints();
 app.MapProjectEndpoints();
 app.MapScanEndpoints();
 app.MapFindingEndpoints();
