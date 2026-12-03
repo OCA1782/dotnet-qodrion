@@ -30,6 +30,11 @@ public class SuppressionExpiryJob(IServiceScopeFactory scopeFactory, ILogger<Sup
                     logger.LogInformation("SuppressionExpiryJob: {Count} bulgu Reopened yapıldı.", reopenedCount);
                 }
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // QODR-0159 — host kapanırken yarım kalan iterasyon hata sayılmaz.
+                break;
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "SuppressionExpiryJob çalışırken hata oluştu.");

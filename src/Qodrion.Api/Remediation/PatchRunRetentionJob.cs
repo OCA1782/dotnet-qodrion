@@ -30,6 +30,11 @@ public class PatchRunRetentionJob(IServiceScopeFactory scopeFactory, ILogger<Pat
                     logger.LogInformation("PatchRunRetentionJob: {Count} patch-run temizlendi.", deletedCount);
                 }
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // QODR-0159 — host kapanırken yarım kalan iterasyon hata sayılmaz.
+                break;
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "PatchRunRetentionJob çalışırken hata oluştu.");

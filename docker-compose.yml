@@ -60,6 +60,10 @@ services:
       # konteyner yeniden oluşturulunca şifreli Git PAT/AI API anahtarları
       # çözülemez hale gelir.
       DataProtection__KeysPath: /var/lib/qodrion/dp-keys
+      # QODR-0160 — tarayicinin API'ye erisebilmesi icin web konsolunun ORIGIN'i CORS'ta izinli
+      # olmali; WEB_PORT varsayilandan farkliysa eskiden sabit "localhost:3000" yuzunden
+      # tum istekler tarayicida sessizce engelleniyordu.
+      Cors__AllowedOrigins__0: http://localhost:${WEB_PORT:-3000}
     ports:
       - "${API_PORT:-8080}:8080"
     volumes:
@@ -102,8 +106,9 @@ services:
     build:
       context: .
       dockerfile: web/Dockerfile
-    environment:
-      NEXT_PUBLIC_API_BASE_URL: http://localhost:${API_PORT:-8080}
+      args:
+        # QODR-0160 — build aninda istemci paketine gomulur (bkz. web/Dockerfile).
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:${API_PORT:-8080}
     ports:
       - "${WEB_PORT:-3000}:3000"
     depends_on:

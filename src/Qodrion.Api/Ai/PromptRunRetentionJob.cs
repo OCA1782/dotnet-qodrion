@@ -30,6 +30,11 @@ public class PromptRunRetentionJob(IServiceScopeFactory scopeFactory, ILogger<Pr
                     logger.LogInformation("PromptRunRetentionJob: {Count} kayıt temizlendi.", deletedCount);
                 }
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // QODR-0159 — host kapanırken yarım kalan iterasyon hata sayılmaz.
+                break;
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "PromptRunRetentionJob çalışırken hata oluştu.");

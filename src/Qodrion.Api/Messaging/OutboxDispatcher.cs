@@ -1,0 +1,190 @@
+using System.Text;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using RabbitMQ.Client;
+using Qodrion.Api.Data;
+using Qodrion.Api.Data.Entities;
+
+namespace Qodrion.Api.Messaging;
+
+public class OutboxOptions
+{
+    public const string SectionName = "Outbox";
+
+    /// <summary>false: dispatcher çalışmaz (yalnızca test/özel senaryo).</summary>
+    public bool Enabled { get; set; } = true;
+
+    public int PollSeconds { get; set; } = 2;
+    public int BatchSize { get; set; } = 50;
+
+    /// <summary>Bu kadar başarısız denemeden sonra mesajdan vazgeçilir (payload silinir).</summary>
+    public int MaxAttempts { get; set; } = 20;
+
+    public int MaxBackoffSeconds { get; set; } = 60;
+}
+
+/// <summary>
+/// QODR-0160 — outbox satırlarını RabbitMQ'ya teslim eder: kalıcı (persistent)
+/// mesaj + publisher confirm; başarıda satır silinir, hatada üstel geri çekilmeyle
+/// yeniden denenir. Teslim "en az bir kez"dir (confirm sonrası silme öncesi
+/// çökme nadiren çift mesaj üretebilir; tüketiciler ScanRun/PatchRun durumuna
+/// göre idempotenttir).
+/// </summary>
+public class OutboxDispatcher(
+    IServiceScopeFactory scopeFactory,
+    IOptions<RabbitMqOptions> rabbitOptions,
+    IOptions<OutboxOptions> outboxOptions,
+    OutboxSignal signal,
+    ILogger<OutboxDispatcher> logger) : BackgroundService
+{
+    private readonly RabbitMqOptions _rabbit = rabbitOptions.Value;
+    private readonly OutboxOptions _options = outboxOptions.Value;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!_options.Enabled)
+        {
+            return;
+        }
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                using var scope = scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+                var protector = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>()
+                    .CreateProtector(OutboxPublisher.ProtectorPurpose);
+                await DispatchPendingAsync(db, protector, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Outbox dispatch turu başarısız.");
+            }
+
+            try
+            {
+                await signal.WaitAsync(TimeSpan.FromSeconds(_options.PollSeconds), stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>Vadesi gelen satırları teslim eder; teslim edilen satır sayısını döndürür.</summary>
+    public async Task<int> DispatchPendingAsync(QodrionDbContext db, IDataProtector protector, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var due = await db.OutboxMessages
+            .Where(m => m.AbandonedAtUtc == null && m.NextAttemptAtUtc <= now)
+            .OrderBy(m => m.CreatedAtUtc)
+            .Take(_options.BatchSize)
+            .ToListAsync(cancellationToken);
+        if (due.Count == 0)
+        {
+            return 0;
+        }
+
+        IConnection? connection = null;
+        IChannel? channel = null;
+        var delivered = 0;
+        try
+        {
+            foreach (var message in due)
+            {
+                try
+                {
+                    if (channel is null)
+                    {
+                        var factory = new ConnectionFactory
+                        {
+                            HostName = _rabbit.Host,
+                            Port = _rabbit.Port,
+                            UserName = _rabbit.Username,
+                            Password = _rabbit.Password,
+                        };
+                        connection = await factory.CreateConnectionAsync(cancellationToken);
+                        channel = await connection.CreateChannelAsync(
+                            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
+                            cancellationToken);
+                    }
+
+                    await channel.QueueDeclareAsync(message.Queue, durable: true, exclusive: false, autoDelete: false,
+                        cancellationToken: cancellationToken);
+                    var body = Encoding.UTF8.GetBytes(protector.Unprotect(message.ProtectedPayload!));
+                    await channel.BasicPublishAsync(
+                        exchange: string.Empty,
+                        routingKey: message.Queue,
+                        mandatory: false,
+                        basicProperties: new BasicProperties { Persistent = true, ContentType = "application/json" },
+                        body: body,
+                        cancellationToken: cancellationToken);
+
+                    db.OutboxMessages.Remove(message);
+                    await db.SaveChangesAsync(cancellationToken);
+                    delivered++;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    await RecordFailureAsync(db, message, ex, cancellationToken);
+                    // Bağlantı hatası sonrası kanalı sıfırla; bir sonraki satır yeniden bağlansın.
+                    await DisposeQuietlyAsync(channel, connection);
+                    channel = null;
+                    connection = null;
+                }
+            }
+        }
+        finally
+        {
+            await DisposeQuietlyAsync(channel, connection);
+        }
+
+        return delivered;
+    }
+
+    private async Task RecordFailureAsync(QodrionDbContext db, OutboxMessage message, Exception ex, CancellationToken cancellationToken)
+    {
+        message.Attempts++;
+        message.LastError = ex.GetType().Name + ": " + ex.Message;
+        if (message.Attempts >= _options.MaxAttempts)
+        {
+            message.AbandonedAtUtc = DateTime.UtcNow;
+            message.ProtectedPayload = null; // token vb. içeren payload'u saklamaya devam etme
+            logger.LogError(ex, "Outbox mesajından vazgeçildi (Id={OutboxId}, Queue={Queue}, Attempts={Attempts}).",
+                message.Id, message.Queue, message.Attempts);
+        }
+        else
+        {
+            var backoff = Math.Min(Math.Pow(2, message.Attempts), _options.MaxBackoffSeconds);
+            message.NextAttemptAtUtc = DateTime.UtcNow.AddSeconds(backoff);
+            logger.LogWarning(ex, "Outbox mesajı teslim edilemedi, {Backoff:0}s sonra yeniden denenecek (Id={OutboxId}, Queue={Queue}, Attempts={Attempts}).",
+                backoff, message.Id, message.Queue, message.Attempts);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static async Task DisposeQuietlyAsync(IChannel? channel, IConnection? connection)
+    {
+        try
+        {
+            if (channel is not null) await channel.DisposeAsync();
+            if (connection is not null) await connection.DisposeAsync();
+        }
+        catch
+        {
+            // Zaten kopmuş bağlantının kapatma hatası önemsiz.
+        }
+    }
+}

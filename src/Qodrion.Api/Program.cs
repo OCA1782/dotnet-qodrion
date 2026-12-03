@@ -135,14 +135,20 @@ builder.Services.AddAuthorizationBuilder()
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();
 
 builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.SectionName));
-builder.Services.AddSingleton<IProjectFingerprintPublisher, RabbitMqProjectFingerprintPublisher>();
+// QODR-0160 — publish'ler broker'a doğrudan değil, dayanıklı outbox tablosuna yazılır;
+// OutboxDispatcher teslim eder (RabbitMQ geçici erişilemese de mesaj kaybolmaz).
+builder.Services.Configure<OutboxOptions>(builder.Configuration.GetSection(OutboxOptions.SectionName));
+builder.Services.AddSingleton<OutboxSignal>();
+builder.Services.AddScoped<OutboxPublisher>();
+builder.Services.AddScoped<IProjectFingerprintPublisher>(sp => sp.GetRequiredService<OutboxPublisher>());
+builder.Services.AddScoped<IScanRequestPublisher>(sp => sp.GetRequiredService<OutboxPublisher>());
+builder.Services.AddScoped<IRemediationDryRunPublisher>(sp => sp.GetRequiredService<OutboxPublisher>());
+builder.Services.AddHostedService<OutboxDispatcher>();
 builder.Services.AddHostedService<ProjectFingerprintResultConsumer>();
-builder.Services.AddSingleton<IScanRequestPublisher, RabbitMqScanRequestPublisher>();
 builder.Services.AddHostedService<ScanResultConsumer>();
 builder.Services.AddHostedService<SuppressionExpiryJob>();
 
 builder.Services.Configure<RemediationOptions>(builder.Configuration.GetSection(RemediationOptions.SectionName));
-builder.Services.AddSingleton<IRemediationDryRunPublisher, RabbitMqRemediationDryRunPublisher>();
 builder.Services.AddHostedService<RemediationResultConsumer>();
 builder.Services.AddHostedService<PatchRunRetentionJob>();
 
@@ -202,6 +208,21 @@ builder.Services.AddHostedService<PromptRunRetentionJob>();
 builder.Services.AddHostedService<WindowsAgentHeartbeatConsumer>();
 
 var app = builder.Build();
+
+// QODR-0159 — API daha önce hiçbir yerde EF migration uygulamıyordu ve README'de de bir
+// "database update" adımı yoktu: temiz bir `docker compose up` sonrası şema oluşmadığından
+// her istek 'relation "Users" does not exist' ile düşüyordu (v6.1 Sprint 0 DoD: "Local stack
+// tek komutla kalkar"). Artık bekleyen migration'lar başlangıçta uygulanır. Yalnızca ilişkisel
+// sağlayıcıda çalışır (testlerin InMemory'sinde atlanır); `Database:MigrateOnStartup=false` ile kapatılabilir.
+if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
+{
+    using var migrationScope = app.Services.CreateScope();
+    var migrationDb = migrationScope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+    if (migrationDb.Database.IsRelational())
+    {
+        await migrationDb.Database.MigrateAsync();
+    }
+}
 
 if (app.Environment.IsDevelopment())
 {

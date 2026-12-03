@@ -29,6 +29,11 @@ public class ReportRetentionJob(IServiceScopeFactory scopeFactory, ILogger<Repor
                     logger.LogInformation("ReportRetentionJob: {Count} rapor temizlendi.", deletedCount);
                 }
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // QODR-0159 — host kapanırken yarım kalan iterasyon hata sayılmaz.
+                break;
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "ReportRetentionJob çalışırken hata oluştu.");

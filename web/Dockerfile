@@ -25,6 +25,12 @@ FROM node:20-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY web/ .
+# QODR-0160 — NEXT_PUBLIC_* degerleri Next.js tarafindan BUILD aninda istemci paketine gomulur;
+# calisma zamani `environment` ayari tarayici kodunu etkilemez. Bu yuzden API adresi
+# build arg olarak alinir (docker-compose.yml: web.build.args). API_PORT varsayilandan
+# farkliysa arayuz aksi halde "API'ye ulasilamadi" hatasi verirdi.
+ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
+ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 RUN npm run build
 
 FROM node:20-alpine AS runtime

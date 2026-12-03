@@ -136,6 +136,15 @@ public class RemediationResultConsumer(
             return;
         }
 
+        // QODR-0160 — en az bir kez teslim: sonuçlanmış bir PatchRun ikinci sonuçla ezilmez.
+        if (patchRun.Status is PatchRunStatus.DryRunSucceeded or PatchRunStatus.DryRunFailed or PatchRunStatus.Failed)
+        {
+            logger.LogInformation(
+                "RemediationDryRunCompleted: PatchRun zaten sonuçlanmış ({Status}), yinelenen sonuç yok sayıldı (PatchRunId={PatchRunId}).",
+                patchRun.Status, message.PatchRunId);
+            return;
+        }
+
         if (!Enum.TryParse<PatchRunStatus>(message.Status, ignoreCase: true, out var status)
             || status is not (PatchRunStatus.DryRunSucceeded or PatchRunStatus.DryRunFailed))
         {

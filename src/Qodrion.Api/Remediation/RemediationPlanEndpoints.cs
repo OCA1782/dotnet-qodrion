@@ -26,7 +26,8 @@ public static class RemediationPlanEndpoints
         app.MapPost("/api/remediation-plans", async (
             CreateRemediationPlanRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
         {
-            if (request.FindingIds.Count == 0)
+            // QODR-0159 — gövde `{}` iken FindingIds null gelir; önceden NullReferenceException (500) atıyordu.
+            if (request.FindingIds is null || request.FindingIds.Count == 0)
             {
                 return Results.BadRequest(new { message = "At least one finding is required." });
             }

@@ -39,6 +39,11 @@ public class ArtifactRetentionJob(IServiceScopeFactory scopeFactory, ILogger<Art
                     logger.LogInformation("ArtifactRetentionJob: {Count} scan'in FileHashesJson'ı temizlendi.", clearedScanArtifactCount);
                 }
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                // QODR-0159 — host kapanırken yarım kalan iterasyon hata sayılmaz.
+                break;
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "ArtifactRetentionJob çalışırken hata oluştu.");

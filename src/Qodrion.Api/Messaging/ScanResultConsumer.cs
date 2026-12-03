@@ -166,6 +166,16 @@ public class ScanResultConsumer(
             return;
         }
 
+        // QODR-0160 — teslim "en az bir kez"dir (outbox/RabbitMQ yeniden teslimi): aynı scan için
+        // ikinci bir sonuç, bulguları/risk skorunu ÇİFTLEMEMELİ.
+        if (scanRun.Status is ScanStatus.Completed or ScanStatus.PartialCompleted or ScanStatus.Failed)
+        {
+            logger.LogInformation(
+                "ScanCompleted: ScanRun zaten sonuçlanmış ({Status}), yinelenen sonuç yok sayıldı (ScanRunId={ScanRunId}).",
+                scanRun.Status, message.ScanRunId);
+            return;
+        }
+
         if (!Enum.TryParse<ScanStatus>(message.Status, ignoreCase: true, out var status))
         {
             logger.LogWarning("ScanCompleted: bilinmeyen Status={Status} (ScanRunId={ScanRunId}).", message.Status, message.ScanRunId);

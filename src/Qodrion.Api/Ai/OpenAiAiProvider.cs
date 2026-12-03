@@ -1,3 +1,5 @@
+using System.ClientModel;
+using OpenAI;
 using OpenAI.Chat;
 
 namespace Qodrion.Api.Ai;
@@ -13,7 +15,7 @@ public class OpenAiAiProvider : IAiProvider
     private readonly ChatClient _client;
     private readonly string _model;
 
-    public OpenAiAiProvider(string apiKey, string model)
+    public OpenAiAiProvider(string apiKey, string model, string? baseUrl = null)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -25,7 +27,10 @@ public class OpenAiAiProvider : IAiProvider
             throw new InvalidOperationException("OpenAI model is required (e.g. \"gpt-5\").");
         }
 
-        _client = new ChatClient(model, apiKey);
+        // QODR-0160 — opsiyonel uç nokta (kurumsal gateway/proxy ve test için); null = resmi API.
+        _client = string.IsNullOrWhiteSpace(baseUrl)
+            ? new ChatClient(model, apiKey)
+            : new ChatClient(model, new ApiKeyCredential(apiKey), new OpenAIClientOptions { Endpoint = new Uri(baseUrl) });
         _model = model;
     }
 

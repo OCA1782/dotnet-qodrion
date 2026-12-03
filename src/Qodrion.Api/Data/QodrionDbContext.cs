@@ -28,6 +28,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
     public DbSet<GovernanceApproval> GovernanceApprovals => Set<GovernanceApproval>();
     public DbSet<RawAnalyzerOutput> RawAnalyzerOutputs => Set<RawAnalyzerOutput>();
     public DbSet<GateOverride> GateOverrides => Set<GateOverride>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -247,6 +248,14 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options) : DbCo
                 .HasForeignKey(p => p.RemediationPlanId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(p => new { p.RemediationPlanId, p.Status });
+        });
+
+        modelBuilder.Entity<OutboxMessage>(entity =>
+        {
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Queue).HasMaxLength(200).IsRequired();
+            entity.Property(m => m.LastError).HasMaxLength(1000);
+            entity.HasIndex(m => new { m.AbandonedAtUtc, m.NextAttemptAtUtc });
         });
 
         modelBuilder.Entity<WindowsAgentStatus>(entity =>

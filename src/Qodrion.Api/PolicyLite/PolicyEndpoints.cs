@@ -358,8 +358,16 @@ public static class PolicyEndpoints
         app.MapPost("/api/policies/change-requests/{id:guid}/approve", async (
             Guid id, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
+            // QODR-0159 — daha önce tenant kontrolü yoktu: bir tenant'ın Admin/Approver'ı,
+            // GUID'sini bildiği başka bir tenant'ın change-request'ini onaylayıp o tenant'ın
+            // policy'sini değiştirebiliyordu.
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var changeRequest = await db.PolicyChangeRequests.FindAsync([id], cancellationToken);
-            if (changeRequest is null)
+            if (changeRequest is null || changeRequest.TenantId != tenantId)
             {
                 return Results.NotFound();
             }
@@ -438,8 +446,14 @@ public static class PolicyEndpoints
         app.MapPost("/api/policies/change-requests/{id:guid}/reject", async (
             Guid id, RejectPolicyChangeRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         {
+            // QODR-0159 — bkz. approve uç noktasındaki açıklama (tenant izolasyonu).
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
             var changeRequest = await db.PolicyChangeRequests.FindAsync([id], cancellationToken);
-            if (changeRequest is null)
+            if (changeRequest is null || changeRequest.TenantId != tenantId)
             {
                 return Results.NotFound();
             }

@@ -20,7 +20,7 @@ public class AnthropicAiProvider : IAiProvider
     private readonly AnthropicClient _client;
     private readonly string _model;
 
-    public AnthropicAiProvider(string apiKey, string model, int timeoutSeconds = 30)
+    public AnthropicAiProvider(string apiKey, string model, int timeoutSeconds = 30, string? baseUrl = null)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -32,11 +32,10 @@ public class AnthropicAiProvider : IAiProvider
             throw new InvalidOperationException("Anthropic model is required (e.g. a current Claude model name/alias).");
         }
 
-        _client = new AnthropicClient
-        {
-            ApiKey = apiKey,
-            Timeout = TimeSpan.FromSeconds(timeoutSeconds),
-        };
+        // QODR-0160 — opsiyonel uç nokta (kurumsal gateway/proxy ve test için); null = resmi API.
+        _client = string.IsNullOrWhiteSpace(baseUrl)
+            ? new AnthropicClient { ApiKey = apiKey, Timeout = TimeSpan.FromSeconds(timeoutSeconds) }
+            : new AnthropicClient { ApiKey = apiKey, Timeout = TimeSpan.FromSeconds(timeoutSeconds), BaseUrl = baseUrl };
         _model = model;
     }
 
