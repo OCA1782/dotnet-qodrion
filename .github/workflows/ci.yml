@@ -105,7 +105,8 @@ jobs:
 
   # QODR-0160 — gerçek tarayıcı + gerçek yığın (docker compose) ile uçtan uca arayüz testleri.
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright tarayici bagimliliklari ubuntu-latest (26.04) icin henuz desteklenmiyor; surum sabitlenir.
+    runs-on: ubuntu-24.04
     env:
       JWT_SECRET: ci-e2e-secret-at-least-thirty-two-characters-long-0123456789
       QODRION_SCAN_ROOT: ${{ github.workspace }}/e2e/fixtures
