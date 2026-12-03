@@ -90,6 +90,10 @@ jobs:
         run: npm ci
       - name: Lint
         run: npm run lint
+      # QODR-0163 — elle yazılmış istemci tipleri, API'nin OpenAPI belgesinden üretilen tiplerle derleme zamanında kilitli
+      # (tests/lib/contract.test.ts); sözleşme kayarsa bu adım kırılır.
+      - name: Type check (API contract lock)
+        run: npm run typecheck
       # QODR-0159 — Vitest + React Testing Library; vitest.config.mts içindeki
       # coverage eşikleri (satır/statement/function %90, branch %80) altında kalırsa adım başarısız olur.
       - name: Unit tests (with coverage gate)

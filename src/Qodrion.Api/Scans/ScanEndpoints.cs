@@ -170,7 +170,7 @@ public static class ScanEndpoints
             }
 
             return Results.Ok(ToResponse(scanRun));
-        }).RequireAuthorization();
+        }).RequireAuthorization().Produces<ScanRunResponse>();
 
         // QODR-0105 — Worker'ın DB erişimi yok (QODR-0008) ve teslim
         // edilmiş bir RabbitMQ mesajı geri çekilemez; bu yüzden bu uç

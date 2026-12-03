@@ -1,13 +1,14 @@
+using System.ComponentModel.DataAnnotations;
 namespace Qodrion.Api.Remediation;
 
 /// <summary>
 /// QODR-0116 — `RequiredApprovalCount` opsiyoneldir (1-10, null/verilmezse 1
 /// — geriye dönük uyumlu tek-onaylı davranış).
 /// </summary>
-public record CreateRemediationPlanRequest(List<Guid> FindingIds, string? Strategy, int? RequiredApprovalCount = null);
+public record CreateRemediationPlanRequest(List<Guid> FindingIds, [property: StringLength(100)] string? Strategy, int? RequiredApprovalCount = null);
 
 /// <summary>`Reason` zorunludur — reddin gerekçesi audit'e yazılır.</summary>
-public record RejectRemediationPlanRequest(string Reason);
+public record RejectRemediationPlanRequest([property: StringLength(2000)] string Reason);
 
 public record RemediationPlanResponse(
     Guid Id,
@@ -25,7 +26,7 @@ public record RemediationPlanResponse(
 /// `Path`, gerçek proje kök dizinidir — yalnızca istekte taşınır, DB'ye
 /// yazılmaz (QODR-0007 ilkesi).
 /// </summary>
-public record TriggerDryRunRequest(string Path);
+public record TriggerDryRunRequest([property: StringLength(1000)] string Path);
 
 public record PatchRunResponse(
     Guid Id,

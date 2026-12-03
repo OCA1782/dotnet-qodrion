@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 namespace Qodrion.Api.Risk;
 
 /// <summary>
@@ -26,7 +27,7 @@ public record GateThresholdResponse(int WarnThreshold, int BlockThreshold, DateT
 public record UpdateGateThresholdRequest(int WarnThreshold, int BlockThreshold);
 
 /// <summary>QODR-0122 — Break-Glass: `Reason` zorunlu; `ValidHours` 1-72 aralığında olmalıdır.</summary>
-public record GateOverrideRequest(string Reason, int ValidHours);
+public record GateOverrideRequest([property: StringLength(2000)] string Reason, int ValidHours);
 
 public record GateOverrideResponse(
     Guid Id, Guid ScanRunId, Guid ApproverUserId, string Reason, DateTime ExpiresAtUtc, DateTime CreatedAtUtc);

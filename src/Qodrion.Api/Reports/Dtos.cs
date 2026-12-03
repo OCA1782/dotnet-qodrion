@@ -1,6 +1,7 @@
+using System.ComponentModel.DataAnnotations;
 namespace Qodrion.Api.Reports;
 
-public record StartReportRequest(Guid ScanRunId, string Format);
+public record StartReportRequest(Guid ScanRunId, [property: StringLength(50)] string Format);
 
 public record ReportResponse(
     Guid Id,

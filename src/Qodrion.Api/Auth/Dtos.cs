@@ -1,8 +1,9 @@
+using System.ComponentModel.DataAnnotations;
 namespace Qodrion.Api.Auth;
 
-public record FirstAdminSetupRequest(string TenantName, string DisplayName, string Username, string Password);
+public record FirstAdminSetupRequest([property: StringLength(200)] string TenantName, [property: StringLength(200)] string DisplayName, [property: StringLength(100)] string Username, [property: StringLength(200)] string Password);
 
-public record LoginRequest(string Username, string Password, bool RememberMe = false);
+public record LoginRequest([property: StringLength(100)] string Username, [property: StringLength(200)] string Password, bool RememberMe = false);
 
 public record LoginResponse(string Token, string Username, string Role);
 

@@ -35,6 +35,19 @@ Qodrion.Api.Config.StartupConfigValidator.ValidateOrThrow(builder.Configuration,
 
 builder.Services.AddOpenApi();
 
+// QODR-0163 — .NET 10 minimal API doğrulaması: request DTO'larındaki DataAnnotations (uzunluk üst sınırları) otomatik
+// uygulanır; ihlalde 400 + problem+json döner. Hata yanıtları `message` alanını da taşır (web arayüzü bunu okur).
+builder.Services.AddValidation();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    var problem = context.ProblemDetails;
+    problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+    problem.Extensions["message"] = problem is Microsoft.AspNetCore.Http.HttpValidationProblemDetails { Errors.Count: > 0 } validation
+        ? validation.Errors.First().Value.FirstOrDefault() ?? problem.Title
+        : problem.Detail ?? problem.Title;
+});
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 10 * 1024 * 1024); // policy YAML içe aktarımı dahil makul üst sınır
+
 builder.Services.AddDbContext<QodrionDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Postgres")));
 
@@ -234,10 +247,35 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
     await MigrationRunner.MigrateWithLockAsync(migrationDb);
 }
 
+// QODR-0163 — yakalanmamış istisnalar TÜM ortamlarda tutarlı problem+json'a çevrilir (stack trace sızmaz):
+// geçersiz/eksik gövde → 400, diğerleri → 500 + traceId (ayrıntı yalnızca loglarda).
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var error = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
+    var isClientError = error is BadHttpRequestException or System.Text.Json.JsonException;
+    var status = isClientError ? StatusCodes.Status400BadRequest : StatusCodes.Status500InternalServerError;
+    if (!isClientError)
+    {
+        context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Qodrion.Api.Unhandled")
+            .LogError(error, "Yakalanmamış istisna (TraceId={TraceId}).", context.TraceIdentifier);
+    }
+
+    context.Response.StatusCode = status;
+    await context.RequestServices.GetRequiredService<IProblemDetailsService>().TryWriteAsync(new ProblemDetailsContext
+    {
+        HttpContext = context,
+        ProblemDetails =
+        {
+            Status = status,
+            Title = isClientError ? "Geçersiz istek" : "Sunucu hatası",
+            Detail = isClientError ? "İstek gövdesi geçersiz veya eksik." : "Beklenmeyen bir hata oluştu.",
+        },
+    });
+}));
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-    app.UseDeveloperExceptionPage();
 }
 
 app.UseHttpsRedirection();

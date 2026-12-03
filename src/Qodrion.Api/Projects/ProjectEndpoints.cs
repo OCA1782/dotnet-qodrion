@@ -36,7 +36,7 @@ public static class ProjectEndpoints
                 .OrderByDescending(p => p.CreatedAtUtc)
                 .ToListAsync();
             return Results.Ok(projects.Select(ToResponse));
-        });
+        }).Produces<IEnumerable<ProjectResponse>>();
 
         group.MapGet("/{id:guid}", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
         {
@@ -52,7 +52,7 @@ public static class ProjectEndpoints
             }
 
             return Results.Ok(ToResponse(project));
-        });
+        }).Produces<ProjectResponse>();
 
         group.MapPost("", async (
             CreateProjectRequest request, QodrionDbContext db, IAuditLogger audit,

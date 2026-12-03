@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "vitest run",
+    "gen:api": "openapi-typescript lib/generated/openapi.json -o lib/generated/openapi.d.ts",
+    "typecheck": "tsc --noEmit",
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
@@ -24,7 +26,8 @@
     "next": "^16.3.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "tailwind-merge": "^3.7.0"
+    "tailwind-merge": "^3.7.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",
@@ -40,6 +43,7 @@
     "eslint": "^10.15.0",
     "eslint-config-next": "^16.4.6",
     "jsdom": "^29.1.1",
+    "openapi-typescript": "^7.13.0",
     "postcss": "^8.4.0",
     "tailwindcss": "^4.0.0",
     "tw-animate-css": "^1.0.0",

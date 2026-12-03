@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 namespace Qodrion.Api.Findings;
 
 public record FindingResponse(
@@ -24,7 +25,7 @@ public record FindingResponse(
 /// `AcceptedRisk`/`Suppressed` hedefleri için `Reason` ve `ExpiresAt`
 /// zorunludur (bkz. v6.1 bölüm 8.5 geçiş kuralları).
 /// </summary>
-public record UpdateFindingStatusRequest(string Status, string? Reason, DateTime? ExpiresAt);
+public record UpdateFindingStatusRequest([property: StringLength(50)] string Status, [property: StringLength(2000)] string? Reason, DateTime? ExpiresAt);
 
 /// <summary>QODR-0106 — `UserId: null` ataması kaldırır.</summary>
 public record UpdateFindingAssigneeRequest(Guid? UserId);

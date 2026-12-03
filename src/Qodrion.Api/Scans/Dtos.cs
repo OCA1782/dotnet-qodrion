@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 namespace Qodrion.Api.Scans;
 
 /// <summary>
@@ -18,8 +19,8 @@ namespace Qodrion.Api.Scans;
 /// 400 döner (bkz. `ScanEndpoints`).
 /// </summary>
 public record StartScanRequest(
-    string? Path, IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null, bool IncrementalScan = false,
-    string? GitUrl = null, string? GitRef = null, Guid? GitCredentialId = null);
+    [property: StringLength(1000)] string? Path, IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null, bool IncrementalScan = false,
+    [property: StringLength(2000)] string? GitUrl = null, [property: StringLength(255)] string? GitRef = null, Guid? GitCredentialId = null);
 
 /// <summary>
 /// QODR-0115 — Worker'ın `ScanOrchestrator.DefaultAnalyzers`'ının isimleriyle

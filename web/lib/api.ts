@@ -1,4 +1,11 @@
+import type { ZodType } from "zod";
 import { getToken } from "./auth";
+import {
+  loginResponseSchema,
+  meResponseSchema,
+  projectResponseSchema,
+  scanRunResponseSchema,
+} from "./schemas";
 
 /**
  * QODR-0162 — API adresi çalışma zamanında `/config.js` ile (window.__QODRION_CONFIG__) gelir; böylece
@@ -37,7 +44,11 @@ export type ProjectResponse = {
 
 export type ApiResult<T> = { ok: boolean; status: number; data: T | null; message?: string };
 
-async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<ApiResult<T>> {
+/**
+ * `schema` verilirse BAŞARILI (2xx) yanıtın gövdesi çalışma zamanında doğrulanır; uyuşmazlıkta `ok: false`
+ * ve anlaşılır bir mesaj döner (bileşenler beklenmeyen şekille çökmez).
+ */
+async function apiFetch<T>(path: string, options: RequestInit = {}, schema?: ZodType<T>): Promise<ApiResult<T>> {
   const token = getToken();
   const headers: HeadersInit = {
     "Content-Type": "application/json",
@@ -62,6 +73,14 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<Api
     }
   } catch {
     data = null;
+  }
+
+  if (response.ok && schema && data !== null) {
+    const parsed = schema.safeParse(data);
+    if (!parsed.success) {
+      console.error(`API yanıtı sözleşmeye uymuyor (${path}):`, parsed.error.issues);
+      return { ok: false, status: response.status, data: null, message: "Sunucu yanıtı beklenen biçimde değil." };
+    }
   }
 
   return { ok: response.ok, status: response.status, data, message };
@@ -108,22 +127,23 @@ export function createTenant(input: {
 }
 
 export function login(username: string, password: string, rememberMe = false) {
-  return apiFetch<LoginResponse>("/api/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ username, password, rememberMe }),
-  });
+  return apiFetch<LoginResponse>(
+    "/api/auth/login",
+    { method: "POST", body: JSON.stringify({ username, password, rememberMe }) },
+    loginResponseSchema,
+  );
 }
 
 export function getMe() {
-  return apiFetch<MeResponse>("/api/me");
+  return apiFetch<MeResponse>("/api/me", {}, meResponseSchema);
 }
 
 export function listProjects() {
-  return apiFetch<ProjectResponse[]>("/api/projects");
+  return apiFetch<ProjectResponse[]>("/api/projects", {}, projectResponseSchema.array());
 }
 
 export function getProject(id: string) {
-  return apiFetch<ProjectResponse>(`/api/projects/${id}`);
+  return apiFetch<ProjectResponse>(`/api/projects/${id}`, {}, projectResponseSchema);
 }
 
 /** QODR-0151 — `path` ve `gitUrl` birbirini dışlar: tam olarak biri verilmeli. */
@@ -173,11 +193,11 @@ export type ScanRunResponse = {
 };
 
 export function listProjectScans(projectId: string) {
-  return apiFetch<ScanRunResponse[]>(`/api/projects/${projectId}/scans`);
+  return apiFetch<ScanRunResponse[]>(`/api/projects/${projectId}/scans`, {}, scanRunResponseSchema.array());
 }
 
 export function getScan(scanId: string) {
-  return apiFetch<ScanRunResponse>(`/api/scans/${scanId}`);
+  return apiFetch<ScanRunResponse>(`/api/scans/${scanId}`, {}, scanRunResponseSchema);
 }
 
 export function getAvailableAnalyzers() {

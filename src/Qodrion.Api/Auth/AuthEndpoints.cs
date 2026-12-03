@@ -82,7 +82,7 @@ public static class AuthEndpoints
 
             var token = tokenService.CreateToken(user, request.RememberMe);
             return Results.Ok(new LoginResponse(token, user.Username, user.Role.ToString()));
-        }).RequireRateLimiting("login");
+        }).RequireRateLimiting("login").Produces<LoginResponse>();
 
         group.MapPost("/auth/logout", () => Results.Ok(new { message = "Logged out." }))
             .RequireAuthorization();
@@ -99,7 +99,7 @@ public static class AuthEndpoints
             return Results.Ok(new MeResponse(
                 user.Id, user.TenantId, user.DisplayName, user.Username,
                 user.Role.ToString(), user.Status.ToString()));
-        }).RequireAuthorization();
+        }).RequireAuthorization().Produces<MeResponse>();
     }
 
     /// <summary>

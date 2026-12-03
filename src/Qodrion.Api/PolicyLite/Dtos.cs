@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 namespace Qodrion.Api.PolicyLite;
 
 public record PolicyRuleResponse(
@@ -17,7 +18,7 @@ public record ActivePolicyResponse(
     IReadOnlyList<PolicyRuleResponse> Rules);
 
 /// <summary>`Reason`, `IsEnabled=false` (disable) isteklerinde zorunludur.</summary>
-public record UpdatePolicyRuleRequest(bool IsEnabled, string? Reason);
+public record UpdatePolicyRuleRequest(bool IsEnabled, [property: StringLength(2000)] string? Reason);
 
 /// <summary>QODR-0074 — `GET /api/policies/packs` liste öğesi.</summary>
 public record PolicyPackSummaryResponse(Guid Id, string Name, string Version, bool IsActive, DateTime CreatedAtUtc);
@@ -29,10 +30,10 @@ public record PolicyPackSummaryResponse(Guid Id, string Name, string Version, bo
 /// — geriye dönük uyumlu tek-onaylı davranış).
 /// </summary>
 public record CreatePolicyChangeRequestRequest(
-    string Type, string? RuleId, bool? IsEnabled, string? Reason, Guid? PolicyPackId, int? RequiredApprovalCount = null);
+    string Type, string? RuleId, bool? IsEnabled, [property: StringLength(2000)] string? Reason, Guid? PolicyPackId, int? RequiredApprovalCount = null);
 
 /// <summary>QODR-0075 — reddetmede gerekçe zorunludur (mevcut rule-disable deseniyle tutarlı).</summary>
-public record RejectPolicyChangeRequest(string Reason);
+public record RejectPolicyChangeRequest([property: StringLength(2000)] string Reason);
 
 /// <summary>
 /// QODR-0086 — `ProposedIsEnabled`/`RuleTitle` yalnızca `Type ==

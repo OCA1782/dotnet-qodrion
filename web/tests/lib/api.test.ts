@@ -205,7 +205,9 @@ describe("apiFetch behaviour", () => {
   });
 
   it("returns data for a successful response", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ id: "1" }));
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ id: "1", tenantId: "t", displayName: "A", username: "a", role: "Admin", status: "Active" }),
+    );
     const result = await api.getMe();
     expect(result).toMatchObject({ ok: true, status: 200, data: { id: "1" } });
   });

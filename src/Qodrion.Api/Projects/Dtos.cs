@@ -1,14 +1,15 @@
+using System.ComponentModel.DataAnnotations;
 namespace Qodrion.Api.Projects;
 
 /// <summary>QODR-0151 — `Path`/`GitUrl` birbirini dışlar (bkz. `ScanEndpoints`'teki aynı desen).</summary>
 public record CreateProjectRequest(
-    string Name,
-    string? Path,
-    string Domain,
-    string Criticality,
+    [property: StringLength(200)] string Name,
+    [property: StringLength(1000)] string? Path,
+    [property: StringLength(50)] string Domain,
+    [property: StringLength(50)] string Criticality,
     List<string>? IgnoreRules,
-    string? GitUrl = null,
-    string? GitRef = null,
+    [property: StringLength(2000)] string? GitUrl = null,
+    [property: StringLength(255)] string? GitRef = null,
     Guid? GitCredentialId = null);
 
 public record ProjectResponse(
@@ -24,6 +25,6 @@ public record ProjectResponse(
     List<string>? IgnoreRules = null);
 
 /// <summary>QODR-0152 — Path/GitUrl kasıtlı olarak yok: bir projenin kaynağı oluşturulduktan sonra değiştirilemez.</summary>
-public record UpdateProjectRequest(string Name, string Domain, string Criticality, List<string>? IgnoreRules);
+public record UpdateProjectRequest([property: StringLength(200)] string Name, [property: StringLength(50)] string Domain, [property: StringLength(50)] string Criticality, List<string>? IgnoreRules);
 
-public record UpdateProjectStatusRequest(string Status);
+public record UpdateProjectStatusRequest([property: StringLength(50)] string Status);

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 namespace Qodrion.Api.Ai;
 
 public record ExplainFindingRequest(Guid FindingId);
@@ -25,9 +26,9 @@ public record PromptRunResponse(
     DateTime? ReviewedAtUtc,
     string? ReviewNote);
 
-public record ResolvePromptRunReviewRequest(string? Note);
+public record ResolvePromptRunReviewRequest([property: StringLength(2000)] string? Note);
 
 /// <summary>QODR-0109 — `HasApiKey` var, key'in kendisi asla döndürülmez.</summary>
 public record TenantAiConfigResponse(string? Provider, string? Model, bool HasApiKey, DateTime? UpdatedAtUtc);
 
-public record UpdateTenantAiConfigRequest(string Provider, string ApiKey, string Model);
+public record UpdateTenantAiConfigRequest([property: StringLength(100)] string Provider, [property: StringLength(4000)] string ApiKey, [property: StringLength(200)] string Model);
