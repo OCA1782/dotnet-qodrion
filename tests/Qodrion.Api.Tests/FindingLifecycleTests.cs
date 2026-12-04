@@ -108,6 +108,53 @@ public class FindingLifecycleTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // QODR-0174 — AcceptedRisk azami süre (v6.1: süreli risk kabulü; Governance:SuppressionMaxDays, varsayılan 90).
+    [Theory]
+    [InlineData(-1, "expiresAt must be in the future.")]
+    [InlineData(91, "Accepted risk cannot exceed 90 days.")]
+    [InlineData(3650, "Accepted risk cannot exceed 90 days.")]
+    public async Task AcceptedRisk_WithPastOrTooLongExpiry_ReturnsBadRequestAndLeavesFindingUntouched(int days, string expectedMessage)
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        var finding = await SeedFindingAsync(factory, tenantId, FindingLifecycleStatus.InReview);
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
+
+        var response = await client.PatchAsJsonAsync($"/api/findings/{finding.Id}/status",
+            new UpdateFindingStatusRequest("AcceptedRisk", "Business decision", DateTime.UtcNow.AddDays(days)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(expectedMessage, await response.Content.ReadAsStringAsync());
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+        Assert.Equal(FindingLifecycleStatus.InReview, (await db.Findings.FindAsync(finding.Id))!.LifecycleStatus);
+        Assert.Empty(db.Suppressions.Where(s => s.FindingId == finding.Id));
+        Assert.Empty(db.AuditLogs.Where(a => a.Action == "FindingStatusChanged" && a.EntityId == finding.Id.ToString()));
+    }
+
+    [Fact]
+    public async Task AcceptedRisk_WithinNinetyDays_IsAccepted_AndAuditRecordsTheExpiry()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        var finding = await SeedFindingAsync(factory, tenantId, FindingLifecycleStatus.InReview);
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
+
+        var response = await client.PatchAsJsonAsync($"/api/findings/{finding.Id}/status",
+            new UpdateFindingStatusRequest("AcceptedRisk", "Vendor fix planned", DateTime.UtcNow.AddDays(89)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+        Assert.Single(db.Suppressions.Where(s => s.FindingId == finding.Id));
+        var audit = Assert.Single(db.AuditLogs.Where(a => a.Action == "FindingStatusChanged" && a.EntityId == finding.Id.ToString()));
+        Assert.Contains("\"ExpiresAt\":\"", audit.MetadataJson);
+        Assert.Contains("\"To\":\"AcceptedRisk\"", audit.MetadataJson);
+    }
+
     [Theory]
     [InlineData("AcceptedRisk")]
     [InlineData("Suppressed")]

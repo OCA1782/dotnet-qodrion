@@ -107,6 +107,27 @@ describe("FindingDetailDialog", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Suppress" })).toBeInTheDocument());
   });
 
+  it("QODR-0174: hints the 90-day maximum and shows the server's 'cannot exceed' message for an accepted risk", async () => {
+    const { user } = renderDialog("Approver", "InReview", [
+      {
+        method: "PATCH",
+        path: `/api/findings/${IDS.finding}/status`,
+        status: 400,
+        body: { message: "Accepted risk cannot exceed 90 days." },
+      },
+    ]);
+    await user.click(await screen.findByRole("button", { name: "Riski Kabul Et" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/en fazla 90 gün/)).toBeInTheDocument();
+    const dateInput = dialog.querySelector<HTMLInputElement>('input[type="date"]')!;
+    expect(dateInput.max).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    await user.type(within(dialog).getAllByRole("textbox").at(-1)!, "sebep");
+    fireEvent.change(dateInput, { target: { value: "2030-01-15" } });
+    await user.click(screen.getByRole("button", { name: "Onayla" }));
+    expect(await screen.findByText("Accepted risk cannot exceed 90 days.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Onayla" })).toBeInTheDocument();
+  });
+
   it("keeps the form open and shows the server error when the approval is rejected", async () => {
     const { user } = renderDialog("Approver", "InReview", [
       { method: "PATCH", path: `/api/findings/${IDS.finding}/status`, status: 403, body: { message: "Yetkiniz yok." } },

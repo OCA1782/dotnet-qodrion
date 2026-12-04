@@ -215,7 +215,7 @@ public static class FindingEndpoints
             await db.SaveChangesAsync();
 
             await audit.LogAsync(tenantId, "FindingStatusChanged", nameof(Finding), finding.Id.ToString(),
-                principal.GetUserId(), metadata: new { From = previousStatus.ToString(), To = newStatus.ToString(), request.Reason });
+                principal.GetUserId(), metadata: new { From = previousStatus.ToString(), To = newStatus.ToString(), request.Reason, request.ExpiresAt }); // QODR-0174: risk kabulü/suppression bitişi audit'te görünür
 
             return Results.Ok(ToResponse(finding));
         }).RequireAuthorization(Policies.AdminOrReviewerOrApprover);
