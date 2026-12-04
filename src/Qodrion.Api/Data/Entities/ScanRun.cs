@@ -14,8 +14,11 @@ public class ScanRun
     /// <summary>QODR-0167 — tarama kapsamı (Full/Incremental/Differential).</summary>
     public ScanMode Mode { get; set; } = ScanMode.Full;
 
-    /// <summary>QODR-0167 — build/test doğrulaması istendi mi (v6.1 API alanı). Motor QODR-0173'te; o zamana dek true kabul edilmez.</summary>
+    /// <summary>QODR-0167 — build/test doğrulaması istendi mi (v6.1 API alanı). Motor QODR-0173'te (Worker'da operatör opt-in'i gerekir).</summary>
     public bool BuildTestEnabled { get; set; }
+
+    /// <summary>QODR-0173 — Worker'ın build/test sonucu (JSON: outcome, hata/uyarı sayısı, test özeti, kapsam, neden, kısa çıktı kuyruğu); istenmediyse null.</summary>
+    public string? BuildTestResultJson { get; set; }
 
     public DateTime? StartedAtUtc { get; set; }
     public DateTime? FinishedAtUtc { get; set; }

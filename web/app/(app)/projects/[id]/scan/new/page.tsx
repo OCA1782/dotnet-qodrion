@@ -31,6 +31,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
   const [selectedAnalyzers, setSelectedAnalyzers] = useState<string[]>([]);
   const [timeoutSeconds, setTimeoutSeconds] = useState("");
   const [scanMode, setScanMode] = useState<ScanMode>("Full");
+  const [buildTestEnabled, setBuildTestEnabled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const startScan = useStartScan(id);
   const availableAnalyzers = useAvailableAnalyzers();
@@ -57,6 +58,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
       enabledAnalyzers: selectedAnalyzers.length > 0 ? selectedAnalyzers : undefined,
       timeoutSeconds: parsedTimeout,
       scanMode,
+      buildTestEnabled,
     });
 
     if (result.status === 401) {
@@ -208,11 +210,15 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Checkbox checked={false} disabled aria-label="Build/Test doğrulaması" />
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={buildTestEnabled}
+                onCheckedChange={(checked) => setBuildTestEnabled(checked === true)}
+                aria-label="Build/Test doğrulaması"
+              />
               <span className="inline-flex items-center gap-1">
-                Build/Test doğrulaması (yakında)
-                <InfoHint text="Build/Test sonucuna göre Block kararı veren doğrulama motoru henüz yok (QODR-0173); bu seçenek o zaman etkinleşecek." />
+                Build/Test doğrulaması
+                <InfoHint text="Kod derlenir ve testler çalıştırılır (kapsam ölçülür). Build ya da test başarısızsa gate Block olur. DİKKAT: bu, taranan kodu ÇALIŞTIRIR; Worker'da operatör tarafından etkinleştirilmemişse (BuildTest:Enabled) doğrulama yapılmaz ve sonuç 'Çalıştırılamadı' olarak görünür." />
               </span>
             </label>
 

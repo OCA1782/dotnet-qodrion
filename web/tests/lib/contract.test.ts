@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, it } from "vitest";
 
-import type { FindingEvidenceResponse, LoginResponse, MeResponse, ProjectResponse, ScanRunResponse } from "@/lib/api";
+import type { BuildTestResultResponse, FindingEvidenceResponse, LoginResponse, MeResponse, ProjectResponse, ScanRunResponse } from "@/lib/api";
 import type { components } from "@/lib/generated/openapi";
 
 /**
@@ -11,6 +11,9 @@ import type { components } from "@/lib/generated/openapi";
  */
 type Norm<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
 type Schemas = components["schemas"];
+/** OpenAPI tamsayıları `number | string` üretir (JSON Schema "integer" gösterimi); istemcide `number`. */
+type FixInt<V> = [number] extends [V] ? (null extends V ? number | null : number) : V;
+type NormInt<T> = { [K in keyof T]-?: FixInt<Exclude<T[K], undefined>> };
 
 describe("API contract (compile-time)", () => {
   it("LoginResponse matches the server schema", () => {
@@ -23,7 +26,13 @@ describe("API contract (compile-time)", () => {
     expectTypeOf<Norm<Schemas["ProjectResponse"]>>().toEqualTypeOf<Norm<ProjectResponse>>();
   });
   it("ScanRunResponse matches the server schema", () => {
-    expectTypeOf<Norm<Schemas["ScanRunResponse"]>>().toEqualTypeOf<Norm<ScanRunResponse>>();
+    // `buildTest` iç içe ve tamsayı alanlı: aşağıda ayrıca (NormInt ile) kilitlenir.
+    expectTypeOf<Omit<Norm<Schemas["ScanRunResponse"]>, "buildTest">>().toEqualTypeOf<Omit<Norm<ScanRunResponse>, "buildTest">>();
+    expectTypeOf<Norm<Schemas["ScanRunResponse"]>["buildTest"]>().toEqualTypeOf<Schemas["BuildTestResultResponse"] | null>();
+    expectTypeOf<ScanRunResponse["buildTest"]>().toEqualTypeOf<BuildTestResultResponse | null>();
+  });
+  it("BuildTestResultResponse matches the server schema (QODR-0173)", () => {
+    expectTypeOf<NormInt<Schemas["BuildTestResultResponse"]>>().toEqualTypeOf<NormInt<BuildTestResultResponse>>();
   });
   it("FindingEvidenceResponse matches the server schema (QODR-0171)", () => {
     expectTypeOf<Norm<Schemas["FindingEvidenceResponse"]>>().toEqualTypeOf<Norm<FindingEvidenceResponse>>();

@@ -22,7 +22,11 @@ public record RiskScoreResponse(
     DateTime? GateOverrideExpiresAtUtc,
     string? GateOverrideReason,
     string ScopeType = "Scan",
-    string? ThresholdsJson = null);
+    string? ThresholdsJson = null,
+    IReadOnlyList<GateDecision>? Gates = null,
+    IReadOnlyDictionary<string, int>? CategoryScores = null,
+    string BlastRadiusSource = RiskSignalSources.FileProxy,
+    string TestCoverageRiskSource = RiskSignalSources.RuleProxy);
 
 public record GateThresholdResponse(int WarnThreshold, int BlockThreshold, DateTime? UpdatedAtUtc, Guid? UpdatedByUserId);
 

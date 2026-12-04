@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Qodrion.Worker.Analyzers;
+using Qodrion.Worker.BuildTest;
 using Qodrion.Worker.Git;
 using Qodrion.Worker.Messaging;
 using Qodrion.Worker.Orchestration;
@@ -29,6 +30,7 @@ public class ScanWorker(
     IOsvVulnerabilityClient osvVulnerabilityClient,
     IWindowsAgentBuildPublisher windowsAgentBuildPublisher,
     IGitCloneExecutor gitCloneExecutor,
+    IBuildTestRunner buildTestRunner,
     ILogger<ScanWorker> logger) : BackgroundService
 {
     private readonly RabbitMqOptions _options = options.Value;
@@ -153,6 +155,11 @@ public class ScanWorker(
                             ? await GitRepositoryInfo.TryGetAsync(effectiveRequest.Path, TimeSpan.FromSeconds(10), stoppingToken)
                             : new RepositoryIdentity(null, null);
 
+                        // QODR-0173 — risk/gate sinyalleri: bağımlılık grafı (Blast Radius) her taramada; build/test yalnızca istenirse.
+                        var signals = cloneFailureResult is null && result.Supported
+                            ? await ComputeSignalsAsync(effectiveRequest, workDirIsDisposable: tempCloneDir is not null, stoppingToken)
+                            : null;
+
                         var findings = result.Findings.Select(f => new ScanFindingMessage(
                             f.RuleId, f.Title, f.Category.ToString(), f.Severity.ToString(), f.Confidence.ToString(),
                             f.FilePath, f.LineStart, f.LineEnd, f.EvidenceType, f.EvidenceHash,
@@ -168,7 +175,8 @@ public class ScanWorker(
                             execution.FileHashes is null ? null : JsonSerializer.Serialize(execution.FileHashes),
                             execution.SkippedFiles,
                             identity.CommitSha,
-                            identity.Branch);
+                            identity.Branch,
+                            signals);
 
                         var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completed));
                         await channel.BasicPublishAsync(
@@ -223,6 +231,47 @@ public class ScanWorker(
             cancellationToken: stoppingToken);
 
         await Task.Delay(Timeout.Infinite, stoppingToken);
+    }
+
+    /// <summary>
+    /// QODR-0173 — Blast Radius için proje bağımlılık grafı (hızlı, her taramada) ve istenmişse build/test sonucu. Hata scan'i ASLA
+    /// düşürmez: bağımlılık grafı hesaplanamazsa sinyal boş kalır (API eski yaklaşıklığa düşer); build/test altyapı hatası "NotRun" olur.
+    /// </summary>
+    public async Task<ScanSignals> ComputeSignalsAsync(ScanRequested request, bool workDirIsDisposable, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ProjectImpactMessage>? impacts = null;
+        try
+        {
+            impacts = ProjectDependencyGraph.Build(request.Path, request.IgnoreRules)
+                .Select(i => new ProjectImpactMessage(i.ProjectDir, i.ProjectName, i.Dependents, i.TotalProjects))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Bağımlılık grafı oluşturulamadı: ScanRunId={ScanRunId}", request.ScanRunId);
+        }
+
+        BuildTestMessage? buildTest = null;
+        if (request.BuildTestEnabled)
+        {
+            BuildTestResult result;
+            try
+            {
+                result = await buildTestRunner.RunAsync(request.Path, request.IgnoreRules, workDirIsDisposable, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Build/Test çalıştırılamadı: ScanRunId={ScanRunId}", request.ScanRunId);
+                result = BuildTestResult.NotRun("Build/Test altyapı hatası nedeniyle çalıştırılamadı.");
+            }
+
+            buildTest = new BuildTestMessage(
+                result.Outcome, result.BuildErrors, result.BuildWarnings,
+                result.Tests?.Total, result.Tests?.Passed, result.Tests?.Failed, result.Tests?.Skipped,
+                result.LineCoveragePercent, result.Reason, result.OutputTail);
+        }
+
+        return new ScanSignals(impacts, buildTest);
     }
 
     /// <summary>

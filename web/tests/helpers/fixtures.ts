@@ -70,6 +70,7 @@ export const scan = (over: Partial<ScanRunResponse> = {}): ScanRunResponse => ({
   createdAtUtc: NOW,
   commitSha: null,
   branch: null,
+  buildTest: null,
   ...over,
 });
 
@@ -112,6 +113,10 @@ export const riskScore = (over: Partial<RiskScoreResponse> = {}): RiskScoreRespo
   gateOverrideReason: null,
   scopeType: "Scan",
   thresholdsJson: null,
+  gates: null,
+  categoryScores: null,
+  blastRadiusSource: "FileProxy",
+  testCoverageRiskSource: "RuleProxy",
   ...over,
 });
 

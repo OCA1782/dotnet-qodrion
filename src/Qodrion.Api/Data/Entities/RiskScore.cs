@@ -26,6 +26,12 @@ public class RiskScore
     /// </summary>
     public string? ThresholdsJson { get; set; }
 
+    /// <summary>QODR-0173 — beş gate'in ayrı kararları (JSON: [{gate,result,reason}]); <see cref="GateResult"/> bunların en kötüsüdür.</summary>
+    public string? GatesJson { get; set; }
+
+    /// <summary>QODR-0173 — kategori bazlı skor (JSON: {"Security":72,...}); her kategori için aynı 5 faktörlü model o kategorinin bulgularına uygulanır.</summary>
+    public string? CategoryScoresJson { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public static class ScopeTypes

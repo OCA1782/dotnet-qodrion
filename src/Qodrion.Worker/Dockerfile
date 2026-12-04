@@ -1,3 +1,9 @@
+# QODR-0173 — Build/Test doğrulaması taranan kodu `dotnet build/test` ile ÇALIŞTIRIR; bunun için çalışma zamanı imajı yetmez, SDK gerekir.
+# Varsayılan imaj yalnızca runtime içerir ve BuildTest kapalıdır (BuildTest__Enabled=false): istenen doğrulama "Çalıştırılamadı" döner.
+# Etkinleştirmek için: --build-arg RUNTIME_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0  VE  BuildTest__Enabled=true
+# DİKKAT: güvenilmeyen kodu çalıştıracaksanız bu Worker'ı kendi izole ortamında (sırsız, kısıtlı ağ/disk) çalıştırın.
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/runtime:10.0
+
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
@@ -16,7 +22,7 @@ RUN dotnet restore src/Qodrion.Worker/Qodrion.Worker.csproj
 COPY src/ src/
 RUN dotnet publish src/Qodrion.Worker/Qodrion.Worker.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
+FROM ${RUNTIME_IMAGE} AS runtime
 WORKDIR /app
 
 # QODR-0112 — build stage'deki ile aynı opsiyonel kurumsal TLS proxy kok

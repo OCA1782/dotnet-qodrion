@@ -42,4 +42,18 @@ export const scanRunResponseSchema = z.object({
   createdAtUtc: z.string(),
   commitSha: z.string().nullable(),
   branch: z.string().nullable(),
+  buildTest: z
+    .object({
+      outcome: z.string(),
+      buildErrors: z.number(),
+      buildWarnings: z.number(),
+      testsTotal: z.number().nullable(),
+      testsPassed: z.number().nullable(),
+      testsFailed: z.number().nullable(),
+      testsSkipped: z.number().nullable(),
+      lineCoveragePercent: z.number().nullable(),
+      reason: z.string().nullable(),
+      outputTail: z.string().nullable(),
+    })
+    .nullable(),
 });

@@ -226,11 +226,17 @@ public class ScanResultConsumer(
 
         var newFindings = new List<Finding>();
         var filteredByPolicyCount = 0;
+        var policyHiddenSeriousCount = 0; // QODR-0173 Policy gate: kapatılmış kuralların gizlediği High/Critical bulgular
         foreach (var f in message.Findings)
         {
             if (disabledRuleIdSet.Contains(f.RuleId))
             {
                 filteredByPolicyCount++;
+                if (f.Severity.Equals("High", StringComparison.OrdinalIgnoreCase) || f.Severity.Equals("Critical", StringComparison.OrdinalIgnoreCase))
+                {
+                    policyHiddenSeriousCount++;
+                }
+
                 continue;
             }
 
@@ -294,6 +300,11 @@ public class ScanResultConsumer(
                     if (disabledRuleIdSet.Contains(old.RuleId))
                     {
                         filteredByPolicyCount++;
+                        if (old.Severity is FindingSeverity.High or FindingSeverity.Critical)
+                        {
+                            policyHiddenSeriousCount++;
+                        }
+
                         continue;
                     }
 
@@ -348,6 +359,11 @@ public class ScanResultConsumer(
             scanRun.SnapshotId = snapshot.Id;
         }
 
+        if (message.Signals?.BuildTest is { } buildTestSignal)
+        {
+            scanRun.BuildTestResultJson = JsonSerializer.Serialize(buildTestSignal);
+        }
+
         scanRun.ScoreSummaryJson = JsonSerializer.Serialize(new
         {
             findingCount = newFindings.Count,
@@ -363,6 +379,8 @@ public class ScanResultConsumer(
             project.TechStackJson = message.TechStackJson;
         }
 
+        var reopenedCount = 0;
+        var reopenedSeriousCount = 0; // QODR-0173 PostRemediation gate
         if (project is not null && newFindings.Count > 0)
         {
             // v6.1 bölüm 8.5: Fixed olarak işaretlenmiş bir bulgu, aynı
@@ -382,6 +400,12 @@ public class ScanResultConsumer(
                 }
 
                 oldFinding.LifecycleStatus = FindingLifecycleStatus.Reopened;
+                reopenedCount++;
+                if (oldFinding.Severity is FindingSeverity.High or FindingSeverity.Critical)
+                {
+                    reopenedSeriousCount++;
+                }
+
                 await audit.LogAsync(project.TenantId, "FindingStatusChanged", nameof(Finding), oldFinding.Id.ToString(),
                     actorId: null, metadata: new { From = "Fixed", To = "Reopened", Reason = "ReappearedInScan", ScanRunId = scanRun.Id });
             }
@@ -389,17 +413,26 @@ public class ScanResultConsumer(
 
         if (project is not null && status is ScanStatus.Completed or ScanStatus.PartialCompleted)
         {
-            var riskResult = RiskScoreCalculator.Calculate(newFindings, project.Criticality);
+            // QODR-0173 — gerçek sinyaller: bağımlılık grafı (Blast Radius) ve ölçülen kapsam (Test Coverage Risk).
+            var riskSignals = new RiskSignals(message.Signals?.ProjectImpacts, message.Signals?.BuildTest?.LineCoveragePercent);
+            var riskResult = RiskScoreCalculator.Calculate(newFindings, project.Criticality, riskSignals);
 
             // QODR-0082: tenant başına yapılandırılabilir gate eşikleri;
             // hiç özelleştirilmemiş bir tenant için (kayıt yok) davranış
-            // önceki sabit-kod eşikleriyle birebir aynı kalır (GateEvaluator
-            // varsayılan parametreleri).
+            // önceki sabit-kod eşikleriyle birebir aynı kalır.
             var gateConfig = await db.GateThresholdConfigs
                 .FirstOrDefaultAsync(g => g.TenantId == project.TenantId, cancellationToken);
-            var gateResult = gateConfig is null
-                ? GateEvaluator.Evaluate(riskResult.OverallScore, newFindings)
-                : GateEvaluator.Evaluate(riskResult.OverallScore, newFindings, gateConfig.WarnThreshold, gateConfig.BlockThreshold);
+            var gateMatrix = GateMatrix.Evaluate(new GateInputs(
+                riskResult.OverallScore,
+                newFindings,
+                BuildTestRequested: scanRun.BuildTestEnabled,
+                BuildTest: message.Signals?.BuildTest,
+                PolicyHiddenSeriousFindings: policyHiddenSeriousCount,
+                ReopenedFindings: reopenedCount,
+                ReopenedSeriousFindings: reopenedSeriousCount,
+                WarnThreshold: gateConfig?.WarnThreshold ?? GateEvaluator.DefaultWarnThreshold,
+                BlockThreshold: gateConfig?.BlockThreshold ?? GateEvaluator.DefaultBlockThreshold));
+            var gateResult = gateMatrix.Overall;
             var legacyIndex = LegacyObsolescenceIndexCalculator.Calculate(newFindings);
             var factors = riskResult.Factors with { LegacyObsolescenceIndex = legacyIndex };
 
@@ -410,6 +443,8 @@ public class ScanResultConsumer(
                 OverallScore = riskResult.OverallScore,
                 FactorsJson = JsonSerializer.Serialize(factors),
                 GateResult = gateResult,
+                GatesJson = JsonSerializer.Serialize(gateMatrix.Gates),
+                CategoryScoresJson = riskResult.CategoryScores is null ? null : JsonSerializer.Serialize(riskResult.CategoryScores),
                 ScopeType = RiskScore.ScopeTypes.Scan,
                 ScopeId = scanRun.Id,
                 ThresholdsJson = gateConfig is null

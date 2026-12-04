@@ -99,6 +99,9 @@ public class RabbitMqWorkerIntegrationTests
             new EmptyOsvClient(),
             agent ?? new RecordingBuildPublisher(),
             git ?? new StubGitCloneExecutor((_, _) => throw new InvalidOperationException("clone beklenmiyordu")),
+            new Qodrion.Worker.BuildTest.BuildTestRunner(
+                new Qodrion.Worker.BuildTest.ProcessExecutor(), Options.Create(new Qodrion.Worker.BuildTest.BuildTestOptions()),
+                new CapturingLogger<Qodrion.Worker.BuildTest.BuildTestRunner>()), // varsayılan: Enabled=false → hiçbir şey çalışmaz
             logger ?? new CapturingLogger<ScanWorker>());
 
     // ---------------- Fingerprint Worker ----------------

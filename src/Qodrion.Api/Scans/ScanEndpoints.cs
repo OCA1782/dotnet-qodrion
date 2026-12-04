@@ -123,16 +123,6 @@ public static class ScanEndpoints
 
             var scanMode = modeResult.Mode;
 
-            // buildTestEnabled API alanı v6.1'de var; build/test MOTORU (ve Build/Test→Block gate'i) QODR-0173'te. O zamana dek
-            // true kabul edilmez: sessizce yok sayılan bir seçenek, doğrulama yapıldığı yanılgısı yaratırdı.
-            if (request.BuildTestEnabled)
-            {
-                return Results.BadRequest(new
-                {
-                    message = "Build/Test doğrulaması henüz desteklenmiyor (QODR-0173). buildTestEnabled=false olarak gönderin.",
-                });
-            }
-
             var scanRun = new ScanRun
             {
                 Id = Guid.NewGuid(),
@@ -140,7 +130,7 @@ public static class ScanEndpoints
                 Status = ScanStatus.Queued,
                 Profile = "Full",
                 Mode = scanMode,
-                BuildTestEnabled = false,
+                BuildTestEnabled = request.BuildTestEnabled,
             };
 
             db.ScanRuns.Add(scanRun);
@@ -170,7 +160,7 @@ public static class ScanEndpoints
             // Gerçek path/GitUrl yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
             await publisher.PublishAsync(new ScanRequested(
                 scanRun.Id, project.Id, resolvedLocalPath ?? "", ignoreRules, request.EnabledAnalyzers, request.TimeoutSeconds,
-                previousFileHashes, authenticatedGitUrl, request.GitRef, scanMode.ToString(), BuildTestEnabled: false));
+                previousFileHashes, authenticatedGitUrl, request.GitRef, scanMode.ToString(), BuildTestEnabled: request.BuildTestEnabled));
 
             return Results.Created($"/api/scans/{scanRun.Id}", ToResponse(scanRun));
         }).RequireAuthorization(Policies.AdminOrReviewer);
@@ -314,5 +304,23 @@ public static class ScanEndpoints
         scanRun.ScoreSummaryJson,
         scanRun.CreatedAtUtc,
         scanRun.Snapshot?.CommitSha,
-        scanRun.Snapshot?.Branch);
+        scanRun.Snapshot?.Branch,
+        ParseBuildTest(scanRun.BuildTestResultJson));
+
+    private static BuildTestResultResponse? ParseBuildTest(string? json)
+    {
+        if (json is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<BuildTestResultResponse>(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }

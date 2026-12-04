@@ -2427,6 +2427,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BuildTestResultResponse: {
+            outcome: string;
+            /** Format: int32 */
+            buildErrors: number | string;
+            /** Format: int32 */
+            buildWarnings: number | string;
+            /** Format: int32 */
+            testsTotal: null | number | string;
+            /** Format: int32 */
+            testsPassed: null | number | string;
+            /** Format: int32 */
+            testsFailed: null | number | string;
+            /** Format: int32 */
+            testsSkipped: null | number | string;
+            /** Format: double */
+            lineCoveragePercent: null | number | string;
+            reason: null | string;
+            outputTail: null | string;
+        };
         CreateGitCredentialRequest: {
             name: string;
             provider: string;
@@ -2595,6 +2614,7 @@ export interface components {
             createdAtUtc: string;
             commitSha?: null | string;
             branch?: null | string;
+            buildTest?: null | components["schemas"]["BuildTestResultResponse"];
         };
         StartReportRequest: {
             /** Format: uuid */

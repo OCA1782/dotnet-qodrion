@@ -93,6 +93,9 @@ services:
     build:
       context: .
       dockerfile: src/Qodrion.Worker/Dockerfile
+      args:
+        # QODR-0173 — Build/Test için SDK'lı imaj: QODRION_WORKER_RUNTIME_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0
+        RUNTIME_IMAGE: ${QODRION_WORKER_RUNTIME_IMAGE:-mcr.microsoft.com/dotnet/runtime:10.0}
     environment:
       DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-qodrion};Username=${POSTGRES_USER:-qodrion};Password=${POSTGRES_PASSWORD:-changeme}
@@ -100,6 +103,8 @@ services:
       RabbitMq__Port: 5672
       RabbitMq__Username: ${RABBITMQ_DEFAULT_USER:-qodrion}
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-changeme}
+      # QODR-0173 — taranan kodu ÇALIŞTIRIR (dotnet build/test); varsayılan kapalı. Etkinleştirme: SDK'lı imaj (RUNTIME_IMAGE build-arg) + true.
+      BuildTest__Enabled: ${QODRION_BUILDTEST_ENABLED:-false}
     volumes:
       # QODR-0151 — asıl tarama (dosya okuma) burada gerçekleşir; Api'deki
       # mount yalnızca "path var mı?" kontrolü için gerekliydi.

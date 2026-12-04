@@ -12,12 +12,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FindingDetailDialog } from "@/components/findings/finding-detail-dialog";
 import { SeverityBadge } from "@/components/findings/severity-badge";
 import { GateBadge } from "@/components/scans/gate-badge";
-import { RiskFactorGrid } from "@/components/scans/risk-factor-grid";
+import { BuildTestSummary, RiskFactorGrid } from "@/components/scans/risk-factor-grid";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
 import { isApprover } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
+import { useScan } from "@/lib/queries/use-scan";
 import { useOverrideGateBlock, useScanRiskScore } from "@/lib/queries/use-project-scans";
 import { useScanFindings, useScanFindingsHeatmap } from "@/lib/queries/use-findings";
 import type { FindingsHeatmapCell } from "@/lib/api";
@@ -75,6 +76,8 @@ function buildHeatmap(cells: FindingsHeatmapCell[]) {
 export default function RiskDashboardPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = use(params);
   const riskScoreQuery = useScanRiskScore(scanId, true);
+  const scanQuery = useScan(scanId);
+  const scan = scanQuery.data?.ok ? scanQuery.data.data : undefined;
   const heatmapQuery = useScanFindingsHeatmap(scanId);
   const currentUser = useCurrentUser();
   const overrideGate = useOverrideGateBlock(scanId);
@@ -145,6 +148,7 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <RiskFactorGrid score={riskScore} />
+            {scan?.buildTest && <BuildTestSummary result={scan.buildTest} />}
 
             {riskScore.isGateOverridden && (
               <Alert>

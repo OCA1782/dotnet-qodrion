@@ -57,4 +57,18 @@ public record ScanRunResponse(
     string? ScoreSummaryJson,
     DateTime CreatedAtUtc,
     string? CommitSha = null,
-    string? Branch = null);
+    string? Branch = null,
+    BuildTestResultResponse? BuildTest = null);
+
+/// <summary>QODR-0173 — Worker'ın build/test sonucu. `Outcome`: NotRun | Passed | BuildFailed | TestsFailed | TimedOut.</summary>
+public record BuildTestResultResponse(
+    string Outcome,
+    int BuildErrors,
+    int BuildWarnings,
+    int? TestsTotal,
+    int? TestsPassed,
+    int? TestsFailed,
+    int? TestsSkipped,
+    double? LineCoveragePercent,
+    string? Reason,
+    string? OutputTail);

@@ -198,6 +198,22 @@ export type ScanRunResponse = {
   // QODR-0171 — RepositorySnapshot: taranan kaynağın Git kimliği (Git yoksa null).
   commitSha: string | null;
   branch: string | null;
+  // QODR-0173 — Worker'ın build/test sonucu; istenmediyse null.
+  buildTest: BuildTestResultResponse | null;
+};
+
+/** QODR-0173 — `outcome`: NotRun | Passed | BuildFailed | TestsFailed | TimedOut. */
+export type BuildTestResultResponse = {
+  outcome: string;
+  buildErrors: number;
+  buildWarnings: number;
+  testsTotal: number | null;
+  testsPassed: number | null;
+  testsFailed: number | null;
+  testsSkipped: number | null;
+  lineCoveragePercent: number | null;
+  reason: string | null;
+  outputTail: string | null;
 };
 
 export function listProjectScans(projectId: string) {
@@ -221,6 +237,8 @@ export function startScan(
     timeoutSeconds?: number;
     /** QODR-0167 — "Full" | "Incremental" | "Differential" (varsayılan Full). */
     scanMode?: ScanMode;
+    /** QODR-0173 — build/test doğrulaması (yalnızca Worker'da operatör etkinleştirdiyse çalışır). */
+    buildTestEnabled?: boolean;
     gitUrl?: string;
     gitRef?: string;
     gitCredentialId?: string;
@@ -233,6 +251,7 @@ export function startScan(
       enabledAnalyzers: input.enabledAnalyzers && input.enabledAnalyzers.length > 0 ? input.enabledAnalyzers : null,
       timeoutSeconds: input.timeoutSeconds ?? null,
       scanMode: input.scanMode ?? null,
+      buildTestEnabled: input.buildTestEnabled ?? false,
       gitUrl: input.gitUrl ?? null,
       gitRef: input.gitRef ?? null,
       gitCredentialId: input.gitCredentialId ?? null,
@@ -272,7 +291,15 @@ export type RiskScoreResponse = {
   // QODR-0171 — v6.1 RiskScore.scope_type / thresholds_json (gate'in hesaplandığı eşikler).
   scopeType: string;
   thresholdsJson: string | null;
+  // QODR-0173 — beş gate'in ayrı kararları, kategori skorları ve faktör kaynakları (eski kayıtlarda null).
+  gates: GateDecision[] | null;
+  categoryScores: Record<string, number> | null;
+  blastRadiusSource: string;
+  testCoverageRiskSource: string;
 };
+
+/** `result`: Pass | Warn | Block | NotEvaluated. */
+export type GateDecision = { gate: string; result: string; reason: string };
 
 export function getScanRiskScore(scanId: string) {
   return apiFetch<RiskScoreResponse>(`/api/scans/${scanId}/risk-score`);

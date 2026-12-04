@@ -62,4 +62,27 @@ public record ScanCompleted(
     string? FileHashesJson = null,
     IReadOnlyList<string>? SkippedFiles = null,
     string? CommitSha = null,
-    string? Branch = null);
+    string? Branch = null,
+    ScanSignals? Signals = null);
+
+/// <summary>QODR-0173 — risk/gate girdisi sinyaller: gerçek bağımlılık grafı (Blast Radius) ve build/test sonucu (Build/Test gate, Test Coverage Risk).</summary>
+public record ScanSignals(
+    IReadOnlyList<ProjectImpactMessage>? ProjectImpacts = null,
+    BuildTestMessage? BuildTest = null);
+
+/// <summary>`ProjectDir`: proje klasörünün mutlak yolu (bulguların FilePath'i ile aynı biçim); `Dependents`: onu kullanan (test olmayan) proje sayısı.</summary>
+public record ProjectImpactMessage(string ProjectDir, string ProjectName, int Dependents, int TotalProjects);
+
+/// <summary>`Outcome`: NotRun | Passed | BuildFailed | TestsFailed | TimedOut. `LineCoveragePercent` yalnızca kapsam raporu üretildiyse dolu.</summary>
+public record BuildTestMessage(
+    string Outcome,
+    int BuildErrors,
+    int BuildWarnings,
+    int? TestsTotal,
+    int? TestsPassed,
+    int? TestsFailed,
+    int? TestsSkipped,
+    double? LineCoveragePercent,
+    string? Reason,
+    string? OutputTail);
+

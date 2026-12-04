@@ -771,6 +771,9 @@ namespace Qodrion.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CategoryScoresJson")
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -779,6 +782,9 @@ namespace Qodrion.Api.Data.Migrations
 
                     b.Property<string>("GateResult")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("GatesJson")
                         .HasColumnType("text");
 
                     b.Property<int>("OverallScore")
@@ -818,6 +824,9 @@ namespace Qodrion.Api.Data.Migrations
 
                     b.Property<bool>("BuildTestEnabled")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("BuildTestResultJson")
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");

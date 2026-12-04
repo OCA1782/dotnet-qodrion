@@ -28,6 +28,7 @@ export function useStartScan(projectId: string) {
       enabledAnalyzers?: string[];
       timeoutSeconds?: number;
       scanMode?: ScanMode;
+      buildTestEnabled?: boolean;
       gitUrl?: string;
       gitRef?: string;
       gitCredentialId?: string;

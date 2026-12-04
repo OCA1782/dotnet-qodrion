@@ -62,7 +62,11 @@ public static class RiskEndpoints
                 activeOverride?.ExpiresAtUtc,
                 activeOverride?.Reason,
                 riskScore.ScopeType,
-                riskScore.ThresholdsJson));
+                riskScore.ThresholdsJson,
+                riskScore.GatesJson is null ? null : JsonSerializer.Deserialize<List<GateDecision>>(riskScore.GatesJson),
+                riskScore.CategoryScoresJson is null ? null : JsonSerializer.Deserialize<Dictionary<string, int>>(riskScore.CategoryScoresJson),
+                factors?.BlastRadiusSource ?? RiskSignalSources.FileProxy,
+                factors?.TestCoverageSource ?? RiskSignalSources.RuleProxy));
         }).RequireAuthorization();
 
         // QODR-0122 — v6.1 §4/§9/§15 "Break-Glass": yalnızca Approver rolü (v6.1 §4),

@@ -5,6 +5,7 @@
     "test-projects": ["Qodrion.Api.Tests.csproj"],
     "mutate": [
       "**/Risk/GateEvaluator.cs",
+      "**/Risk/GateMatrix.cs",
       "**/Risk/RiskScoreCalculator.cs",
       "**/Risk/LegacyObsolescenceIndexCalculator.cs",
       "**/Auth/JwtTokenService.cs",

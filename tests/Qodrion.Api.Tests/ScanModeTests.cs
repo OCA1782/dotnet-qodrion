@@ -204,7 +204,7 @@ public class ScanModeTests
     }
 
     [Fact]
-    public async Task StartScan_BuildTestEnabled_IsRejectedUntilTheEngineExists()
+    public async Task StartScan_BuildTestEnabled_IsAcceptedAndStored()
     {
         var dir = Directory.CreateTempSubdirectory("qodrion-http-bt-");
         try
@@ -214,8 +214,14 @@ public class ScanModeTests
 
             var response = await client.PostAsJsonAsync($"/api/projects/{projectId}/scans", new StartScanRequest(dir.FullName, BuildTestEnabled: true));
 
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Contains("QODR-0173", await response.Content.ReadAsStringAsync()); // sessiz yok sayma yok: neden ve ne zaman söylenir
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode); // QODR-0173: artık reddedilmez
+            var scan = await response.Content.ReadFromJsonAsync<ScanRunResponse>();
+            Assert.True(scan!.BuildTestEnabled);
+
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            Assert.True((await db.ScanRuns.SingleAsync()).BuildTestEnabled);
+            Assert.Contains(await db.OutboxMessages.ToListAsync(), m => m.Queue == RabbitMqOptions.ScanRequestedQueue); // Worker'a iletilmek üzere kuyruğa alındı
         }
         finally
         {

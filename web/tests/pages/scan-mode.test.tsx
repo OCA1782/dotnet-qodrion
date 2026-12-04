@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import NewScanPage from "@/app/(app)/projects/[id]/scan/new/page";
@@ -51,10 +51,29 @@ describe("New scan: tarama türü (QODR-0167)", () => {
     expect(differential.textContent).toMatch(/yalnızca yerel Git klasörü/);
   });
 
-  it("shows the Build/Test option as disabled until the engine exists (QODR-0173)", async () => {
-    setup();
-    renderWithClient(<NewScanPage params={asParams({ id: IDS.project })} />);
-    await waitFor(() => expect(screen.getByLabelText("Build/Test doğrulaması")).toBeDisabled());
+  it("QODR-0173: Build/Test is opt-in — unchecked by default, and sent as buildTestEnabled=true once checked", async () => {
+    const api = setup();
+    const { user } = renderWithClient(<NewScanPage params={asParams({ id: IDS.project })} />);
+    const checkbox = screen.getByLabelText("Build/Test doğrulaması");
+    expect(checkbox).toBeEnabled();
+    expect(checkbox).not.toBeChecked();
+    await user.type(screen.getByPlaceholderText(/OrnekProje/), "C:/src/app");
+
+    await user.click(checkbox);
+    await user.click(screen.getByRole("button", { name: /Scan'i Başlat|Başlat/ }));
+
+    await waitForCalls(api, "POST", "/scans");
+    expect(api.callsTo("POST", "/scans")[0].body).toMatchObject({ buildTestEnabled: true });
+  });
+
+  it("QODR-0173: sends buildTestEnabled=false when the option is left alone", async () => {
+    const api = setup();
+    const { user } = renderWithClient(<NewScanPage params={asParams({ id: IDS.project })} />);
+    await user.type(screen.getByPlaceholderText(/OrnekProje/), "C:/src/app");
+    await user.click(screen.getByRole("button", { name: /Scan'i Başlat|Başlat/ }));
+
+    await waitForCalls(api, "POST", "/scans");
+    expect(api.callsTo("POST", "/scans")[0].body).toMatchObject({ buildTestEnabled: false });
   });
 
   it("surfaces the server's validation message for a rejected mode", async () => {

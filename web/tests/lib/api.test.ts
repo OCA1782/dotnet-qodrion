@@ -109,6 +109,7 @@ describe("request bodies", () => {
       enabledAnalyzers: null,
       timeoutSeconds: null,
       scanMode: null,
+      buildTestEnabled: false,
       gitUrl: null,
       gitRef: null,
       gitCredentialId: null,
@@ -121,6 +122,7 @@ describe("request bodies", () => {
       enabledAnalyzers: ["A"],
       timeoutSeconds: 60,
       scanMode: "Differential",
+      buildTestEnabled: true,
       gitUrl: "https://x/y.git",
       gitRef: "main",
       gitCredentialId: "c1",
@@ -130,6 +132,7 @@ describe("request bodies", () => {
       enabledAnalyzers: ["A"],
       timeoutSeconds: 60,
       scanMode: "Differential",
+      buildTestEnabled: true,
       gitCredentialId: "c1",
     });
   });

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Qodrion.Worker.Analyzers;
+using Qodrion.Worker.BuildTest;
 using Qodrion.Worker.Git;
 using Qodrion.Worker.Messaging;
 
@@ -16,6 +17,11 @@ public static class WorkerServiceRegistration
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
         services.AddSingleton<IWindowsAgentBuildPublisher, RabbitMqWindowsAgentBuildPublisher>();
         services.AddSingleton<IGitCloneExecutor, GitCloneExecutor>();
+
+        // QODR-0173 — Build/Test motoru: taranan kodu ÇALIŞTIRIR; operatör opt-in'i olmadan (BuildTest:Enabled) hiçbir şey çalışmaz.
+        services.Configure<BuildTestOptions>(configuration.GetSection(BuildTestOptions.SectionName));
+        services.AddSingleton<IProcessExecutor, ProcessExecutor>();
+        services.AddSingleton<IBuildTestRunner, BuildTestRunner>();
 
         // QODR-0112 — opt-in canlı OSV.dev sorgusu (varsayılan kapalı, bkz. CveLookupOptions).
         services.Configure<CveLookupOptions>(configuration.GetSection(CveLookupOptions.SectionName));
