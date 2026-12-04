@@ -46,7 +46,7 @@ jobs:
           dotnet restore
           dotnet list package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
           if grep -q "has the following vulnerable packages" vulnerable.txt; then echo "Açık bulundu"; exit 1; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "20"
       - name: npm audit (web, üretim bağımlılıkları; high ve üstü)

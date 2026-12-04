@@ -99,7 +99,7 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "20"
       - name: Install dependencies
@@ -141,7 +141,7 @@ jobs:
           for _ in $(seq 1 90); do curl -fs "$E2E_API_URL/api/auth/status" >/dev/null && break; sleep 2; done
           for _ in $(seq 1 60); do curl -fs "$E2E_WEB_URL/login" >/dev/null && break; sleep 2; done
           curl -fs "$E2E_API_URL/api/auth/status"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "20"
       - name: Install Playwright
