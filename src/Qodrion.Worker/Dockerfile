@@ -16,7 +16,7 @@ RUN dotnet restore src/Qodrion.Worker/Qodrion.Worker.csproj
 COPY src/ src/
 RUN dotnet publish src/Qodrion.Worker/Qodrion.Worker.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/runtime:11.0 AS runtime
 WORKDIR /app
 
 # QODR-0112 — build stage'deki ile aynı opsiyonel kurumsal TLS proxy kok
