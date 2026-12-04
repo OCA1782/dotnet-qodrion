@@ -104,6 +104,8 @@ public class AiEndpointsTests
         var promptRun = await promptRunResponse.Content.ReadFromJsonAsync<PromptRunResponse>();
         Assert.Equal(PromptTemplateRegistry.ExplainFindingTemplateId, promptRun!.TemplateId);
         Assert.Equal("stub-v1", promptRun.Model);
+        Assert.Equal("stub-v1", completion.Model);
+        Assert.True(completion.IsStub); // QODR-0170: Stub sağlayıcı yanıtta açıkça işaretlenir (UI uyarı gösterir)
         Assert.True(promptRun.TokenCount > 0);
         Assert.False(string.IsNullOrWhiteSpace(promptRun.ContextHash));
         Assert.False(string.IsNullOrWhiteSpace(promptRun.ResponseHash));

@@ -25,6 +25,15 @@ public static class AiContextBuilder
 
         var riskScore = finding.ScanRun?.RiskScore;
 
+        // QODR-0170 — Worker'ın AST dilimi (FindingEvidence.RedactedSnippet): AI artık yalnızca metadata değil, bulgunun üyesinin kısa,
+        // satır numaralı dilimini görür. Savunma derinliği: Api'de bir kez daha redakte edilir.
+        var snippet = await db.FindingEvidences
+            .Where(e => e.FindingId == findingId && e.RedactedSnippet != null)
+            .OrderBy(e => e.CreatedAtUtc)
+            .Select(e => e.RedactedSnippet)
+            .FirstOrDefaultAsync(cancellationToken);
+        var snippetRedaction = snippet is not null ? RedactionMiddleware.Redact(snippet) : null;
+
         var context = new AiContext(
             finding.Id,
             finding.RuleId,
@@ -36,9 +45,13 @@ public static class AiContextBuilder
             hintRedaction?.Text,
             riskScore?.OverallScore,
             riskScore?.GateResult.ToString(),
-            finding.LifecycleStatus.ToString());
+            finding.LifecycleStatus.ToString(),
+            finding.LineStart,
+            finding.LineEnd,
+            snippetRedaction?.Text);
 
-        var redactionApplied = titleRedaction.RedactionApplied || (hintRedaction?.RedactionApplied ?? false);
+        var redactionApplied = titleRedaction.RedactionApplied || (hintRedaction?.RedactionApplied ?? false)
+            || (snippetRedaction?.RedactionApplied ?? false);
 
         return new AiContextResult(context, redactionApplied);
     }

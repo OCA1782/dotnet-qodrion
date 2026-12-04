@@ -66,7 +66,10 @@ public class AiProviderHttpTests
         var request = Assert.Single(requests);
         Assert.Contains("selam prompt", request.Body);
         Assert.Contains("claude-test", request.Body);
-        Assert.Equal("sk-test", request.Headers["x-api-key"].ToString());
+        // QODR-0170 — Anthropic SDK 13: API anahtarı artık `Authorization: Bearer` ile gönderilir (12.x'te `x-api-key` idi); yeni
+        // `anthropic-version` başlığı da SDK tarafından eklenir. Gerçek Anthropic ile doğrulama anahtar gerektirir (bkz. QODR-0170 belgesi).
+        Assert.Equal("Bearer sk-test", request.Headers.Authorization.ToString());
+        Assert.False(string.IsNullOrWhiteSpace(request.Headers["anthropic-version"].ToString()));
     }
 
     [Fact]

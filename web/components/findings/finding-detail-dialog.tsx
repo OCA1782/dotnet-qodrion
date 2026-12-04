@@ -21,6 +21,7 @@ import { SimpleMarkdown } from "@/components/ui/simple-markdown";
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
 import { RuleKnowledgePanel } from "@/components/findings/rule-knowledge-panel";
 import { canManageProjects, canReviewFindings, isAdmin, isApprover } from "@/lib/roles";
+import { AiProviderNotice } from "@/components/ai-provider-notice";
 import { useExplainFinding, useSuggestRemediation } from "@/lib/queries/use-ai";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useFinding, useUpdateFindingAssignee, useUpdateFindingStatus } from "@/lib/queries/use-findings";
@@ -347,6 +348,8 @@ function FindingAiActions({ findingId, canSuggestRemediation }: { findingId: str
   const explain = useExplainFinding();
   const suggest = useSuggestRemediation();
   const [explanation, setExplanation] = useState<string | null>(null);
+  const [explanationSource, setExplanationSource] = useState<{ model: string; isStub: boolean } | null>(null);
+  const [suggestionSource, setSuggestionSource] = useState<{ model: string; isStub: boolean } | null>(null);
   const [explainError, setExplainError] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [suggestError, setSuggestError] = useState<string | null>(null);
@@ -359,6 +362,7 @@ function FindingAiActions({ findingId, canSuggestRemediation }: { findingId: str
       return;
     }
     setExplanation(result.data?.text ?? null);
+    setExplanationSource(result.data ? { model: result.data.model, isStub: result.data.isStub } : null);
   }
 
   async function handleSuggest() {
@@ -369,6 +373,7 @@ function FindingAiActions({ findingId, canSuggestRemediation }: { findingId: str
       return;
     }
     setSuggestion(result.data?.text ?? null);
+    setSuggestionSource(result.data ? { model: result.data.model, isStub: result.data.isStub } : null);
   }
 
   return (
@@ -385,7 +390,7 @@ function FindingAiActions({ findingId, canSuggestRemediation }: { findingId: str
           <Sparkles className="size-3.5" />
           {explain.isPending ? "Açıklanıyor..." : "Açıkla (AI)"}
         </Button>
-        <InfoHint text="Bu bulgunun GÜNCEL durumunu açıklar: lifecycle status'ü (Open/InReview/AcceptedRisk vb.) ne anlama geliyor, bu bulgu taramanın Gate sonucuna (Pass/Warn/Block) ve risk skoruna nasıl katkıda bulunuyor, ve şimdi tek bir sonraki adım olarak ne yapmalısınız. Kural Bilgisi'ndeki genel açıklamayı tekrarlamaz. Yalnızca redakte edilmiş metadata gönderilir — gerçek kaynak kod hiçbir zaman AI'a gönderilmez." />
+        <InfoHint text="Bu bulgunun GÜNCEL durumunu açıklar: lifecycle status'ü (Open/InReview/AcceptedRisk vb.) ne anlama geliyor, bu bulgu taramanın Gate sonucuna (Pass/Warn/Block) ve risk skoruna nasıl katkıda bulunuyor, ve şimdi tek bir sonraki adım olarak ne yapmalısınız. Kural Bilgisi'ndeki genel açıklamayı tekrarlamaz. Yalnızca redakte edilmiş metadata ve bulgunun üyesinden alınmış KISA, redakte edilmiş (sırlar/kişisel veri maskeli) bir kod dilimi gönderilir — tüm dosya/depo asla gönderilmez; sır bulgularında kod dilimi hiç gönderilmez." />
         {canSuggestRemediation && (
           <>
             <Button size="sm" variant="outline" onClick={handleSuggest} disabled={suggest.isPending}>
@@ -409,6 +414,7 @@ function FindingAiActions({ findingId, canSuggestRemediation }: { findingId: str
             <Sparkles className="size-3.5" />
             AI Açıklaması
           </h4>
+          <AiProviderNotice model={explanationSource?.model} isStub={explanationSource?.isStub} />
           <SimpleMarkdown text={explanation} />
         </div>
       )}
@@ -425,6 +431,7 @@ function FindingAiActions({ findingId, canSuggestRemediation }: { findingId: str
             <Wrench className="size-3.5" />
             AI Remediation Önerisi
           </h4>
+          <AiProviderNotice model={suggestionSource?.model} isStub={suggestionSource?.isStub} />
           <SimpleMarkdown text={suggestion} />
         </div>
       )}

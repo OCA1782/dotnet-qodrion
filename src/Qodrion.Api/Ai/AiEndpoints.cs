@@ -44,7 +44,7 @@ public static class AiEndpoints
             var promptRun = await PersistPromptRunAsync(
                 db, tenantId, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
 
-            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
+            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString(), promptRun.Model, promptRun.Model == StubAiProvider.ModelName));
         }).RequireAuthorization();
 
         app.MapPost("/api/ai/suggest-remediation", async (
@@ -75,7 +75,7 @@ public static class AiEndpoints
             var promptRun = await PersistPromptRunAsync(
                 db, tenantId, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
 
-            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
+            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString(), promptRun.Model, promptRun.Model == StubAiProvider.ModelName));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         app.MapPost("/api/ai/generate-report-narrative", async (
@@ -124,7 +124,7 @@ public static class AiEndpoints
             var promptRun = await PersistPromptRunAsync(
                 db, tenantId, findingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
 
-            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
+            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString(), promptRun.Model, promptRun.Model == StubAiProvider.ModelName));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         // QODR-0078 — v6.1 bölüm 1.1 "Legacy modernization roadmap". Yalnızca
@@ -186,7 +186,7 @@ public static class AiEndpoints
             var promptRun = await PersistPromptRunAsync(
                 db, tenantId, legacyFindingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
 
-            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString()));
+            return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString(), promptRun.Model, promptRun.Model == StubAiProvider.ModelName));
         }).RequireAuthorization(Policies.AdminOrReviewer);
 
         // QODR-0091 — tekil GET/mark-review Sprint 6'dan beri var, ama hiçbir

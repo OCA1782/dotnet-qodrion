@@ -31,6 +31,20 @@ public static class PromptTemplateRegistry
     /// </summary>
     private const string Version3 = "3";
 
+    /// <summary>QODR-0170: prompt'a AST dilimi (redakte, satır numaralı kod parçası) eklendi; "kaynak kodu görmedin" kısıtı dilimle sınırlandı.</summary>
+    private const string Version4 = "4";
+
+    /// <summary>Dilim yoksa boş; varsa satır numaralı kod bloğu + AI'ya yalnızca bunu görebildiği talimatı.</summary>
+    private static string SnippetBlock(AiContext context) =>
+        string.IsNullOrWhiteSpace(context.RedactedSnippet)
+            ? "Code excerpt: (none — the source code was not provided)"
+            : $"""
+              Code excerpt (redacted, line-numbered; this is the ONLY code you can see — cite lines only from these numbers):
+              ```
+              {context.RedactedSnippet}
+              ```
+              """;
+
     public static PromptTemplateResult BuildExplainFindingPrompt(AiContext context)
     {
         var prompt = $"""
@@ -41,6 +55,7 @@ public static class PromptTemplateRegistry
             File: {context.FilePath}
             Title: {context.RedactedTitle}
             Lifecycle Status: {context.LifecycleStatus}
+            {SnippetBlock(context)}
             Scan Overall Risk Score: {context.OverallRiskScore?.ToString() ?? "(henüz hesaplanmadı)"}
             Scan Gate Result: {context.GateResult ?? "(henüz hesaplanmadı)"}
 
@@ -50,8 +65,9 @@ public static class PromptTemplateRegistry
             before/after code example for it — do NOT repeat that generic explanation or
             produce another generic code example. Instead, explain THIS SPECIFIC finding's
             current situation, grounded ONLY in the evidence above. You have NOT been given
-            the project's actual source code, only this metadata — never claim to quote or
-            describe the user's literal code.
+            the project's full source code, only this metadata and (if shown) the short excerpt —
+            never claim to quote or describe code outside it, and never cite a file, line or
+            RuleId that is not listed above.
 
             Respond in Markdown with exactly these two sections, in this order:
             ## Bu Bulgunun Güncel Durumu
@@ -64,7 +80,7 @@ public static class PromptTemplateRegistry
             başlatmak, riski kabul etmek) — not a generic code fix.
             """;
 
-        return new PromptTemplateResult(ExplainFindingTemplateId, Version3, prompt);
+        return new PromptTemplateResult(ExplainFindingTemplateId, Version4, prompt);
     }
 
     public static PromptTemplateResult BuildSuggestRemediationPrompt(AiContext context)
@@ -77,6 +93,7 @@ public static class PromptTemplateRegistry
             Title: {context.RedactedTitle}
             RemediationHint: {context.RedactedRemediationHint ?? "(none provided)"}
             Lifecycle Status: {context.LifecycleStatus}
+            {SnippetBlock(context)}
 
             You are a security/code-quality assistant integrated into Qodrion. The user is
             already shown a separate, static, rule-level reference panel ("Kural Bilgisi")
@@ -87,7 +104,8 @@ public static class PromptTemplateRegistry
             changes to authentication, payment, order, invoice, or transaction boundary
             logic, and do NOT propose merging to the main branch or auto-merging — any
             change must be reviewed and applied manually by the user. You have NOT been
-            given the project's actual source code, only this metadata.
+            given the project's full source code, only this metadata and (if shown) the short
+            excerpt; never cite a file, line or RuleId that is not listed above.
 
             Respond in Markdown with exactly these three sections, in this order:
             ## Bu Bulguya Özel Öneri
@@ -102,7 +120,7 @@ public static class PromptTemplateRegistry
             An impact note and a rollback note for this change.
             """;
 
-        return new PromptTemplateResult(SuggestRemediationTemplateId, Version3, prompt);
+        return new PromptTemplateResult(SuggestRemediationTemplateId, Version4, prompt);
     }
 
     public static PromptTemplateResult BuildGenerateReportNarrativePrompt(IReadOnlyList<AiContext> contexts)

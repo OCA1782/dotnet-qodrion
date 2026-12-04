@@ -15,7 +15,7 @@ public class PromptTemplateRegistryTests
         var result = PromptTemplateRegistry.BuildExplainFindingPrompt(Context);
 
         Assert.Equal(PromptTemplateRegistry.ExplainFindingTemplateId, result.TemplateId);
-        Assert.Equal("3", result.TemplateVersion);
+        Assert.Equal("4", result.TemplateVersion);
         Assert.Contains("QD-DOTNET-SEC-001", result.PromptText);
         Assert.Contains("Hardcoded secret detected.", result.PromptText);
     }

@@ -9,7 +9,11 @@ public record GenerateReportNarrativeRequest(Guid ScanRunId);
 
 public record GenerateModernizationRoadmapRequest(Guid ScanRunId);
 
-public record AiCompletionResponse(Guid PromptRunId, string Text, string Status);
+/// <summary>
+/// QODR-0170 — `Model` ve `IsStub`: yanıtı hangi sağlayıcının ürettiği açıkça belirtilir; `IsStub=true` ise metin GERÇEK bir yapay zekâ
+/// değil, deterministik bir yer tutucudur (UI bunu görünür biçimde uyarır).
+/// </summary>
+public record AiCompletionResponse(Guid PromptRunId, string Text, string Status, string Model = "", bool IsStub = false);
 
 public record PromptRunResponse(
     Guid Id,

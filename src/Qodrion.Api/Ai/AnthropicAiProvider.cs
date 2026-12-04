@@ -44,7 +44,8 @@ public class AnthropicAiProvider : IAiProvider
         var parameters = new MessageCreateParams
         {
             MaxTokens = 1024,
-            Messages = [new() { Role = Role.User, Content = prompt }],
+            // Anthropic SDK 13: MessageParam artık bir birleşim (union); kullanıcı mesajı UserMessageParam ile verilir.
+            Messages = [new UserMessageParam { Content = prompt }],
             Model = _model,
         };
 

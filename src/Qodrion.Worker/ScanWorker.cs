@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Qodrion.Worker.Analyzers;
 using Qodrion.Worker.BuildTest;
+using Qodrion.Worker.Evidence;
 using Qodrion.Worker.Git;
 using Qodrion.Worker.Messaging;
 using Qodrion.Worker.Orchestration;
@@ -163,7 +164,9 @@ public class ScanWorker(
                         var findings = result.Findings.Select(f => new ScanFindingMessage(
                             f.RuleId, f.Title, f.Category.ToString(), f.Severity.ToString(), f.Confidence.ToString(),
                             f.FilePath, f.LineStart, f.LineEnd, f.EvidenceType, f.EvidenceHash,
-                            f.AnalyzerName, f.AnalyzerVersion, f.RemediationHint)).ToList();
+                            f.AnalyzerName, f.AnalyzerVersion, f.RemediationHint,
+                            // QODR-0170 — AST dilimi (redakte, ≤500 karakter); sır bulgularında null. Klon silinmeden ÖNCE okunur.
+                            CodeSliceExtractor.Extract(f.FilePath, f.RuleId, f.LineStart, f.LineEnd))).ToList();
 
                         var completed = new ScanCompleted(
                             request.ScanRunId,

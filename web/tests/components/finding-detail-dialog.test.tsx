@@ -192,6 +192,27 @@ describe("FindingDetailDialog", () => {
     expect(await screen.findByText("Öneri üretilemedi (AI).")).toBeInTheDocument();
   });
 
+  it("QODR-0170: marks an AI answer from the Stub provider as a placeholder, not a real analysis", async () => {
+    const { user } = renderDialog("Reviewer", "Open", [
+      { method: "POST", path: "/api/ai/explain-finding", body: { promptRunId: IDS.promptRun, text: "Bu bulgu şu anlama gelir.", status: "Ok", model: "stub-v1", isStub: true } },
+    ]);
+    await user.click(await screen.findByRole("button", { name: /Açıkla/ }));
+
+    expect(await screen.findByText("Bu bulgu şu anlama gelir.")).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("gerçek bir yapay zekâ tarafından üretilmedi");
+  });
+
+  it("QODR-0170: shows the model name (and no warning) for a real provider answer", async () => {
+    const { user } = renderDialog("Reviewer", "Open", [
+      { method: "POST", path: "/api/ai/explain-finding", body: { promptRunId: IDS.promptRun, text: "Gerçek analiz.", status: "Ok", model: "claude-test", isStub: false } },
+    ]);
+    await user.click(await screen.findByRole("button", { name: /Açıkla/ }));
+
+    expect(await screen.findByText("Gerçek analiz.")).toBeInTheDocument();
+    expect(screen.getByText("Model: claude-test")).toBeInTheDocument();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
   it("lets only an Admin assign the finding and reports assignment failures", async () => {
     const reviewer = renderDialog("Reviewer");
     await screen.findByText("Hardcoded secret detected");

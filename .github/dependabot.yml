@@ -13,9 +13,6 @@ updates:
       # Hedef çatı .NET 10 LTS: Microsoft.* paketlerinin 11.x (bir sonraki sürüm hattı) majörleri bilinçli olarak alınmaz.
       - dependency-name: "Microsoft.*"
         update-types: ["version-update:semver-major"]
-      # Anthropic SDK 13: kırıcı API değişikliği (MessageParam); QODR-0170 (AI katmanı) içinde göç ettirilecek.
-      - dependency-name: "Anthropic"
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: "/web"
     schedule: { interval: weekly }

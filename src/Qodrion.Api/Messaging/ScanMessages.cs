@@ -28,8 +28,8 @@ public record ScanRequested(
     string? ScanMode = null, bool BuildTestEnabled = false);
 
 /// <summary>
-/// QODR-0171 — `RedactedSnippet`: analizörün sağlayabileceği KISA, redakte edilmiş bağlam (opsiyonel; API en çok
-/// `FindingEvidence.MaxRedactedSnippetLength` karaktere kırpar). Worker şimdilik doldurmaz (redaction QODR-0170).
+/// QODR-0171 — `RedactedSnippet`: Worker'ın AST dilimi (QODR-0170): bulgunun üyesi, satır numaralı, `SecretRedactor`'dan geçmiş
+/// KISA bağlam (API en çok `FindingEvidence.MaxRedactedSnippetLength` karaktere kırpar); sır bulgularında null.
 /// </summary>
 public record ScanFindingMessage(
     string RuleId,

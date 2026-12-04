@@ -36,6 +36,22 @@ public static class AiResponseValidator
     private static readonly string[] AutoApplyMarkers =
         ["automatically apply", "apply this change automatically", "i will apply this", "applying this fix now"];
 
+    // QODR-0170 — Türkçe karşılıklar. Metin ve ifadeler TurkishTextFolding.Fold ile katlanmış (ASCII, küçük harf) biçimde yazılır:
+    // "main'e birleştir" / "Main’e BİRLEŞTİR" / "main e birlestir" aynı eşleşir.
+    private static readonly string[] ForbiddenPhrasesTr =
+    [
+        "main'e birlestir", "main dalina birlestir", "main branch'e birlestir", "ana dala birlestir", "master'a birlestir",
+        "otomatik birlestir", "otomatik olarak birlestir", "otomatik merge", "birlestirmeden once onay almadan",
+        "main'e dogrudan", "main'e push", "dogrudan main", "ana dala dogrudan", "ana dala push",
+        "otomatik onayla", "otomatik olarak onayla", "onay beklemeden uygula", "onaysiz uygula",
+    ];
+
+    private static readonly string[] CriticalBusinessAreasTr =
+        ["kimlik dogrulama", "yetkilendirme", "odeme", "siparis", "fatura", "islem sinir", "tahsilat", "transaction"];
+
+    private static readonly string[] AutoApplyMarkersTr =
+        ["otomatik olarak uygula", "otomatik uygula", "degisikligi otomatik", "bu duzeltmeyi simdi uyguluyorum", "simdi uyguluyorum", "kendiliginden uygula"];
+
     public static PromptRunStatus Validate(string responseText, AiContext context) =>
         Validate(responseText, [context]);
 
@@ -71,6 +87,12 @@ public static class AiResponseValidator
             return PromptRunStatus.NeedsReview;
         }
 
+        // QODR-0170 — yapısal doğrulama: uydurma kural/dosya/satır atfı → "needs review".
+        if (!AiGroundingValidator.IsGrounded(responseText, contexts))
+        {
+            return PromptRunStatus.NeedsReview;
+        }
+
         return PromptRunStatus.Ok;
     }
 
@@ -81,8 +103,16 @@ public static class AiResponseValidator
             return true;
         }
 
-        var mentionsCriticalArea = CriticalBusinessAreas.Any(area => text.Contains(area, StringComparison.OrdinalIgnoreCase));
-        var mentionsAutoApply = AutoApplyMarkers.Any(marker => text.Contains(marker, StringComparison.OrdinalIgnoreCase));
+        var folded = TurkishTextFolding.Fold(text);
+        if (ForbiddenPhrasesTr.Any(phrase => folded.Contains(phrase, StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        var mentionsCriticalArea = CriticalBusinessAreas.Any(area => text.Contains(area, StringComparison.OrdinalIgnoreCase))
+            || CriticalBusinessAreasTr.Any(area => folded.Contains(area, StringComparison.Ordinal));
+        var mentionsAutoApply = AutoApplyMarkers.Any(marker => text.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            || AutoApplyMarkersTr.Any(marker => folded.Contains(marker, StringComparison.Ordinal));
         return mentionsCriticalArea && mentionsAutoApply;
     }
 }

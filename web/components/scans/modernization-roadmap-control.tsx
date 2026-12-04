@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { AiProviderNotice } from "@/components/ai-provider-notice";
 import { Button } from "@/components/ui/button";
 import { useGenerateModernizationRoadmap } from "@/lib/queries/use-ai";
 
@@ -16,6 +17,7 @@ export function ModernizationRoadmapControl({ scanId }: { scanId: string }) {
   const generateRoadmap = useGenerateModernizationRoadmap();
   const [roadmapText, setRoadmapText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<{ model: string; isStub: boolean } | null>(null);
 
   async function handleGenerate() {
     setError(null);
@@ -26,6 +28,7 @@ export function ModernizationRoadmapControl({ scanId }: { scanId: string }) {
       return;
     }
     setRoadmapText(result.data?.text ?? null);
+    setSource(result.data ? { model: result.data.model, isStub: result.data.isStub } : null);
   }
 
   return (
@@ -43,7 +46,10 @@ export function ModernizationRoadmapControl({ scanId }: { scanId: string }) {
       )}
 
       {roadmapText && (
-        <div className="rounded-md border bg-muted/30 p-3 text-sm whitespace-pre-wrap">{roadmapText}</div>
+        <div className="flex flex-col gap-2">
+          <AiProviderNotice model={source?.model} isStub={source?.isStub} />
+          <div className="rounded-md border bg-muted/30 p-3 text-sm whitespace-pre-wrap">{roadmapText}</div>
+        </div>
       )}
     </div>
   );

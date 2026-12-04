@@ -40,7 +40,8 @@ public record ScanFindingMessage(
     string? EvidenceHash,
     string AnalyzerName,
     string AnalyzerVersion,
-    string? RemediationHint);
+    string? RemediationHint,
+    string? RedactedSnippet = null);
 
 /// <summary>
 /// QODR-0117 — `FileHashesJson` (dosya yolu → SHA256 içerik hash'i,

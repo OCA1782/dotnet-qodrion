@@ -328,6 +328,9 @@ export type AiCompletionResponse = {
   promptRunId: string;
   text: string;
   status: string;
+  // QODR-0170 — yanıtı üreten sağlayıcı; isStub=true ise gerçek bir yapay zekâ DEĞİL, deterministik yer tutucu.
+  model: string;
+  isStub: boolean;
 };
 
 export function generateModernizationRoadmap(scanId: string) {
