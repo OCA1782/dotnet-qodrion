@@ -18,6 +18,7 @@ E2E_WEB_URL=http://localhost:3000 E2E_API_URL=http://localhost:8080 npx playwrig
 ```
 
 `E2E_PROJECT_PATH` (varsayılan `/host-projects/SampleApp`): Worker'ın gördüğü proje yolu.
+`E2E_FIXTURES_DIR` (varsayılan `e2e/fixtures`): compose'un `/host-projects` olarak bağladığı **host** klasörü; `03-differential-scan.spec.ts` buraya geçici bir Git deposu (`DiffApp`) yazar ve testten sonra siler (host'ta `git` gerekir).
 `fixtures/SampleApp` kasıtlı olarak sahte bir parola ve Dockerfile kusuru içerir (tarama bulgusu üretsin diye).
 
 Testler **sıralıdır** ve aynı kurulum üzerinde ilerler; veritabanı temiz değilse ilk test (kurulum) başarısız olur.

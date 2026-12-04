@@ -2215,6 +2215,8 @@
           "projectId",
           "status",
           "profile",
+          "scanMode",
+          "buildTestEnabled",
           "startedAtUtc",
           "finishedAtUtc",
           "scoreSummaryJson",
@@ -2235,6 +2237,12 @@
           },
           "profile": {
             "type": "string"
+          },
+          "scanMode": {
+            "type": "string"
+          },
+          "buildTestEnabled": {
+            "type": "boolean"
           },
           "startedAtUtc": {
             "type": [
@@ -2338,6 +2346,18 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "scanMode": {
+            "maxLength": 20,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "buildTestEnabled": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

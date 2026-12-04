@@ -62,6 +62,8 @@ export const scan = (over: Partial<ScanRunResponse> = {}): ScanRunResponse => ({
   projectId: IDS.project,
   status: "Completed",
   profile: "Full",
+  scanMode: "Full",
+  buildTestEnabled: false,
   startedAtUtc: NOW,
   finishedAtUtc: NOW,
   scoreSummaryJson: null,

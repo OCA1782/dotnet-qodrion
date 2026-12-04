@@ -8,6 +8,14 @@ updates:
     groups:
       microsoft:
         patterns: ["Microsoft.*", "Npgsql*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # Hedef çatı .NET 10 LTS: Microsoft.* paketlerinin 11.x (bir sonraki sürüm hattı) majörleri bilinçli olarak alınmaz.
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      # Anthropic SDK 13: kırıcı API değişikliği (MessageParam); QODR-0170 (AI katmanı) içinde göç ettirilecek.
+      - dependency-name: "Anthropic"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: "/web"
     schedule: { interval: weekly }
@@ -15,12 +23,31 @@ updates:
     groups:
       next-react:
         patterns: ["next", "react", "react-dom", "eslint-config-next"]
+    ignore:
+      # @types/node çalışma zamanı Node LTS sürümüyle (24) aynı hatta kalır; majör atlamaları bilinçli yapılır.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # @radix-ui/react-select 2.4.x jsdom'da sonsuz odak döngüsüne (Maximum call stack) yol açıyor (QODR-0167 bulgusu);
+      # düzelene kadar 2.3.7'de sabit.
+      - dependency-name: "@radix-ui/react-select"
+        versions: [">=2.4.0"]
   - package-ecosystem: npm
     directory: "/e2e"
     schedule: { interval: monthly }
   - package-ecosystem: docker
     directories: ["/src/Qodrion.Api", "/src/Qodrion.Worker", "/web"]
     schedule: { interval: weekly }
+    ignore:
+      # .NET çalışma zamanı/SDK imajlarının majörü hedef çatıyla (net10.0, LTS) birlikte değişir; 11.x imajı net10 uygulamasını çalıştırmaz.
+      - dependency-name: "dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet/aspnet"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "dotnet/runtime"
+        update-types: ["version-update:semver-major"]
+      # Node: yalnızca LTS hatları (şu an 24); Current sürümleri (25/26...) otomatik alınmaz.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule: { interval: monthly }

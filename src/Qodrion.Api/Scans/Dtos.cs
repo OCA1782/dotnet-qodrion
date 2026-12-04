@@ -20,7 +20,8 @@ namespace Qodrion.Api.Scans;
 /// </summary>
 public record StartScanRequest(
     [property: StringLength(1000)] string? Path, IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null, bool IncrementalScan = false,
-    [property: StringLength(2000)] string? GitUrl = null, [property: StringLength(255)] string? GitRef = null, Guid? GitCredentialId = null);
+    [property: StringLength(2000)] string? GitUrl = null, [property: StringLength(255)] string? GitRef = null, Guid? GitCredentialId = null,
+    [property: StringLength(20)] string? ScanMode = null, bool BuildTestEnabled = false);
 
 /// <summary>
 /// QODR-0115 — Worker'ın `ScanOrchestrator.DefaultAnalyzers`'ının isimleriyle
@@ -49,6 +50,8 @@ public record ScanRunResponse(
     Guid ProjectId,
     string Status,
     string Profile,
+    string ScanMode,
+    bool BuildTestEnabled,
     DateTime? StartedAtUtc,
     DateTime? FinishedAtUtc,
     string? ScoreSummaryJson,

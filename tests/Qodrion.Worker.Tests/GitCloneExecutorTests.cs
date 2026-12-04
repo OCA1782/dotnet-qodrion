@@ -86,16 +86,46 @@ public class GitCloneExecutorTests
     [Fact]
     public async Task CloneAsync_UnknownRepo_ThrowsGitCloneExceptionAndRemovesTempDirectory()
     {
-        var logger = new CapturingLogger<GitCloneExecutor>();
-        var missing = Path.Combine(Path.GetTempPath(), "qodrion-yok-" + Guid.NewGuid());
-        var before = Directory.GetDirectories(Path.GetTempPath(), "qodrion-scan-*").Length;
+        // QODR-0167 — ESKİ HATA: sistem temp'indeki `qodrion-scan-*` dizinleri önce/sonra SAYILIYORDU; aynı anda koşan başka
+        // testler (veya başka süreçler) aynı kalıpla dizin oluşturunca sayı kayıyor ve test rastgele düşüyordu
+        // (GitHub CI'da yakalandı: Expected 0, Actual 1). Artık bu teste özel, yalıtılmış bir temp kökü kullanılır.
+        var isolatedRoot = Directory.CreateTempSubdirectory("qodrion-test-root-").FullName;
+        try
+        {
+            var logger = new CapturingLogger<GitCloneExecutor>();
+            var missing = Path.Combine(Path.GetTempPath(), "qodrion-yok-" + Guid.NewGuid());
 
-        var ex = await Assert.ThrowsAsync<GitCloneException>(() =>
-            CreateExecutor(logger).CloneAsync($"file://{missing}", null, TimeSpan.FromSeconds(60), CancellationToken.None));
+            var ex = await Assert.ThrowsAsync<GitCloneException>(() =>
+                new GitCloneExecutor(logger, isolatedRoot).CloneAsync($"file://{missing}", null, TimeSpan.FromSeconds(60), CancellationToken.None));
 
-        Assert.Contains("git clone başarısız oldu", ex.Message);
-        Assert.True(logger.Contains(LogLevel.Warning, "başarısız"));
-        Assert.Equal(before, Directory.GetDirectories(Path.GetTempPath(), "qodrion-scan-*").Length);
+            Assert.Contains("git clone başarısız oldu", ex.Message);
+            Assert.True(logger.Contains(LogLevel.Warning, "başarısız"));
+            Assert.Empty(Directory.GetDirectories(isolatedRoot)); // başarısız klonun geçici dizini silinmiş olmalı
+        }
+        finally
+        {
+            Directory.Delete(isolatedRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CloneAsync_WithAnIsolatedTempRoot_ClonesInsideThatRoot()
+    {
+        var isolatedRoot = Directory.CreateTempSubdirectory("qodrion-test-root-").FullName;
+        var repo = CreateLocalRepo();
+        try
+        {
+            var clone = await new GitCloneExecutor(new CapturingLogger<GitCloneExecutor>(), isolatedRoot)
+                .CloneAsync($"file://{repo}", null, TimeSpan.FromSeconds(60), CancellationToken.None);
+
+            Assert.StartsWith(isolatedRoot, clone);
+            Assert.True(File.Exists(Path.Combine(clone, "Sample.csproj")));
+        }
+        finally
+        {
+            Directory.Delete(repo, recursive: true);
+            Directory.Delete(isolatedRoot, recursive: true);
+        }
     }
 
     [Fact]
@@ -188,3 +218,10 @@ public class GitCloneExecutorTests
         }
     }
 }
+
+/// <summary>
+/// QODR-0167 — bu koleksiyonun testleri SÜREÇ GENELİNDEKİ `PATH` ortam değişkenini değiştirir (sahte `git` betiği).
+/// Aynı anda `git` çalıştıran başka testler sahte betiği görüp rastgele düşerdi; bu yüzden paralel çalışmaz.
+/// </summary>
+[CollectionDefinition("GitCloneExecutor", DisableParallelization = true)]
+public sealed class GitCloneExecutorCollection;

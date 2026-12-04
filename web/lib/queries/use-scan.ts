@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { cancelScan, getAvailableAnalyzers, getScan, startScan } from "@/lib/api";
+import { cancelScan, getAvailableAnalyzers, getScan, startScan, type ScanMode } from "@/lib/api";
 
 const TERMINAL_STATUSES = new Set(["Completed", "PartialCompleted", "Failed", "Cancelled"]);
 
@@ -27,7 +27,7 @@ export function useStartScan(projectId: string) {
       path?: string;
       enabledAnalyzers?: string[];
       timeoutSeconds?: number;
-      incrementalScan?: boolean;
+      scanMode?: ScanMode;
       gitUrl?: string;
       gitRef?: string;
       gitCredentialId?: string;

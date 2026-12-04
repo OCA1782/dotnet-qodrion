@@ -72,3 +72,10 @@ public class MigrationOnStartupTests
         }
     }
 }
+
+/// <summary>
+/// QODR-0167 — bu koleksiyon SÜREÇ GENELİNDEKİ `ConnectionStrings__Postgres` ortam değişkenini değiştirir; aynı anda host
+/// kuran başka testler yanlış bağlantı dizesini okuyabilirdi. Paralel çalışmaz.
+/// </summary>
+[CollectionDefinition("PostgresMigration", DisableParallelization = true)]
+public sealed class PostgresMigrationCollection;

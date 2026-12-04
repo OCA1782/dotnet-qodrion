@@ -93,7 +93,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
               <TableHeader>
                 <TableRow>
                   <TableHead>Başlatıldı</TableHead>
-                  <TableHead>Profil</TableHead>
+                  <TableHead>Tarama türü</TableHead>
                   <TableHead>
                     <span className="inline-flex items-center gap-1">
                       Durum
@@ -110,7 +110,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                         {new Date(scan.createdAtUtc).toLocaleString("tr-TR")}
                       </Link>
                     </TableCell>
-                    <TableCell>{scan.profile}</TableCell>
+                    <TableCell>{scan.scanMode}</TableCell>
                     <TableCell>
                       <ScanStatusBadge scanId={scan.id} status={scan.status} />
                     </TableCell>

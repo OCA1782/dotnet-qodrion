@@ -1,6 +1,6 @@
 # Not: build context repo kokudur (bkz. docker-compose.yml), yollar buna gore.
 
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 WORKDIR /app
 
 # Opsiyonel kurumsal TLS proxy kok sertifikasi (bkz. infra/certs/README.md).
@@ -21,7 +21,7 @@ RUN sed -i 's/https:/http:/' /etc/apk/repositories \
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY web/ .
@@ -33,7 +33,7 @@ ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 RUN npm run build
 
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/public ./public

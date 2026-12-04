@@ -113,12 +113,34 @@ public static class ScanEndpoints
                 return Results.BadRequest(new { message = "TimeoutSeconds 10-3600 aralığında olmalıdır." });
             }
 
+            // QODR-0167 — scanMode (v6.1 §6/§11): Full | Incremental | Differential. Eski `IncrementalScan=true` bayrağı
+            // geriye dönük uyumlu: scanMode verilmemişse Incremental sayılır.
+            var modeResult = ResolveScanMode(request, hasGitUrl, resolvedLocalPath);
+            if (modeResult.Error is not null)
+            {
+                return Results.BadRequest(new { message = modeResult.Error });
+            }
+
+            var scanMode = modeResult.Mode;
+
+            // buildTestEnabled API alanı v6.1'de var; build/test MOTORU (ve Build/Test→Block gate'i) QODR-0173'te. O zamana dek
+            // true kabul edilmez: sessizce yok sayılan bir seçenek, doğrulama yapıldığı yanılgısı yaratırdı.
+            if (request.BuildTestEnabled)
+            {
+                return Results.BadRequest(new
+                {
+                    message = "Build/Test doğrulaması henüz desteklenmiyor (QODR-0173). buildTestEnabled=false olarak gönderin.",
+                });
+            }
+
             var scanRun = new ScanRun
             {
                 Id = Guid.NewGuid(),
                 ProjectId = project.Id,
                 Status = ScanStatus.Queued,
                 Profile = "Full",
+                Mode = scanMode,
+                BuildTestEnabled = false,
             };
 
             db.ScanRuns.Add(scanRun);
@@ -133,7 +155,7 @@ public static class ScanEndpoints
             // (ilk scan) `previousFileHashes` null kalır ve Worker sessizce
             // tam taramaya düşer (fail-open).
             IReadOnlyDictionary<string, string>? previousFileHashes = null;
-            if (request.IncrementalScan)
+            if (scanMode == ScanMode.Incremental)
             {
                 var previousScan = await db.ScanRuns
                     .Where(s => s.ProjectId == project.Id && s.Id != scanRun.Id && s.FileHashesJson != null)
@@ -148,7 +170,7 @@ public static class ScanEndpoints
             // Gerçek path/GitUrl yalnızca burada, kuyruk mesajında taşınır; DB'ye asla yazılmaz.
             await publisher.PublishAsync(new ScanRequested(
                 scanRun.Id, project.Id, resolvedLocalPath ?? "", ignoreRules, request.EnabledAnalyzers, request.TimeoutSeconds,
-                previousFileHashes, authenticatedGitUrl, request.GitRef));
+                previousFileHashes, authenticatedGitUrl, request.GitRef, scanMode.ToString(), BuildTestEnabled: false));
 
             return Results.Created($"/api/scans/{scanRun.Id}", ToResponse(scanRun));
         }).RequireAuthorization(Policies.AdminOrReviewer);
@@ -230,11 +252,62 @@ public static class ScanEndpoints
         }).RequireAuthorization();
     }
 
+    /// <summary>QODR-0167 — tarama kapsamını çözer ve doğrular (saf fonksiyon; testlenebilir).</summary>
+    public static (ScanMode Mode, string? Error) ResolveScanMode(StartScanRequest request, bool hasGitUrl, string? resolvedLocalPath)
+    {
+        ScanMode mode;
+        if (string.IsNullOrWhiteSpace(request.ScanMode))
+        {
+            mode = request.IncrementalScan ? ScanMode.Incremental : ScanMode.Full;
+        }
+        else if (!Enum.TryParse(request.ScanMode, ignoreCase: true, out mode) || !Enum.IsDefined(mode))
+        {
+            return (ScanMode.Full, "ScanMode Full, Incremental veya Differential olmalıdır (iki commit arası fark Faz 2, uzak PR analizi Faz 3'tür).");
+        }
+        else if (request.IncrementalScan && mode != ScanMode.Incremental)
+        {
+            return (ScanMode.Full, "IncrementalScan=true ile ScanMode çelişiyor; yalnızca ScanMode kullanın.");
+        }
+
+        if (mode == ScanMode.Differential)
+        {
+            if (hasGitUrl)
+            {
+                return (mode, "Differential tarama yalnızca yerel Git çalışma kopyası için desteklenir (working copy ↔ HEAD); uzak Git URL'siyle başlatılan taramada kullanılamaz.");
+            }
+
+            // v6.1: "Git yoksa pasif". Proje klasörü bir Git çalışma kopyasının içinde olmalı (kökü veya alt klasörü — monorepo);
+            // `.git` klasör (normal repo) ya da dosya (worktree/submodule) olabilir.
+            if (resolvedLocalPath is null || !IsInsideGitWorkingCopy(resolvedLocalPath))
+            {
+                return (mode, "Differential tarama için proje yolu bir Git çalışma kopyasının içinde olmalıdır (.git bulunamadı).");
+            }
+        }
+
+        return (mode, null);
+    }
+
+    private static bool IsInsideGitWorkingCopy(string path)
+    {
+        for (var dir = new DirectoryInfo(path); dir is not null; dir = dir.Parent)
+        {
+            var git = System.IO.Path.Combine(dir.FullName, ".git");
+            if (Directory.Exists(git) || File.Exists(git))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static ScanRunResponse ToResponse(ScanRun scanRun) => new(
         scanRun.Id,
         scanRun.ProjectId,
         scanRun.Status.ToString(),
         scanRun.Profile,
+        scanRun.Mode.ToString(),
+        scanRun.BuildTestEnabled,
         scanRun.StartedAtUtc,
         scanRun.FinishedAtUtc,
         scanRun.ScoreSummaryJson,

@@ -252,6 +252,29 @@ public class ScanWorker(
     {
         var effectiveAnalyzers = FilterAnalyzers(analyzers, request.EnabledAnalyzers);
 
+        // QODR-0167 — Differential Scan Lite: Git working copy ↔ HEAD. Yalnızca değişen/izlenmeyen dosyalar file-local analyzer'lardan
+        // geçer; proje-geneli analyzer'lar (CI/CD, test keşfi…) ChangedFiles'tan etkilenmez ve tam çalışır ("ilişkili kurallar").
+        // Differential tarama dosya-hash REFERANS NOKTASI olmaz (FileHashes=null): tam taranmamış dosyaları "taranmış" gösterip
+        // sonraki Incremental taramayı yanıltmasın. Git yoksa/depo değilse Failed (sessiz Full'a düşülmez).
+        var isDifferential = string.Equals(request.ScanMode, "Differential", StringComparison.OrdinalIgnoreCase);
+        if (isDifferential)
+        {
+            HashSet<string> differentialChanged;
+            try
+            {
+                var relative = await GitWorkingCopyDiff.GetChangedRelativePathsAsync(request.Path, TimeSpan.FromSeconds(60), stoppingToken);
+                differentialChanged = GitWorkingCopyDiff.ResolveChangedFiles(request.Path, request.IgnoreRules, relative);
+            }
+            catch (GitDiffException ex)
+            {
+                return new ScanExecutionResult(new ScanOrchestrationResult(false, ex.Message, null, [], []), FileHashes: null, SkippedFiles: []);
+            }
+
+            var differentialResult = await ScanOrchestrator.RunAsync(
+                request.Path, request.IgnoreRules, FilterAnalyzers(analyzers, request.EnabledAnalyzers), differentialChanged, stoppingToken);
+            return new ScanExecutionResult(differentialResult, FileHashes: null, SkippedFiles: []);
+        }
+
         var currentFileHashes = FileHashCalculator.Compute(request.Path, request.IgnoreRules);
         HashSet<string>? changedFiles = request.PreviousFileHashes is { Count: > 0 } previousHashes
             ? FileHashCalculator.DiffChanged(currentFileHashes, previousHashes)

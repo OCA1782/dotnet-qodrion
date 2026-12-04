@@ -97,6 +97,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options, ICurre
             entity.HasKey(s => s.Id);
             entity.Property(s => s.Status).HasConversion<string>();
             entity.Property(s => s.Profile).IsRequired().HasMaxLength(50);
+            entity.Property(s => s.Mode).HasConversion<string>().HasMaxLength(20).HasDefaultValue(ScanMode.Full);
             entity
                 .HasOne(s => s.Project)
                 .WithMany(p => p.ScanRuns)

@@ -54,7 +54,10 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 10 * 1024 * 1024); // policy YAML içe aktarımı dahil makul üst sınır
 
 builder.Services.AddDbContext<QodrionDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Postgres")));
+    options.UseNpgsql(builder.Configuration.GetConnectionString("Postgres"))
+        // QODR-0161 — tenant global filtresi hem Project hem onun bağlı olduğu varlıklarda aynı kapsamla uygulanır;
+        // "gerekli ilişkinin filtrelenmesi" uyarısı (10622) bu tasarımda bilinçli/beklenen, log gürültüsü olmasın.
+        .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)));
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 builder.Services.AddSingleton<JwtTokenService>();

@@ -106,7 +106,7 @@ describe("mutation hooks call the right endpoint", () => {
     ["useGenerateReportNarrative", () => runMutation(useGenerateReportNarrative, IDS.scan), "POST", "/api/ai/generate-report-narrative"],
     ["useFlagPromptRunForReview", () => runMutation(useFlagPromptRunForReview, IDS.promptRun), "POST", `/api/ai/prompt-runs/${IDS.promptRun}/mark-review`],
     ["useResolvePromptRunReview", () => runMutation(useResolvePromptRunReview, { id: IDS.promptRun, note: "n" }), "POST", `/api/ai/prompt-runs/${IDS.promptRun}/resolve-review`],
-    ["useStartScan", () => runMutation(() => useStartScan(IDS.project), { incrementalScan: true }), "POST", `/api/projects/${IDS.project}/scans`],
+    ["useStartScan", () => runMutation(() => useStartScan(IDS.project), { scanMode: "Incremental" }), "POST", `/api/projects/${IDS.project}/scans`],
     ["useCancelScan", () => runMutation(() => useCancelScan(IDS.scan), undefined), "POST", `/api/scans/${IDS.scan}/cancel`],
     ["useCreateReport", () => runMutation(() => useCreateReport(IDS.scan), "Pdf"), "POST", "/api/reports"],
     ["useRetryReport", () => runMutation(() => useRetryReport(IDS.scan), IDS.report), "POST", `/api/reports/${IDS.report}/retry`],

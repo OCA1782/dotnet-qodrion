@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGitCredentials } from "@/lib/queries/use-git-credentials";
+import type { ScanMode } from "@/lib/api";
 import { useAvailableAnalyzers, useStartScan } from "@/lib/queries/use-scan";
 
 const NO_CREDENTIAL = "none";
@@ -29,7 +30,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
   const [gitCredentialId, setGitCredentialId] = useState(NO_CREDENTIAL);
   const [selectedAnalyzers, setSelectedAnalyzers] = useState<string[]>([]);
   const [timeoutSeconds, setTimeoutSeconds] = useState("");
-  const [incrementalScan, setIncrementalScan] = useState(false);
+  const [scanMode, setScanMode] = useState<ScanMode>("Full");
   const [error, setError] = useState<string | null>(null);
   const startScan = useStartScan(id);
   const availableAnalyzers = useAvailableAnalyzers();
@@ -55,7 +56,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
           }),
       enabledAnalyzers: selectedAnalyzers.length > 0 ? selectedAnalyzers : undefined,
       timeoutSeconds: parsedTimeout,
-      incrementalScan,
+      scanMode,
     });
 
     if (result.status === 401) {
@@ -177,11 +178,41 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
               />
             </label>
 
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={incrementalScan} onCheckedChange={(checked) => setIncrementalScan(checked === true)} />
+            <div className="flex flex-col gap-1 text-sm">
               <span className="inline-flex items-center gap-1">
-                Incremental (değişmemiş dosyaları atla, varsa önceki taramaya göre)
-                <InfoHint text="Yalnızca bu projenin daha önce tamamlanmış bir taraması varsa ve yalnızca değişen dosyaları yeniden analiz etmek isterseniz işaretleyin — daha hızlı sonuç verir. İlk taramada (referans yoksa) bu seçenek otomatik olarak tam taramaya döner." />
+                Tarama türü
+                <InfoHint text="Full: seçilen klasörün/Git working copy'nin tamamı (varsayılan). Incremental: daha önce tamamlanmış bir tarama varsa yalnızca değişen dosyalar yeniden analiz edilir (referans yoksa tam taramaya döner). Differential (Lite): Git çalışma kopyası ile HEAD arasındaki fark — yalnızca değişen ve yeni (izlenmeyen) dosyalar taranır; sonuç yalnızca değişen kod alanını kapsar. Differential yalnızca yerel Git klasörü için kullanılabilir." />
+              </span>
+              <Select value={scanMode} onValueChange={(value) => setScanMode(value as ScanMode)}>
+                <SelectTrigger className="w-full" aria-label="Tarama türü">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Full">Full — tüm klasör (varsayılan)</SelectItem>
+                  <SelectItem value="Incremental">Incremental — değişmemiş dosyaları atla</SelectItem>
+                  <SelectItem value="Differential" disabled={sourceMode === "git"}>
+                    Differential Lite — çalışma kopyası ↔ HEAD{sourceMode === "git" ? " (yalnızca yerel Git klasörü)" : ""}
+                  </SelectItem>
+                  <SelectItem value="commit-diff" disabled>
+                    İki commit arası fark (Faz 2 — yol haritası)
+                  </SelectItem>
+                  <SelectItem value="remote-pr" disabled>
+                    Uzak PR analizi (Faz 3 — yol haritası)
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              {scanMode === "Differential" && (
+                <span className="text-muted-foreground text-xs">
+                  Not: Differential tarama yalnızca değişen kod alanını kapsar; tüm proje için Full tarama kullanın.
+                </span>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox checked={false} disabled aria-label="Build/Test doğrulaması" />
+              <span className="inline-flex items-center gap-1">
+                Build/Test doğrulaması (yakında)
+                <InfoHint text="Build/Test sonucuna göre Block kararı veren doğrulama motoru henüz yok (QODR-0173); bu seçenek o zaman etkinleşecek." />
               </span>
             </label>
 
@@ -192,7 +223,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
             )}
 
             <Button type="submit" disabled={startScan.isPending}>
-              {startScan.isPending ? "Başlatılıyor..." : "Full Scan Başlat"}
+              {startScan.isPending ? "Başlatılıyor..." : `${scanMode} Scan Başlat`}
             </Button>
           </form>
         </CardContent>

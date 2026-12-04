@@ -34,6 +34,8 @@ export const scanRunResponseSchema = z.object({
   projectId: z.string(),
   status: z.string(),
   profile: z.string(),
+  scanMode: z.string(),
+  buildTestEnabled: z.boolean(),
   startedAtUtc: z.string().nullable(),
   finishedAtUtc: z.string().nullable(),
   scoreSummaryJson: z.string().nullable(),

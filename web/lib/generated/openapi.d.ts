@@ -2504,6 +2504,8 @@ export interface components {
             projectId: string;
             status: string;
             profile: string;
+            scanMode: string;
+            buildTestEnabled: boolean;
             /** Format: date-time */
             startedAtUtc: null | string;
             /** Format: date-time */
@@ -2528,6 +2530,9 @@ export interface components {
             gitRef?: null | string;
             /** Format: uuid */
             gitCredentialId?: null | string;
+            scanMode?: null | string;
+            /** @default false */
+            buildTestEnabled: boolean;
         };
         SuggestRemediationRequest: {
             /** Format: uuid */

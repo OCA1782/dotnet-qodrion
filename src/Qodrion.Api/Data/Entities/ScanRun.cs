@@ -11,6 +11,12 @@ public class ScanRun
     /// <summary>MVP'de yalnızca "Full" desteklenir (bkz. QODR-0025).</summary>
     public string Profile { get; set; } = "Full";
 
+    /// <summary>QODR-0167 — tarama kapsamı (Full/Incremental/Differential).</summary>
+    public ScanMode Mode { get; set; } = ScanMode.Full;
+
+    /// <summary>QODR-0167 — build/test doğrulaması istendi mi (v6.1 API alanı). Motor QODR-0173'te; o zamana dek true kabul edilmez.</summary>
+    public bool BuildTestEnabled { get; set; }
+
     public DateTime? StartedAtUtc { get; set; }
     public DateTime? FinishedAtUtc { get; set; }
 

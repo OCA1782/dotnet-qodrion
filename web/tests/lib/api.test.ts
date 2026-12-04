@@ -108,7 +108,7 @@ describe("request bodies", () => {
       path: null,
       enabledAnalyzers: null,
       timeoutSeconds: null,
-      incrementalScan: false,
+      scanMode: null,
       gitUrl: null,
       gitRef: null,
       gitCredentialId: null,
@@ -120,7 +120,7 @@ describe("request bodies", () => {
       path: "/p",
       enabledAnalyzers: ["A"],
       timeoutSeconds: 60,
-      incrementalScan: true,
+      scanMode: "Differential",
       gitUrl: "https://x/y.git",
       gitRef: "main",
       gitCredentialId: "c1",
@@ -129,7 +129,7 @@ describe("request bodies", () => {
       path: "/p",
       enabledAnalyzers: ["A"],
       timeoutSeconds: 60,
-      incrementalScan: true,
+      scanMode: "Differential",
       gitCredentialId: "c1",
     });
   });

@@ -22,11 +22,22 @@ public interface IGitCloneExecutor
 /// durumunda stderr `GitUrlRedactor.Redact` ile temizlendikten SONRA
 /// exception'a konur — authenticatedUrl/token hiçbir zaman loglanmaz.
 /// </summary>
-public class GitCloneExecutor(ILogger<GitCloneExecutor> logger) : IGitCloneExecutor
+public class GitCloneExecutor(ILogger<GitCloneExecutor> logger, string? tempRoot = null) : IGitCloneExecutor
 {
     public async Task<string> CloneAsync(string authenticatedUrl, string? gitRef, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        var tempDir = Directory.CreateTempSubdirectory("qodrion-scan-").FullName;
+        // QODR-0167 — geçici klon kökü enjekte edilebilir (varsayılan: sistem temp). Testler kendi kökünü verir; böylece
+        // paylaşılan temp klasörünü sayan/temizleyen paralel testler birbirini bozmaz (flake kök nedeni).
+        string tempDir;
+        if (string.IsNullOrWhiteSpace(tempRoot))
+        {
+            tempDir = Directory.CreateTempSubdirectory("qodrion-scan-").FullName;
+        }
+        else
+        {
+            Directory.CreateDirectory(tempRoot);
+            tempDir = Directory.CreateDirectory(Path.Combine(tempRoot, "qodrion-scan-" + Guid.NewGuid().ToString("N"))).FullName;
+        }
 
         var startInfo = new ProcessStartInfo("git")
         {

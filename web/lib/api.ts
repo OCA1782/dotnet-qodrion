@@ -181,11 +181,16 @@ export function updateProjectStatus(id: string, status: string) {
   });
 }
 
+/** QODR-0167 — v6.1 §6 tarama türleri. Commit A–B farkı Faz 2, uzak PR analizi Faz 3 (roadmap; arayüzde pasif). */
+export type ScanMode = "Full" | "Incremental" | "Differential";
+
 export type ScanRunResponse = {
   id: string;
   projectId: string;
   status: string;
   profile: string;
+  scanMode: string;
+  buildTestEnabled: boolean;
   startedAtUtc: string | null;
   finishedAtUtc: string | null;
   scoreSummaryJson: string | null;
@@ -211,7 +216,8 @@ export function startScan(
     path?: string;
     enabledAnalyzers?: string[];
     timeoutSeconds?: number;
-    incrementalScan?: boolean;
+    /** QODR-0167 — "Full" | "Incremental" | "Differential" (varsayılan Full). */
+    scanMode?: ScanMode;
     gitUrl?: string;
     gitRef?: string;
     gitCredentialId?: string;
@@ -223,7 +229,7 @@ export function startScan(
       path: input.path ?? null,
       enabledAnalyzers: input.enabledAnalyzers && input.enabledAnalyzers.length > 0 ? input.enabledAnalyzers : null,
       timeoutSeconds: input.timeoutSeconds ?? null,
-      incrementalScan: input.incrementalScan ?? false,
+      scanMode: input.scanMode ?? null,
       gitUrl: input.gitUrl ?? null,
       gitRef: input.gitRef ?? null,
       gitCredentialId: input.gitCredentialId ?? null,

@@ -24,7 +24,8 @@ public record ScanRequested(
     Guid ScanRunId, Guid ProjectId, string Path, string[] IgnoreRules,
     IReadOnlyList<string>? EnabledAnalyzers = null, int? TimeoutSeconds = null,
     IReadOnlyDictionary<string, string>? PreviousFileHashes = null,
-    string? GitUrl = null, string? GitRef = null);
+    string? GitUrl = null, string? GitRef = null,
+    string? ScanMode = null, bool BuildTestEnabled = false);
 
 public record ScanFindingMessage(
     string RuleId,
