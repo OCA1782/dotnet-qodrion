@@ -189,6 +189,7 @@ builder.Services.AddHostedService<ProjectFingerprintResultConsumer>();
 builder.Services.AddHostedService<ScanResultConsumer>();
 builder.Services.AddHostedService<SuppressionExpiryJob>();
 // QODR-0161 — takılı iş bekçisi.
+builder.Services.Configure<RetentionOptions>(builder.Configuration.GetSection(RetentionOptions.SectionName)); // QODR-0166
 builder.Services.Configure<ReconcilerOptions>(builder.Configuration.GetSection(ReconcilerOptions.SectionName));
 builder.Services.AddHostedService<StuckJobReconciler>();
 

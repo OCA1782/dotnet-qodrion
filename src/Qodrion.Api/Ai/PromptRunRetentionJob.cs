@@ -11,10 +11,13 @@ namespace Qodrion.Api.Ai;
 /// `PromptRun` zaten yalnızca metadata/hash tutuyor — silinecek ayrı bir
 /// dosya yok (Report'un aksine).
 /// </summary>
-public class PromptRunRetentionJob(IServiceScopeFactory scopeFactory, ILogger<PromptRunRetentionJob> logger) : BackgroundService
+public class PromptRunRetentionJob(
+    IServiceScopeFactory scopeFactory, ILogger<PromptRunRetentionJob> logger,
+    Microsoft.Extensions.Options.IOptions<RetentionOptions>? retention = null) : BackgroundService
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
-    private static readonly TimeSpan RetentionPeriod = TimeSpan.FromDays(90);
+    // QODR-0166 — yapılandırılabilir (Retention:PromptRunDays); varsayılan v6.1 değeri.
+    private TimeSpan RetentionPeriod => TimeSpan.FromDays((retention?.Value ?? new RetentionOptions()).PromptRunDays);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

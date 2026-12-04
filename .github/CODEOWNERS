@@ -1,0 +1,20 @@
+# QODR-0166 — kritik alanlarda zorunlu inceleme (GitHub "Require review from Code Owners" açılırsa etkindir).
+# Varsayılan sahip
+*                                      @OCA1782
+
+# Kimlik, yetki, tenant izolasyonu
+/src/Qodrion.Api/Auth/                 @OCA1782
+/src/Qodrion.Api/PolicyLite/           @OCA1782
+/src/Qodrion.Api/Data/ICurrentTenant.cs @OCA1782
+
+# Mesajlaşma güvenilirliği (outbox, dead-letter, bekçi)
+/src/Qodrion.Api/Messaging/            @OCA1782
+/src/Shared/                           @OCA1782
+/src/Qodrion.Worker/Messaging/         @OCA1782
+
+# Şema ve migration'lar
+/src/Qodrion.Api/Data/Migrations/      @OCA1782
+
+# CI, güvenlik iş akışları, altyapı
+/.github/                              @OCA1782
+/docker-compose.yml                    @OCA1782

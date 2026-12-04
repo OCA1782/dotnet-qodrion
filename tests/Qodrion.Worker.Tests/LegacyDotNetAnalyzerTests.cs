@@ -146,7 +146,7 @@ public class LegacyDotNetAnalyzerTests
                 </Project>
                 """);
 
-            var findings = await RunScanAsync(dir.FullName);
+            var findings = await RunScanAsync(dir.FullName, new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
 
             var finding = Assert.Single(findings);
             Assert.Equal("QD-LEGACY-EOL-002", finding.RuleId);
@@ -196,9 +196,10 @@ public class LegacyDotNetAnalyzerTests
         }
     }
 
-    private static async Task<IReadOnlyList<Finding>> RunScanAsync(string rootPath)
+    private static async Task<IReadOnlyList<Finding>> RunScanAsync(string rootPath, DateTimeOffset? now = null)
     {
-        var analyzer = new LegacyDotNetAnalyzer();
+        // QODR-0166 — yaşam döngüsü tarih duyarlı: zamana bağlı testler sabit saat (FakeTimeProvider) kullanır.
+        var analyzer = new LegacyDotNetAnalyzer(now is null ? null : new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now.Value));
         var context = new AnalyzerContext(rootPath, AnyTechStack, []);
         return await analyzer.AnalyzeAsync(context, CancellationToken.None);
     }

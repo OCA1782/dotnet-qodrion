@@ -11,10 +11,13 @@ namespace Qodrion.Api.Remediation;
 /// referansı taşıdığı için (`DiffRef`) burada da gerçek silme (DB satırı
 /// + dosya) uygulanır.
 /// </summary>
-public class PatchRunRetentionJob(IServiceScopeFactory scopeFactory, ILogger<PatchRunRetentionJob> logger) : BackgroundService
+public class PatchRunRetentionJob(
+    IServiceScopeFactory scopeFactory, ILogger<PatchRunRetentionJob> logger,
+    Microsoft.Extensions.Options.IOptions<RetentionOptions>? retention = null) : BackgroundService
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
-    private static readonly TimeSpan RetentionPeriod = TimeSpan.FromDays(180);
+    // QODR-0166 — yapılandırılabilir (Retention:PatchRunDays); varsayılan v6.1 değeri.
+    private TimeSpan RetentionPeriod => TimeSpan.FromDays((retention?.Value ?? new RetentionOptions()).PatchRunDays);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

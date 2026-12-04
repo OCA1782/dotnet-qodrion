@@ -74,6 +74,10 @@ public static class StartupConfigValidator
         PositiveInt(configuration, $"{OutboxOptions.SectionName}:LeaseSeconds", errors);
         PositiveInt(configuration, $"{ReconcilerOptions.SectionName}:StuckAfterMinutes", errors);
         PositiveInt(configuration, $"{ReconcilerOptions.SectionName}:CheckEveryMinutes", errors);
+        foreach (var key in new[] { "ReportDays", "PatchRunDays", "PromptRunDays", "RawAnalyzerOutputDays", "ScanArtifactDays" })
+        {
+            PositiveInt(configuration, $"Retention:{key}", errors);
+        }
 
         return errors;
     }

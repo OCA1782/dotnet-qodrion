@@ -10,10 +10,13 @@ namespace Qodrion.Api.Reports;
 /// `RunOnceAsync`. `Report`, `AuditLog`'un aksine append-only değildir;
 /// bu nedenle burada gerçek silme (DB satırı + dosya) uygulanır.
 /// </summary>
-public class ReportRetentionJob(IServiceScopeFactory scopeFactory, ILogger<ReportRetentionJob> logger) : BackgroundService
+public class ReportRetentionJob(
+    IServiceScopeFactory scopeFactory, ILogger<ReportRetentionJob> logger,
+    Microsoft.Extensions.Options.IOptions<RetentionOptions>? retention = null) : BackgroundService
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
-    private static readonly TimeSpan RetentionPeriod = TimeSpan.FromDays(180);
+    // QODR-0166 — yapılandırılabilir (Retention:ReportDays); varsayılan v6.1 değeri.
+    private TimeSpan RetentionPeriod => TimeSpan.FromDays((retention?.Value ?? new RetentionOptions()).ReportDays);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

@@ -22,11 +22,13 @@ public partial class LegacyDotNetAnalyzer : IAnalyzer
     private static readonly HashSet<string> EolClassicFrameworkVersions =
         new(StringComparer.OrdinalIgnoreCase) { "v4.0", "v4.5", "v4.5.1", "v4.5.2", "v4.6", "v4.6.1" };
 
-    /// <summary>.NET Core 2.x/3.1 ve .NET 5/6/7 — destek dışı (v6.1 bölüm 6, bu doküman tarihi itibarıyla).</summary>
-    private static readonly HashSet<int> EolModernMajorVersions = [2, 3, 5, 6, 7];
+    // QODR-0166 — modern .NET (Core 2/3, 5+) yaşam döngüsü artık TARİH DUYARLI: bkz. DotNetLifecycleRegistry.
+    private readonly TimeProvider _time;
 
-    /// <summary>.NET 8/9 — 12 ay içinde destek dışı kalacak (v6.1: 10 Kasım 2026).</summary>
-    private static readonly HashSet<int> NearEolModernMajorVersions = [8, 9];
+    public LegacyDotNetAnalyzer(TimeProvider? timeProvider = null)
+    {
+        _time = timeProvider ?? TimeProvider.System;
+    }
 
     /// <summary>
     /// .NET Framework 4.6.2-4.8.1 — "Supported-but-legacy" (v6.1 bölüm 6):
@@ -229,15 +231,17 @@ public partial class LegacyDotNetAnalyzer : IAnalyzer
             return;
         }
 
-        if (EolModernMajorVersions.Contains(major))
+        var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
+        switch (DotNetLifecycleRegistry.Classify(major, today))
         {
-            findings.Add(CreateFinding("QD-LEGACY-EOL-001", Severity.Critical, file,
-                $"Proje, desteği sona ermiş {label} sürümünü hedefliyor."));
-        }
-        else if (NearEolModernMajorVersions.Contains(major))
-        {
-            findings.Add(CreateFinding("QD-LEGACY-EOL-002", Severity.Medium, file,
-                $"Proje, desteği yakında (12 ay içinde) sona erecek {label} sürümünü hedefliyor."));
+            case LifecycleState.EndOfSupport:
+                findings.Add(CreateFinding("QD-LEGACY-EOL-001", Severity.Critical, file,
+                    $"Proje, desteği sona ermiş {label} sürümünü hedefliyor."));
+                break;
+            case LifecycleState.NearEndOfSupport:
+                findings.Add(CreateFinding("QD-LEGACY-EOL-002", Severity.Medium, file,
+                    $"Proje, desteği yakında (12 ay içinde) sona erecek {label} sürümünü hedefliyor."));
+                break;
         }
     }
 

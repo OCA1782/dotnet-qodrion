@@ -12,11 +12,14 @@ namespace Qodrion.Api.Reports;
 /// `ReportRetentionJob`/`PromptRunRetentionJob` ile aynı desen: günlük
 /// `BackgroundService` + test edilebilir statik `RunOnceAsync` metotları.
 /// </summary>
-public class ArtifactRetentionJob(IServiceScopeFactory scopeFactory, ILogger<ArtifactRetentionJob> logger) : BackgroundService
+public class ArtifactRetentionJob(
+    IServiceScopeFactory scopeFactory, ILogger<ArtifactRetentionJob> logger,
+    Microsoft.Extensions.Options.IOptions<RetentionOptions>? retention = null) : BackgroundService
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(24);
-    private static readonly TimeSpan RawAnalyzerOutputRetentionPeriod = TimeSpan.FromDays(30);
-    private static readonly TimeSpan ScanArtifactRetentionPeriod = TimeSpan.FromDays(7);
+    // QODR-0166 — yapılandırılabilir (Retention:RawAnalyzerOutputDays / ScanArtifactDays); varsayılanlar v6.1 değeri.
+    private TimeSpan RawAnalyzerOutputRetentionPeriod => TimeSpan.FromDays((retention?.Value ?? new RetentionOptions()).RawAnalyzerOutputDays);
+    private TimeSpan ScanArtifactRetentionPeriod => TimeSpan.FromDays((retention?.Value ?? new RetentionOptions()).ScanArtifactDays);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
