@@ -237,6 +237,13 @@ export function startScan(
   });
 }
 
+/** QODR-0172 — geri alma rehberi gösterildiğinde API `RollbackGuidanceShown` audit olayını yazar. */
+export type RollbackGuidanceResponse = { patchRunId: string; autoRevert: boolean; steps: string[] };
+
+export function showRollbackGuidance(patchRunId: string) {
+  return apiFetch<RollbackGuidanceResponse>(`/api/patch-runs/${patchRunId}/rollback-guidance`, { method: "POST" });
+}
+
 export function cancelScan(scanId: string) {
   return apiFetch<ScanRunResponse>(`/api/scans/${scanId}/cancel`, {
     method: "POST",

@@ -21,6 +21,7 @@ import {
   useApproveRemediationPlan,
   useLatestValidationResult,
   usePatchRun,
+  useRollbackGuidance,
   usePlanFindings,
   useRejectRemediationPlan,
   useRemediationPlan,
@@ -251,6 +252,40 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
   );
 }
 
+/**
+ * QODR-0172 — v6.1 §12: otomatik geri alma YOK; kullanıcı manuel döner. Rehber gösterildiğinde API `RollbackGuidanceShown`
+ * audit olayını yazar (bu yüzden metin sayfada sabit durmaz, bir tıkla getirilir).
+ */
+function RollbackGuidance({ patchRunId }: { patchRunId: string }) {
+  const guidance = useRollbackGuidance(patchRunId);
+  const result = guidance.data;
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
+      {!result?.ok && (
+        <div>
+          <Button size="sm" variant="outline" onClick={() => guidance.mutate()} disabled={guidance.isPending}>
+            Geri alma rehberini göster
+          </Button>
+          {result && !result.ok && (
+            <p className="mt-2 text-xs text-destructive">{result.message ?? "Rehber yüklenemedi."}</p>
+          )}
+        </div>
+      )}
+      {result?.ok && result.data && (
+        <>
+          <span className="font-medium">Geri alma rehberi (otomatik geri alma yoktur)</span>
+          <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+            {result.data.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </>
+      )}
+    </div>
+  );
+}
+
 function PatchRunViewer({ patchRunId }: { patchRunId: string }) {
   const patchRunQuery = usePatchRun(patchRunId);
 
@@ -305,10 +340,7 @@ function PatchRunViewer({ patchRunId }: { patchRunId: string }) {
         {patchRun.status === "DryRunSucceeded" && patchRun.diffText && (
           <>
             <UnifiedDiffViewer diffText={patchRun.diffText} />
-            <p className="text-xs text-muted-foreground">
-              Geri almak için: değişiklikleri uyguladığınız çalışma kopyasında{" "}
-              <code className="font-mono">git apply -R &lt;diff-dosyası&gt;</code> komutunu kullanabilirsiniz.
-            </p>
+            <RollbackGuidance patchRunId={patchRun.id} />
           </>
         )}
       </CardContent>

@@ -115,6 +115,7 @@ public static class FindingEndpoints
             UpdateFindingStatusRequest request,
             QodrionDbContext db,
             IAuditLogger audit,
+            Microsoft.Extensions.Options.IOptions<GovernanceOptions> governance,
             ClaimsPrincipal principal) =>
         {
             if (principal.GetTenantId() is not { } tenantId)
@@ -161,6 +162,12 @@ public static class FindingEndpoints
                     {
                         return Results.BadRequest(new { message = "Reason and expiresAt are required for AcceptedRisk." });
                     }
+                    // QODR-0174 — v6.1: "Süreli risk kabulü zorunludur". Eskiden süre ZORUNLU ama sınırsızdı (geçmiş tarih
+                    // ya da 10 yıl sonrası kabul ediliyordu); artık gelecekte ve azami süre (varsayılan 90 gün) içinde olmalı.
+                    if (governance.Value.ValidateExpiry(request.ExpiresAt, DateTime.UtcNow, "Accepted risk") is { } acceptedRiskError)
+                    {
+                        return Results.BadRequest(new { message = acceptedRiskError });
+                    }
                     break;
 
                 case FindingLifecycleStatus.Suppressed:
@@ -176,13 +183,9 @@ public static class FindingEndpoints
                     {
                         return Results.BadRequest(new { message = "Reason and expiresAt are required for Suppressed." });
                     }
-                    if (request.ExpiresAt.Value <= DateTime.UtcNow)
+                    if (governance.Value.ValidateExpiry(request.ExpiresAt, DateTime.UtcNow, "Suppression") is { } suppressionError)
                     {
-                        return Results.BadRequest(new { message = "expiresAt must be in the future." });
-                    }
-                    if (request.ExpiresAt.Value > DateTime.UtcNow.AddDays(90))
-                    {
-                        return Results.BadRequest(new { message = "Suppression cannot exceed 90 days." });
+                        return Results.BadRequest(new { message = suppressionError });
                     }
                     break;
 

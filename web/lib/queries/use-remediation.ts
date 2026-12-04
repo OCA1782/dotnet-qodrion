@@ -8,6 +8,7 @@ import {
   getRemediationPlan,
   getRemediationValidationResult,
   rejectRemediationPlan,
+  showRollbackGuidance,
   triggerDryRun,
 } from "@/lib/api";
 
@@ -68,6 +69,10 @@ export function useLatestValidationResult(planId: string) {
     queryFn: () => getRemediationValidationResult(planId),
     retry: false,
   });
+}
+
+export function useRollbackGuidance(patchRunId: string) {
+  return useMutation({ mutationFn: () => showRollbackGuidance(patchRunId) });
 }
 
 export function usePatchRun(patchRunId: string | null) {

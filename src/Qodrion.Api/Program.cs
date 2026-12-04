@@ -190,6 +190,7 @@ builder.Services.AddScoped<IRemediationDryRunPublisher>(sp => sp.GetRequiredServ
 builder.Services.AddHostedService<OutboxDispatcher>();
 builder.Services.AddHostedService<ProjectFingerprintResultConsumer>();
 builder.Services.AddHostedService<ScanResultConsumer>();
+builder.Services.Configure<GovernanceOptions>(builder.Configuration.GetSection(GovernanceOptions.SectionName)); // QODR-0172/0174
 builder.Services.AddHostedService<SuppressionExpiryJob>();
 // QODR-0161 — takılı iş bekçisi.
 builder.Services.Configure<RetentionOptions>(builder.Configuration.GetSection(RetentionOptions.SectionName)); // QODR-0166
