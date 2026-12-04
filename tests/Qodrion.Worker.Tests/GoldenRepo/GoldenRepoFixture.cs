@@ -48,6 +48,20 @@ namespace Qodrion.Worker.Tests.GoldenRepo;
 public static class GoldenRepoFixture
 {
     /// <summary>
+    /// QODR-0166 — Legacy yaşam döngüsü TARİH duyarlıdır (.NET 8/9 10 Kasım 2026'da EOL oldu). Manifest bu yüzden
+    /// SABİT bir referans tarihe göre değerlendirilir; aksi halde golden test takvim ilerledikçe kendiliğinden kırılırdı.
+    /// </summary>
+    public static readonly DateTimeOffset ReferenceDate = new(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Varsayılan analyzer seti; Legacy analyzer'ı <see cref="ReferenceDate"/> saatiyle çalışır.</summary>
+    public static IReadOnlyList<Qodrion.Worker.Analyzers.IAnalyzer> AnalyzersAtReferenceDate() =>
+        Qodrion.Worker.Orchestration.ScanOrchestrator.DefaultAnalyzers
+            .Select(a => a is Qodrion.Worker.Analyzers.LegacyDotNetAnalyzer
+                ? new Qodrion.Worker.Analyzers.LegacyDotNetAnalyzer(new Microsoft.Extensions.Time.Testing.FakeTimeProvider(ReferenceDate))
+                : a)
+            .ToList();
+
+    /// <summary>
     /// Beklenen bulgu manifesti: her `RuleId` için kaç örnek üretilmesi
     /// gerektiği. Toplam = 38 (orijinal 30 - 1 [TEST-001 kaldırıldı,
     /// TEST-003 ile karşılıklı dışlayıcı] + 9 [QODR-0121'in yeni

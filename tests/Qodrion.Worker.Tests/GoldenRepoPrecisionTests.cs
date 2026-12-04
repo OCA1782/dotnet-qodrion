@@ -20,7 +20,7 @@ public class GoldenRepoPrecisionTests
         var root = await GoldenRepoFixture.BuildAsync();
         try
         {
-            var result = await ScanOrchestrator.RunAsync(root, ignoreRules: null);
+            var result = await ScanOrchestrator.RunAsync(root, ignoreRules: null, analyzers: GoldenRepoFixture.AnalyzersAtReferenceDate());
 
             Assert.True(result.Supported, result.Reason);
             Assert.False(result.HasPartialFailure, string.Join(", ", result.FailedAnalyzers));
@@ -56,7 +56,7 @@ public class GoldenRepoPrecisionTests
         var root = await GoldenRepoFixture.BuildAsync();
         try
         {
-            var result = await ScanOrchestrator.RunAsync(root, ignoreRules: null);
+            var result = await ScanOrchestrator.RunAsync(root, ignoreRules: null, analyzers: GoldenRepoFixture.AnalyzersAtReferenceDate());
 
             var criticalHighFindings = result.Findings
                 .Where(f => f.Severity is Severity.Critical or Severity.High)
