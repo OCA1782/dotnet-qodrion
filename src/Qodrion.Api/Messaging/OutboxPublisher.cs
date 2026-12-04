@@ -12,7 +12,8 @@ namespace Qodrion.Api.Messaging;
 /// <see cref="OutboxDispatcher"/> üstlenir. Böylece RabbitMQ o an
 /// erişilemese de mesaj kaybolmaz (eski "fire-and-forget" davranışı kalktı).
 /// </summary>
-public class OutboxPublisher(QodrionDbContext db, IDataProtectionProvider dataProtection, OutboxSignal signal, TimeProvider? timeProvider = null)
+public class OutboxPublisher(QodrionDbContext db, IDataProtectionProvider dataProtection, OutboxSignal signal, TimeProvider? timeProvider = null,
+    IHttpContextAccessor? httpContextAccessor = null)
     : IScanRequestPublisher, IProjectFingerprintPublisher, IRemediationDryRunPublisher
 {
     public const string ProtectorPurpose = "Qodrion.Outbox.v1";
@@ -37,6 +38,7 @@ public class OutboxPublisher(QodrionDbContext db, IDataProtectionProvider dataPr
             ProtectedPayload = protector.Protect(JsonSerializer.Serialize(message)),
             CreatedAtUtc = now,
             NextAttemptAtUtc = now,
+            CorrelationId = httpContextAccessor is null ? null : Observability.CorrelationId.Current(httpContextAccessor),
         });
         await db.SaveChangesAsync(cancellationToken);
         signal.Notify();

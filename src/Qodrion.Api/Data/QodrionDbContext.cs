@@ -265,6 +265,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options, ICurre
             entity.HasKey(m => m.Id);
             entity.Property(m => m.Queue).HasMaxLength(200).IsRequired();
             entity.Property(m => m.LastError).HasMaxLength(1000);
+            entity.Property(m => m.CorrelationId).HasMaxLength(64);
             entity.HasIndex(m => new { m.AbandonedAtUtc, m.NextAttemptAtUtc });
         });
 

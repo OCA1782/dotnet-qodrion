@@ -30,6 +30,9 @@ public class OutboxMessage
 
     public string? LastError { get; set; }
 
+    /// <summary>QODR-0165 — isteği başlatan korelasyon kimliği; mesaj başlığına (<c>x-correlation-id</c>) yazılır.</summary>
+    public string? CorrelationId { get; set; }
+
     /// <summary>Azami deneme aşılınca set edilir; satır teşhis için kalır, payload silinir.</summary>
     public DateTime? AbandonedAtUtc { get; set; }
 }

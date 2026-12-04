@@ -1,5 +1,5 @@
 # QODR-0164 — MUTASYON TESTİ: satır kapsamı "kod çalıştı mı"yı ölçer, mutasyon skoru "testler hatayı yakalar mı"yı ölçer.
-# Yavaş olduğundan PR'da değil; haftalık ve elle tetiklenir. Skor `break` eşiğinin (%60) altına düşerse iş kırılır.
+# Yavaş olduğundan PR'da değil; haftalık ve elle tetiklenir. Skor `break` eşiğinin (%70; ölçülen %79) altına düşerse iş kırılır.
 name: Mutation testing
 
 on:

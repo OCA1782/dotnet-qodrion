@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Observability;
 
 namespace Qodrion.Api.Messaging;
 
@@ -88,6 +89,8 @@ public class OutboxDispatcher(
     /// <summary>Vadesi gelen satırları teslim eder; teslim edilen satır sayısını döndürür.</summary>
     public async Task<int> DispatchPendingAsync(QodrionDbContext db, IDataProtector protector, CancellationToken cancellationToken)
     {
+        QodrionMetrics.Touch();
+        QodrionMetrics.SetPendingOutbox(await db.OutboxMessages.LongCountAsync(m => m.AbandonedAtUtc == null, cancellationToken));
         var due = await ClaimDueAsync(db, cancellationToken);
         if (due.Count == 0)
         {
@@ -125,13 +128,22 @@ public class OutboxDispatcher(
                         exchange: string.Empty,
                         routingKey: message.Queue,
                         mandatory: false,
-                        basicProperties: new BasicProperties { Persistent = true, ContentType = "application/json" },
+                        basicProperties: new BasicProperties
+                        {
+                            Persistent = true,
+                            ContentType = "application/json",
+                            Headers = message.CorrelationId is null
+                                ? null
+                                : new Dictionary<string, object?> { [Qodrion.Messaging.Correlation.HeaderName] = message.CorrelationId },
+                        },
                         body: body,
                         cancellationToken: cancellationToken);
 
                     db.OutboxMessages.Remove(message);
                     await db.SaveChangesAsync(cancellationToken);
                     delivered++;
+                    QodrionMetrics.OutboxDelivered.Add(1, new KeyValuePair<string, object?>("queue", message.Queue));
+                    QodrionMetrics.OutboxDeliveryDelaySeconds.Record(Math.Max(0, (Now - message.CreatedAtUtc).TotalSeconds));
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -191,10 +203,12 @@ public class OutboxDispatcher(
     private async Task RecordFailureAsync(QodrionDbContext db, OutboxMessage message, Exception ex, CancellationToken cancellationToken)
     {
         message.Attempts++;
+        QodrionMetrics.OutboxFailed.Add(1, new KeyValuePair<string, object?>("queue", message.Queue));
         message.LastError = ex.GetType().Name + ": " + ex.Message;
         if (message.Attempts >= _options.MaxAttempts)
         {
             message.AbandonedAtUtc = Now;
+            QodrionMetrics.OutboxAbandoned.Add(1, new KeyValuePair<string, object?>("queue", message.Queue));
             message.ProtectedPayload = null; // token vb. içeren payload'u saklamaya devam etme
             logger.LogError(ex, "Outbox mesajından vazgeçildi (Id={OutboxId}, Queue={Queue}, Attempts={Attempts}).",
                 message.Id, message.Queue, message.Attempts);

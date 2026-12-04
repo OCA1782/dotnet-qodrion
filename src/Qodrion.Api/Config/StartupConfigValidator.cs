@@ -51,6 +51,23 @@ public static class StartupConfigValidator
             errors.Add("DataProtection:KeysPath, Development dışında zorunludur (anahtarlar kalıcı bir volume'da tutulmalı).");
         }
 
+        var certPath = configuration["DataProtection:CertificatePath"];
+        if (!string.IsNullOrWhiteSpace(certPath))
+        {
+            if (!File.Exists(certPath))
+            {
+                errors.Add($"DataProtection:CertificatePath dosyası bulunamadı: '{certPath}'.");
+            }
+
+            foreach (var previous in configuration.GetSection("DataProtection:PreviousCertificatePaths").Get<string[]>() ?? [])
+            {
+                if (!File.Exists(previous))
+                {
+                    errors.Add($"DataProtection:PreviousCertificatePaths içindeki dosya bulunamadı: '{previous}'.");
+                }
+            }
+        }
+
         PositiveInt(configuration, $"{OutboxOptions.SectionName}:PollSeconds", errors);
         PositiveInt(configuration, $"{OutboxOptions.SectionName}:BatchSize", errors);
         PositiveInt(configuration, $"{OutboxOptions.SectionName}:MaxAttempts", errors);

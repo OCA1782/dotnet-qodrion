@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Data;
 using Qodrion.Api.Data.Entities;
+using Qodrion.Api.Observability;
 
 namespace Qodrion.Api.Messaging;
 
@@ -117,6 +118,7 @@ public class StuckJobReconciler(
 
         if (count > 0)
         {
+            QodrionMetrics.StuckJobsFailed.Add(count);
             await db.SaveChangesAsync(cancellationToken);
         }
 

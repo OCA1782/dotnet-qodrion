@@ -24,6 +24,10 @@ using Qodrion.Api.Risk;
 using Qodrion.Api.Scans;
 using Qodrion.Api.Users;
 using Qodrion.Api.WindowsAgent;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using QuestPDF.Infrastructure;
 
 QuestPDF.Settings.License = LicenseType.Community;
@@ -42,6 +46,7 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 {
     var problem = context.ProblemDetails;
     problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+    problem.Extensions["correlationId"] = context.HttpContext.Items[Qodrion.Api.Observability.CorrelationId.ItemKey];
     problem.Extensions["message"] = problem is Microsoft.AspNetCore.Http.HttpValidationProblemDetails { Errors.Count: > 0 } validation
         ? validation.Errors.First().Value.FirstOrDefault() ?? problem.Title
         : problem.Detail ?? problem.Title;
@@ -154,6 +159,19 @@ builder.Services.AddHealthChecks()
     .AddCheck<Qodrion.Api.Health.OutboxHealthCheck>("outbox", tags: ["ready"]);
 builder.Services.AddSingleton(TimeProvider.System); // QODR-0164 — zaman bağımlılığı enjekte edilebilir
 builder.Services.AddHttpContextAccessor();
+
+// QODR-0165 — OpenTelemetry: metrikler (ASP.NET Core, HTTP istemci, runtime, Qodrion outbox/dead-letter) ve izler.
+// `OTEL_EXPORTER_OTLP_ENDPOINT` verilirse OTLP ile dışa aktarılır; verilmezse toplanır ama dışarı gönderilmez.
+var openTelemetry = builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("qodrion-api"))
+    .WithMetrics(metrics => metrics
+        .AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddRuntimeInstrumentation()
+        .AddMeter(Qodrion.Api.Observability.QodrionMetrics.MeterName, "Qodrion.Messaging"))
+    .WithTracing(tracing => tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation());
+if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+{
+    openTelemetry.UseOtlpExporter();
+}
 builder.Services.AddScoped<ICurrentTenant, HttpContextCurrentTenant>();
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();
 
@@ -202,7 +220,25 @@ builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions
 // kullanıcı profili — kalıcı) kullanılır. Yol, host tamamen kurulduktan
 // sonra (QODR-0071'deki gibi) tembel okunur; böylece test
 // `ConfigureAppConfiguration` override'ları da görünür.
-builder.Services.AddDataProtection().SetApplicationName("Qodrion");
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("Qodrion");
+
+// QODR-0165 — ANAHTARLAR DİSKTE ŞİFRELİ. Varsayılan anahtar halkası XML'de düz metin master key tutar (volume'a
+// erişen herkes DB'deki şifreli Git PAT / AI anahtarlarını çözebilir). `DataProtection:CertificatePath`
+// verilirse anahtarlar X509 sertifikasıyla şifrelenir; sertifika ROTASYONU için eski sertifikalar
+// `DataProtection:PreviousCertificatePaths` ile verilir (eski anahtarlar çözülmeye devam eder).
+// Bkz. docs: operations/dataprotection-anahtar-rotasyonu.md.
+var dpCertificatePath = builder.Configuration["DataProtection:CertificatePath"];
+if (!string.IsNullOrWhiteSpace(dpCertificatePath))
+{
+    var dpCertificatePassword = builder.Configuration["DataProtection:CertificatePassword"];
+    var current = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromFile(dpCertificatePath, dpCertificatePassword);
+    var previous = (builder.Configuration.GetSection("DataProtection:PreviousCertificatePaths").Get<string[]>() ?? [])
+        .Select(path => System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromFile(
+            path, builder.Configuration["DataProtection:PreviousCertificatePassword"] ?? dpCertificatePassword));
+    dataProtection.ProtectKeysWithCertificate(current);
+    dataProtection.UnprotectKeysWithAnyCertificate([current, .. previous]);
+}
+
 builder.Services.AddOptions<KeyManagementOptions>().Configure<IConfiguration, ILoggerFactory>(
     (options, configuration, loggerFactory) =>
     {
@@ -250,6 +286,7 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
 
 // QODR-0163 — yakalanmamış istisnalar TÜM ortamlarda tutarlı problem+json'a çevrilir (stack trace sızmaz):
 // geçersiz/eksik gövde → 400, diğerleri → 500 + traceId (ayrıntı yalnızca loglarda).
+app.UseMiddleware<Qodrion.Api.Observability.CorrelationIdMiddleware>();
 app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 {
     var error = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;

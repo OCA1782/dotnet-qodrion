@@ -14,7 +14,7 @@
       "**/Messaging/StuckJobReconciler.cs"
     ],
     "reporters": ["progress", "markdown", "json"],
-    "thresholds": { "high": 85, "low": 70, "break": 60 },
+    "thresholds": { "high": 85, "low": 70, "break": 70 },
     "concurrency": 2
   }
 }

@@ -1,0 +1,26 @@
+# QODR-0165 — bağımlılık güncellemeleri (güvenlik yamaları dahil) otomatik PR olarak gelir.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      microsoft:
+        patterns: ["Microsoft.*", "Npgsql*"]
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      next-react:
+        patterns: ["next", "react", "react-dom", "eslint-config-next"]
+  - package-ecosystem: npm
+    directory: "/e2e"
+    schedule: { interval: monthly }
+  - package-ecosystem: docker
+    directories: ["/src/Qodrion.Api", "/src/Qodrion.Worker", "/web"]
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: monthly }

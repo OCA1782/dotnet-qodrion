@@ -1,0 +1,76 @@
+# QODR-0165 — tedarik zinciri ve statik güvenlik taramaları.
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  codeql:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [csharp, javascript-typescript]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        if: matrix.language == 'csharp'
+        with:
+          dotnet-version: "10.0.x"
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+      - name: Build (C#)
+        if: matrix.language == 'csharp'
+        run: dotnet build Qodrion.slnx --configuration Release
+      - uses: github/codeql-action/analyze@v3
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: NuGet - bilinen açık (geçişli bağımlılıklar dahil)
+        run: |
+          dotnet restore
+          dotnet list package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then echo "Açık bulundu"; exit 1; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: npm audit (web, üretim bağımlılıkları; high ve üstü)
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
+      - name: npm audit (e2e)
+        working-directory: e2e
+        run: npm audit --audit-level=high
+
+  trivy-images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Imajları derle
+        run: |
+          docker build -f src/Qodrion.Api/Dockerfile -t qodrion-api:ci .
+          docker build -f src/Qodrion.Worker/Dockerfile -t qodrion-worker:ci .
+          docker build -f web/Dockerfile -t qodrion-web:ci .
+      - name: Trivy api
+        uses: aquasecurity/trivy-action@0.28.0
+        with: { image-ref: qodrion-api:ci, severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }
+      - name: Trivy worker
+        uses: aquasecurity/trivy-action@0.28.0
+        with: { image-ref: qodrion-worker:ci, severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }
+      - name: Trivy web
+        uses: aquasecurity/trivy-action@0.28.0
+        with: { image-ref: qodrion-web:ci, severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }

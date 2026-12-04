@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\DeadLetter.cs" Link="Shared\DeadLetter.cs" />
+    <Compile Include="..\Shared\Correlation.cs" Link="Shared\Correlation.cs" />
   </ItemGroup>
 
   <ItemGroup>

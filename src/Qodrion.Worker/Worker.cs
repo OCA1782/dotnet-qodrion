@@ -80,6 +80,7 @@ public class Worker(IOptions<RabbitMqOptions> options, IGitCloneExecutor gitClon
         {
             try
             {
+                using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var request = JsonSerializer.Deserialize<ProjectFingerprintRequested>(json);
                 if (request is not null)
