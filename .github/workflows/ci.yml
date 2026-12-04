@@ -39,6 +39,8 @@ jobs:
       QODRION_TEST_POSTGRES: "Host=localhost;Username=postgres;Password=pw;Database=postgres"
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # diff-cover (değişen satır kapısı) PR tabanıyla ortak atayı bulabilsin
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
@@ -88,7 +90,7 @@ jobs:
       - name: Changed-lines coverage gate (PR only)
         if: github.event_name == 'pull_request'
         run: |
-          git fetch origin "${{ github.base_ref }}" --depth=200
+          git fetch origin "${{ github.base_ref }}"
           pip install --quiet diff-cover
           diff-cover TestResults/**/coverage.cobertura.xml --compare-branch="origin/${{ github.base_ref }}" --fail-under=90 --include "src/**/*.cs" --exclude "**/Migrations/**"
 
