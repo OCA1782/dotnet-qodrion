@@ -1334,6 +1334,36 @@
         }
       }
     },
+    "/api/patch-runs/{id}/rollback-guidance": {
+      "post": {
+        "tags": [
+          "Qodrion.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollbackGuidanceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remediation-plans/{id}/validation-result": {
       "get": {
         "tags": [
@@ -2206,6 +2236,29 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RollbackGuidanceResponse": {
+        "required": [
+          "patchRunId",
+          "autoRevert",
+          "steps"
+        ],
+        "type": "object",
+        "properties": {
+          "patchRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "autoRevert": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
