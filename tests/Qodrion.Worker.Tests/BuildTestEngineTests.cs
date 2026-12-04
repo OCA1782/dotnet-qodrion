@@ -617,7 +617,7 @@ public class BuildTestEngineTests
 
     private static ScanWorker NewWorker(IBuildTestRunner runner) =>
         new(Options.Create(new RabbitMqOptions()), Options.Create(new Qodrion.Worker.Analyzers.CveLookupOptions()), null!, null!, null!, runner,
-            new CapturingLogger<ScanWorker>());
+            new Qodrion.Worker.Isolation.InProcessAnalyzerExecutor(), new CapturingLogger<ScanWorker>());
 }
 
 [CollectionDefinition("BuildTestEngine", DisableParallelization = true)]

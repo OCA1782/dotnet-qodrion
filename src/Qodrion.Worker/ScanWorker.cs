@@ -5,6 +5,7 @@ using Qodrion.Worker.Analyzers;
 using Qodrion.Worker.BuildTest;
 using Qodrion.Worker.Evidence;
 using Qodrion.Worker.Git;
+using Qodrion.Worker.Isolation;
 using Qodrion.Worker.Messaging;
 using Qodrion.Worker.Orchestration;
 using Qodrion.Messaging;
@@ -32,6 +33,7 @@ public class ScanWorker(
     IWindowsAgentBuildPublisher windowsAgentBuildPublisher,
     IGitCloneExecutor gitCloneExecutor,
     IBuildTestRunner buildTestRunner,
+    IAnalyzerExecutor analyzerExecutor,
     ILogger<ScanWorker> logger) : BackgroundService
 {
     private readonly RabbitMqOptions _options = options.Value;
@@ -148,7 +150,7 @@ public class ScanWorker(
                     {
                         var execution = cloneFailureResult is not null
                             ? new ScanExecutionResult(cloneFailureResult, FileHashes: null, SkippedFiles: [])
-                            : await RunScanAsync(_analyzers, effectiveRequest, stoppingToken);
+                            : await RunScanAsync(_analyzers, effectiveRequest, stoppingToken, analyzerExecutor);
                         var result = execution.Orchestration;
                         var status = DetermineStatus(result);
                         // QODR-0171 — clone silinmeden ÖNCE kaynağın Git kimliği (commit/dal); best-effort, scan'i etkilemez.
@@ -172,7 +174,7 @@ public class ScanWorker(
                             request.ScanRunId,
                             request.ProjectId,
                             status,
-                            result.Reason,
+                            result.Reason ?? SummarizeFailures(result),
                             result.TechStack is null ? null : JsonSerializer.Serialize(result.TechStack),
                             findings,
                             execution.FileHashes is null ? null : JsonSerializer.Serialize(execution.FileHashes),
@@ -283,6 +285,23 @@ public class ScanWorker(
     /// kaldığında) `PartialCompleted`, hiçbiri desteklenmediğinde `Failed`,
     /// aksi halde `Completed` döner.
     /// </summary>
+    /// <summary>
+    /// QODR-0168 — kısmi başarısızlıkta (PartialCompleted) kullanıcıya hangi analyzer'ın neden düştüğünü söyler (yalnızca ad + tür + kısa neden;
+    /// yol/yığın izi yok). Arıza yoksa null.
+    /// </summary>
+    public static string? SummarizeFailures(ScanOrchestrationResult result)
+    {
+        if (!result.HasPartialFailure)
+        {
+            return null;
+        }
+
+        var details = result.Failures is { Count: > 0 }
+            ? result.Failures.Select(f => $"{f.Analyzer} ({f.Kind})")
+            : result.FailedAnalyzers;
+        return "Başarısız analyzer: " + string.Join(", ", details) + ".";
+    }
+
     public static string DetermineStatus(ScanOrchestrationResult result) =>
         !result.Supported
             ? "Failed"
@@ -306,7 +325,7 @@ public class ScanWorker(
     /// olarak geçirilir, değişmeyenler `SkippedFiles` olarak raporlanır.
     /// </summary>
     public static async Task<ScanExecutionResult> RunScanAsync(
-        IReadOnlyList<IAnalyzer> analyzers, ScanRequested request, CancellationToken stoppingToken)
+        IReadOnlyList<IAnalyzer> analyzers, ScanRequested request, CancellationToken stoppingToken, IAnalyzerExecutor? executor = null)
     {
         var effectiveAnalyzers = FilterAnalyzers(analyzers, request.EnabledAnalyzers);
 
@@ -329,7 +348,7 @@ public class ScanWorker(
             }
 
             var differentialResult = await ScanOrchestrator.RunAsync(
-                request.Path, request.IgnoreRules, FilterAnalyzers(analyzers, request.EnabledAnalyzers), differentialChanged, stoppingToken);
+                request.Path, request.IgnoreRules, FilterAnalyzers(analyzers, request.EnabledAnalyzers), differentialChanged, stoppingToken, executor);
             return new ScanExecutionResult(differentialResult, FileHashes: null, SkippedFiles: []);
         }
 
@@ -344,14 +363,14 @@ public class ScanWorker(
             if (request.TimeoutSeconds is not { } timeoutSeconds)
             {
                 result = await ScanOrchestrator.RunAsync(
-                    request.Path, request.IgnoreRules, effectiveAnalyzers, changedFiles, stoppingToken);
+                    request.Path, request.IgnoreRules, effectiveAnalyzers, changedFiles, stoppingToken, executor);
             }
             else
             {
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
                 result = await ScanOrchestrator.RunAsync(
-                    request.Path, request.IgnoreRules, effectiveAnalyzers, changedFiles, timeoutCts.Token);
+                    request.Path, request.IgnoreRules, effectiveAnalyzers, changedFiles, timeoutCts.Token, executor);
             }
         }
         catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)

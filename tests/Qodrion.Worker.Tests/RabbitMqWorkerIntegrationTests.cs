@@ -102,6 +102,7 @@ public class RabbitMqWorkerIntegrationTests
             new Qodrion.Worker.BuildTest.BuildTestRunner(
                 new Qodrion.Worker.BuildTest.ProcessExecutor(), Options.Create(new Qodrion.Worker.BuildTest.BuildTestOptions()),
                 new CapturingLogger<Qodrion.Worker.BuildTest.BuildTestRunner>()), // varsayılan: Enabled=false → hiçbir şey çalışmaz
+            new Qodrion.Worker.Isolation.InProcessAnalyzerExecutor(),
             logger ?? new CapturingLogger<ScanWorker>());
 
     // ---------------- Fingerprint Worker ----------------

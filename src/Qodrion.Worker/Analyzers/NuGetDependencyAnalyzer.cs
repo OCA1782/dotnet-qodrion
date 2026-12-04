@@ -17,6 +17,9 @@ namespace Qodrion.Worker.Analyzers;
 /// </summary>
 public class NuGetDependencyAnalyzer(bool enableLiveLookup = false, IOsvVulnerabilityClient? osvClient = null) : IAnalyzer
 {
+    /// <summary>QODR-0168 — izole (child-process) çalıştırmada aynı yapılandırmanın çocukta yeniden kurulabilmesi için.</summary>
+    public bool LiveLookupEnabled => enableLiveLookup;
+
     public string Name => "NuGetDependencyAnalyzer";
     public string Version => "1.0.0";
 

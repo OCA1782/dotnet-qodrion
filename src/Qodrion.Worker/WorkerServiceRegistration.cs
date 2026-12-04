@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using Qodrion.Worker.Analyzers;
 using Qodrion.Worker.BuildTest;
 using Qodrion.Worker.Git;
+using Qodrion.Worker.Isolation;
 using Qodrion.Worker.Messaging;
 
 namespace Qodrion.Worker;
@@ -17,6 +18,12 @@ public static class WorkerServiceRegistration
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
         services.AddSingleton<IWindowsAgentBuildPublisher, RabbitMqWindowsAgentBuildPublisher>();
         services.AddSingleton<IGitCloneExecutor, GitCloneExecutor>();
+
+        // QODR-0168 — analyzer'lar varsayılan olarak ayrı child process'te çalışır (AnalyzerIsolation:Enabled=false → in-process).
+        services.Configure<AnalyzerIsolationOptions>(configuration.GetSection(AnalyzerIsolationOptions.SectionName));
+        services.AddSingleton<IAnalyzerExecutor>(sp => sp.GetRequiredService<IOptions<AnalyzerIsolationOptions>>().Value.Enabled
+            ? ActivatorUtilities.CreateInstance<ChildProcessAnalyzerExecutor>(sp)
+            : new InProcessAnalyzerExecutor());
 
         // QODR-0173 — Build/Test motoru: taranan kodu ÇALIŞTIRIR; operatör opt-in'i olmadan (BuildTest:Enabled) hiçbir şey çalışmaz.
         services.Configure<BuildTestOptions>(configuration.GetSection(BuildTestOptions.SectionName));
