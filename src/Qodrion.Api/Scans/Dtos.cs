@@ -55,4 +55,6 @@ public record ScanRunResponse(
     DateTime? StartedAtUtc,
     DateTime? FinishedAtUtc,
     string? ScoreSummaryJson,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string? CommitSha = null,
+    string? Branch = null);

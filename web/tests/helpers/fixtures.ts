@@ -68,6 +68,8 @@ export const scan = (over: Partial<ScanRunResponse> = {}): ScanRunResponse => ({
   finishedAtUtc: NOW,
   scoreSummaryJson: null,
   createdAtUtc: NOW,
+  commitSha: null,
+  branch: null,
   ...over,
 });
 
@@ -108,6 +110,8 @@ export const riskScore = (over: Partial<RiskScoreResponse> = {}): RiskScoreRespo
   isGateOverridden: false,
   gateOverrideExpiresAtUtc: null,
   gateOverrideReason: null,
+  scopeType: "Scan",
+  thresholdsJson: null,
   ...over,
 });
 

@@ -35,4 +35,7 @@ public class Finding
     public Guid? AssignedToUserId { get; set; }
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>QODR-0171 — kanıt ayrı tabloda (v6.1 FindingEvidence); <see cref="EvidenceType"/>/<see cref="EvidenceHash"/> geriye dönük uyumluluk için burada da kalır.</summary>
+    public ICollection<FindingEvidence> Evidence { get; set; } = new List<FindingEvidence>();
 }

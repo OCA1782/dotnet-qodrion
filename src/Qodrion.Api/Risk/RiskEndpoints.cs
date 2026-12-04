@@ -60,7 +60,9 @@ public static class RiskEndpoints
                 riskScore.CreatedAtUtc,
                 activeOverride is not null,
                 activeOverride?.ExpiresAtUtc,
-                activeOverride?.Reason));
+                activeOverride?.Reason,
+                riskScore.ScopeType,
+                riskScore.ThresholdsJson));
         }).RequireAuthorization();
 
         // QODR-0122 — v6.1 §4/§9/§15 "Break-Glass": yalnızca Approver rolü (v6.1 §4),

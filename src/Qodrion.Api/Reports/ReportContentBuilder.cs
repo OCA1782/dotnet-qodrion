@@ -24,6 +24,7 @@ public static class ReportContentBuilder
         var scanRun = await db.ScanRuns
             .Include(s => s.Project)
             .Include(s => s.Findings)
+                .ThenInclude(f => f.Evidence)
             .Include(s => s.RiskScore)
             .FirstOrDefaultAsync(s => s.Id == scanRunId, cancellationToken)
             ?? throw new InvalidOperationException($"ScanRun bulunamadı: {scanRunId}");
@@ -89,8 +90,13 @@ public static class ReportContentBuilder
 
         var evidenceAppendix = new EvidenceAppendixSection(
             findings
-                .Select(f => new EvidenceRow(
-                    f.RuleId, f.FilePath, f.LineStart, f.LineEnd, f.EvidenceType, f.EvidenceHash, f.AnalyzerName))
+                // QODR-0171 — kanıt yeni FindingEvidence modelinden okunur; (eski/geri doldurulmamış) kayıt yoksa Finding alanlarına düşülür.
+                .Select(f => (Finding: f, Evidence: f.Evidence.OrderBy(e => e.CreatedAtUtc).FirstOrDefault()))
+                .Select(x => new EvidenceRow(
+                    x.Finding.RuleId, x.Finding.FilePath, x.Finding.LineStart, x.Finding.LineEnd,
+                    x.Evidence?.EvidenceType ?? x.Finding.EvidenceType,
+                    x.Evidence is null ? x.Finding.EvidenceHash : x.Evidence.SnippetHash,
+                    x.Finding.AnalyzerName))
                 .ToList());
 
         // QODR-0094 — arka planda çalışan bu kod yolunun bir ClaimsPrincipal'ı

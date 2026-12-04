@@ -27,6 +27,10 @@ public record ScanRequested(
     string? GitUrl = null, string? GitRef = null,
     string? ScanMode = null, bool BuildTestEnabled = false);
 
+/// <summary>
+/// QODR-0171 — `RedactedSnippet`: analizörün sağlayabileceği KISA, redakte edilmiş bağlam (opsiyonel; API en çok
+/// `FindingEvidence.MaxRedactedSnippetLength` karaktere kırpar). Worker şimdilik doldurmaz (redaction QODR-0170).
+/// </summary>
 public record ScanFindingMessage(
     string RuleId,
     string Title,
@@ -40,7 +44,8 @@ public record ScanFindingMessage(
     string? EvidenceHash,
     string AnalyzerName,
     string AnalyzerVersion,
-    string? RemediationHint);
+    string? RemediationHint,
+    string? RedactedSnippet = null);
 
 /// <summary>
 /// QODR-0117 — `FileHashesJson` (dosya yolu → SHA256 içerik hash'i,
@@ -50,6 +55,7 @@ public record ScanFindingMessage(
 /// işlemediği dosyaları listeler (`ScanResultConsumer`'ın carry-forward
 /// mantığı için) — incremental istenmemişse veya önceki referans yoksa
 /// boş/null kalır.
+/// QODR-0171 — `CommitSha`/`Branch`: taranan kaynağın Git kimliği (RepositorySnapshot); Git yoksa null.
 /// </summary>
 public record ScanCompleted(
     Guid ScanRunId,
@@ -59,4 +65,6 @@ public record ScanCompleted(
     string? TechStackJson,
     IReadOnlyList<ScanFindingMessage> Findings,
     string? FileHashesJson = null,
-    IReadOnlyList<string>? SkippedFiles = null);
+    IReadOnlyList<string>? SkippedFiles = null,
+    string? CommitSha = null,
+    string? Branch = null);

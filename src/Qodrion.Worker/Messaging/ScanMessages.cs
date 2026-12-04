@@ -50,6 +50,7 @@ public record ScanFindingMessage(
 /// işlemediği dosyaları listeler (`ScanResultConsumer`'ın carry-forward
 /// mantığı için) — incremental istenmemişse veya önceki referans yoksa
 /// boş/null kalır.
+/// QODR-0171 — `CommitSha`/`Branch`: taranan kaynağın Git kimliği (RepositorySnapshot); Git yoksa null.
 /// </summary>
 public record ScanCompleted(
     Guid ScanRunId,
@@ -59,4 +60,6 @@ public record ScanCompleted(
     string? TechStackJson,
     IReadOnlyList<ScanFindingMessage> Findings,
     string? FileHashesJson = null,
-    IReadOnlyList<string>? SkippedFiles = null);
+    IReadOnlyList<string>? SkippedFiles = null,
+    string? CommitSha = null,
+    string? Branch = null);

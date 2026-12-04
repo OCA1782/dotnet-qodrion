@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, it } from "vitest";
 
-import type { LoginResponse, MeResponse, ProjectResponse, ScanRunResponse } from "@/lib/api";
+import type { FindingEvidenceResponse, LoginResponse, MeResponse, ProjectResponse, ScanRunResponse } from "@/lib/api";
 import type { components } from "@/lib/generated/openapi";
 
 /**
@@ -24,5 +24,8 @@ describe("API contract (compile-time)", () => {
   });
   it("ScanRunResponse matches the server schema", () => {
     expectTypeOf<Norm<Schemas["ScanRunResponse"]>>().toEqualTypeOf<Norm<ScanRunResponse>>();
+  });
+  it("FindingEvidenceResponse matches the server schema (QODR-0171)", () => {
+    expectTypeOf<Norm<Schemas["FindingEvidenceResponse"]>>().toEqualTypeOf<Norm<FindingEvidenceResponse>>();
   });
 });

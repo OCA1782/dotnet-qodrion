@@ -15,6 +15,16 @@ public static class GateEvaluator
     public const int DefaultWarnThreshold = 40;
     public const int DefaultBlockThreshold = 70;
 
+    /// <summary>QODR-0171 — v6.1 <c>RiskScore.thresholds_json</c>: gate'in hesaplandığı eşikler (denetlenebilirlik).</summary>
+    public static string ThresholdsJson(int warnThreshold, int blockThreshold, bool tenantConfigured) =>
+        System.Text.Json.JsonSerializer.Serialize(new
+        {
+            warn = warnThreshold,
+            block = blockThreshold,
+            criticalSecurityAutoBlock = true,
+            source = tenantConfigured ? "tenant" : "default",
+        });
+
     public static GateResult Evaluate(
         int overallScore,
         IReadOnlyList<Finding> findings,

@@ -40,4 +40,6 @@ export const scanRunResponseSchema = z.object({
   finishedAtUtc: z.string().nullable(),
   scoreSummaryJson: z.string().nullable(),
   createdAtUtc: z.string(),
+  commitSha: z.string().nullable(),
+  branch: z.string().nullable(),
 });

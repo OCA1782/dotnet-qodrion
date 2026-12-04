@@ -185,7 +185,7 @@ public static class ScanEndpoints
                 return Results.Unauthorized();
             }
 
-            var scanRun = await db.ScanRuns.FindAsync(scanId);
+            var scanRun = await db.ScanRuns.Include(s => s.Snapshot).FirstOrDefaultAsync(s => s.Id == scanId);
             if (scanRun is null || await TenantOwnership.ScanRunTenantIdAsync(db, scanId) != tenantId)
             {
                 return Results.NotFound();
@@ -244,6 +244,7 @@ public static class ScanEndpoints
             }
 
             var scanRuns = await db.ScanRuns
+                .Include(s => s.Snapshot)
                 .Where(s => s.ProjectId == projectId)
                 .OrderByDescending(s => s.CreatedAtUtc)
                 .ToListAsync();
@@ -311,5 +312,7 @@ public static class ScanEndpoints
         scanRun.StartedAtUtc,
         scanRun.FinishedAtUtc,
         scanRun.ScoreSummaryJson,
-        scanRun.CreatedAtUtc);
+        scanRun.CreatedAtUtc,
+        scanRun.Snapshot?.CommitSha,
+        scanRun.Snapshot?.Branch);
 }

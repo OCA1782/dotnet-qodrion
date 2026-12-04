@@ -195,6 +195,9 @@ export type ScanRunResponse = {
   finishedAtUtc: string | null;
   scoreSummaryJson: string | null;
   createdAtUtc: string;
+  // QODR-0171 — RepositorySnapshot: taranan kaynağın Git kimliği (Git yoksa null).
+  commitSha: string | null;
+  branch: string | null;
 };
 
 export function listProjectScans(projectId: string) {
@@ -266,6 +269,9 @@ export type RiskScoreResponse = {
   isGateOverridden: boolean;
   gateOverrideExpiresAtUtc: string | null;
   gateOverrideReason: string | null;
+  // QODR-0171 — v6.1 RiskScore.scope_type / thresholds_json (gate'in hesaplandığı eşikler).
+  scopeType: string;
+  thresholdsJson: string | null;
 };
 
 export function getScanRiskScore(scanId: string) {
@@ -465,6 +471,17 @@ export type FindingResponse = {
   lifecycleStatus: string;
   createdAtUtc: string;
   assignedToUserId: string | null;
+  // QODR-0171 — yalnızca bulgu DETAYINDA dolu (ayrı FindingEvidence tablosu).
+  evidence?: FindingEvidenceResponse[] | null;
+};
+
+/** QODR-0171 — konum + hash + (varsa) redakte/kırpılmış kısa bağlam; tam kaynak kod hiçbir zaman saklanmaz. */
+export type FindingEvidenceResponse = {
+  id: string;
+  evidenceType: string;
+  location: string;
+  snippetHash: string | null;
+  redactedSnippet: string | null;
 };
 
 export type FindingFilters = {

@@ -148,6 +148,10 @@ public class ScanWorker(
                             : await RunScanAsync(_analyzers, effectiveRequest, stoppingToken);
                         var result = execution.Orchestration;
                         var status = DetermineStatus(result);
+                        // QODR-0171 — clone silinmeden ÖNCE kaynağın Git kimliği (commit/dal); best-effort, scan'i etkilemez.
+                        var identity = cloneFailureResult is null
+                            ? await GitRepositoryInfo.TryGetAsync(effectiveRequest.Path, TimeSpan.FromSeconds(10), stoppingToken)
+                            : new RepositoryIdentity(null, null);
 
                         var findings = result.Findings.Select(f => new ScanFindingMessage(
                             f.RuleId, f.Title, f.Category.ToString(), f.Severity.ToString(), f.Confidence.ToString(),
@@ -162,7 +166,9 @@ public class ScanWorker(
                             result.TechStack is null ? null : JsonSerializer.Serialize(result.TechStack),
                             findings,
                             execution.FileHashes is null ? null : JsonSerializer.Serialize(execution.FileHashes),
-                            execution.SkippedFiles);
+                            execution.SkippedFiles,
+                            identity.CommitSha,
+                            identity.Branch);
 
                         var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completed));
                         await channel.BasicPublishAsync(

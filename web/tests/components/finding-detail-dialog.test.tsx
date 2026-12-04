@@ -107,6 +107,33 @@ describe("FindingDetailDialog", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Suppress" })).toBeInTheDocument());
   });
 
+  it("QODR-0171: shows the evidence location and the redacted snippet from the FindingEvidence model", async () => {
+    setToken("jwt");
+    installApi(
+      fullApiRoutes([
+        {
+          method: "GET",
+          path: `/api/findings/${IDS.finding}`,
+          body: finding({
+            evidence: [
+              { id: "e1", evidenceType: "syntax", location: "src/Settings.cs:12", snippetHash: "abc", redactedSnippet: 'var key = "***";' },
+            ],
+          }),
+        },
+      ]),
+      { role: "Viewer" },
+    );
+    renderWithClient(<FindingDetailDialog findingId={IDS.finding} scanId={IDS.scan} onOpenChange={vi.fn()} />);
+    expect(await screen.findByText("src/Settings.cs:12")).toBeInTheDocument();
+    expect(screen.getByText('var key = "***";')).toBeInTheDocument();
+  });
+
+  it("QODR-0171: shows no evidence section when the finding has no evidence rows", async () => {
+    renderDialog("Viewer", "Open");
+    await screen.findByText("Hardcoded secret detected");
+    expect(screen.queryByRole("region", { name: "Kanıt" })).not.toBeInTheDocument();
+  });
+
   it("QODR-0174: hints the 90-day maximum and shows the server's 'cannot exceed' message for an accepted risk", async () => {
     const { user } = renderDialog("Approver", "InReview", [
       {

@@ -162,6 +162,20 @@ export function FindingDetailDialog({
               />
             </dl>
 
+            {finding.evidence && finding.evidence.length > 0 && (
+              <section className="flex flex-col gap-1.5 rounded-md border p-3" aria-label="Kanıt">
+                <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Kanıt (konum)</h3>
+                {finding.evidence.map((e) => (
+                  <div key={e.id} className="flex flex-col gap-1 text-sm">
+                    <p className="font-mono break-all">{e.location}</p>
+                    {e.redactedSnippet && (
+                      <pre className="overflow-x-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap">{e.redactedSnippet}</pre>
+                    )}
+                  </div>
+                ))}
+              </section>
+            )}
+
             {finding.remediationHint && (
               <section className="flex flex-col gap-1.5 rounded-md border border-primary/20 bg-primary/5 p-3">
                 <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-primary uppercase">

@@ -254,6 +254,7 @@ public class ScanResultConsumer(
             };
             newFindings.Add(finding);
             db.Findings.Add(finding);
+            db.FindingEvidences.Add(NewEvidence(finding, f.RedactedSnippet));
         }
 
         // QODR-0117 — incremental scan: `message.SkippedFiles`teki (bu
@@ -278,6 +279,15 @@ public class ScanResultConsumer(
                         && !AlwaysFreshRuleIds.Contains(f.RuleId)
                         && f.LifecycleStatus != FindingLifecycleStatus.Fixed)
                     .ToListAsync(cancellationToken);
+
+                // QODR-0171 — taşınan bulgunun kanıt bağlamı (varsa) da taşınır.
+                var oldIds = carryForwardCandidates.Select(c => c.Id).ToList();
+                var oldSnippets = (await db.FindingEvidences
+                        .Where(e => oldIds.Contains(e.FindingId) && e.RedactedSnippet != null)
+                        .Select(e => new { e.FindingId, e.RedactedSnippet })
+                        .ToListAsync(cancellationToken))
+                    .GroupBy(e => e.FindingId)
+                    .ToDictionary(g => g.Key, g => g.First().RedactedSnippet);
 
                 foreach (var old in carryForwardCandidates)
                 {
@@ -309,6 +319,7 @@ public class ScanResultConsumer(
                     };
                     newFindings.Add(carried);
                     db.Findings.Add(carried);
+                    db.FindingEvidences.Add(NewEvidence(carried, oldSnippets.GetValueOrDefault(old.Id)));
                 }
             }
         }
@@ -318,6 +329,23 @@ public class ScanResultConsumer(
         if (message.FileHashesJson is not null)
         {
             scanRun.FileHashesJson = message.FileHashesJson;
+        }
+
+        // QODR-0171 — v6.1 RepositorySnapshot: scan'in baktığı kaynağın kimliği (commit/dal + dosya dizini özeti).
+        if (project is not null && (message.CommitSha is not null || message.Branch is not null || message.FileHashesJson is not null))
+        {
+            var (fileCount, indexSha) = SummarizeFileHashIndex(message.FileHashesJson);
+            var snapshot = new RepositorySnapshot
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = project.Id,
+                CommitSha = message.CommitSha,
+                Branch = message.Branch,
+                FileCount = fileCount,
+                FileHashIndexSha256 = indexSha,
+            };
+            db.RepositorySnapshots.Add(snapshot);
+            scanRun.SnapshotId = snapshot.Id;
         }
 
         scanRun.ScoreSummaryJson = JsonSerializer.Serialize(new
@@ -382,9 +410,51 @@ public class ScanResultConsumer(
                 OverallScore = riskResult.OverallScore,
                 FactorsJson = JsonSerializer.Serialize(factors),
                 GateResult = gateResult,
+                ScopeType = RiskScore.ScopeTypes.Scan,
+                ScopeId = scanRun.Id,
+                ThresholdsJson = gateConfig is null
+                    ? GateEvaluator.ThresholdsJson(GateEvaluator.DefaultWarnThreshold, GateEvaluator.DefaultBlockThreshold, tenantConfigured: false)
+                    : GateEvaluator.ThresholdsJson(gateConfig.WarnThreshold, gateConfig.BlockThreshold, tenantConfigured: true),
             });
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static FindingEvidence NewEvidence(Finding finding, string? redactedSnippet) => new()
+    {
+        Id = Guid.NewGuid(),
+        FindingId = finding.Id,
+        EvidenceType = finding.EvidenceType,
+        Location = FindingEvidence.FormatLocation(finding.FilePath, finding.LineStart, finding.LineEnd),
+        SnippetHash = finding.EvidenceHash,
+        RedactedSnippet = FindingEvidence.Truncate(redactedSnippet),
+    };
+
+    /// <summary>Dosya→hash dizininin boyutu ve sıralı (yol, hash) çiftlerinin SHA256'sı; dizin okunamazsa (null, null).</summary>
+    internal static (int? Count, string? Sha256) SummarizeFileHashIndex(string? fileHashesJson)
+    {
+        if (fileHashesJson is null)
+        {
+            return (null, null);
+        }
+
+        Dictionary<string, string>? index;
+        try
+        {
+            index = JsonSerializer.Deserialize<Dictionary<string, string>>(fileHashesJson);
+        }
+        catch (JsonException)
+        {
+            return (null, null); // bozuk dizin: özet çıkarılamaz, scan sonucu yine de işlenir
+        }
+
+        if (index is null)
+        {
+            return (null, null);
+        }
+
+        var canonical = string.Join("\n", index.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "\0" + kv.Value));
+        return (index.Count, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(canonical))));
     }
 }

@@ -97,14 +97,21 @@ public static class FindingEndpoints
                 return Results.Unauthorized();
             }
 
-            var finding = await db.Findings.FindAsync(findingId);
+            var finding = await db.Findings.Include(f => f.Evidence).FirstOrDefaultAsync(f => f.Id == findingId);
             if (finding is null || await TenantOwnership.FindingTenantIdAsync(db, findingId) != tenantId)
             {
                 return Results.NotFound();
             }
 
-            return Results.Ok(ToResponse(finding));
-        }).RequireAuthorization();
+            // QODR-0171 — detayda kanıt, ayrı FindingEvidence tablosundan okunur (eski kayıtlar için migration geri doldurur).
+            return Results.Ok(ToResponse(finding) with
+            {
+                Evidence = finding.Evidence
+                    .OrderBy(e => e.CreatedAtUtc)
+                    .Select(e => new FindingEvidenceResponse(e.Id, e.EvidenceType, e.Location, e.SnippetHash, e.RedactedSnippet))
+                    .ToList(),
+            });
+        }).RequireAuthorization().Produces<FindingResponse>();
 
         // QODR-0097 — daha önce tenant kontrolü yoktu: herhangi bir
         // Admin/Reviewer/Approver başka bir tenant'ın bulgusunun lifecycle

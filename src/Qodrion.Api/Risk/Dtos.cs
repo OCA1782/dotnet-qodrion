@@ -20,7 +20,9 @@ public record RiskScoreResponse(
     DateTime CreatedAtUtc,
     bool IsGateOverridden,
     DateTime? GateOverrideExpiresAtUtc,
-    string? GateOverrideReason);
+    string? GateOverrideReason,
+    string ScopeType = "Scan",
+    string? ThresholdsJson = null);
 
 public record GateThresholdResponse(int WarnThreshold, int BlockThreshold, DateTime? UpdatedAtUtc, Guid? UpdatedByUserId);
 

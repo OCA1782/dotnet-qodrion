@@ -62,7 +62,7 @@ public static class GitWorkingCopyDiff
         }
     }
 
-    private static async Task<(int ExitCode, string StdOut)> RunGitAsync(
+    internal static async Task<(int ExitCode, string StdOut)> RunGitAsync(
         string workingDirectory, string[] arguments, CancellationToken cancellationToken, bool allowFailure = false)
     {
         var startInfo = new ProcessStartInfo("git")

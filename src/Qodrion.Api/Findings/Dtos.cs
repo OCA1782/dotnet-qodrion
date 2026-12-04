@@ -19,7 +19,11 @@ public record FindingResponse(
     string? RemediationHint,
     string LifecycleStatus,
     DateTime CreatedAtUtc,
-    Guid? AssignedToUserId);
+    Guid? AssignedToUserId,
+    IReadOnlyList<FindingEvidenceResponse>? Evidence = null);
+
+/// <summary>QODR-0171 — v6.1 FindingEvidence: konum + hash + (varsa) redakte/kırpılmış kısa bağlam; tam kaynak kod YOK.</summary>
+public record FindingEvidenceResponse(Guid Id, string EvidenceType, string Location, string? SnippetHash, string? RedactedSnippet);
 
 /// <summary>
 /// `AcceptedRisk`/`Suppressed` hedefleri için `Reason` ve `ExpiresAt`

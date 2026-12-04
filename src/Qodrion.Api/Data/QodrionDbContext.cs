@@ -16,6 +16,8 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options, ICurre
     public DbSet<ScanRun> ScanRuns => Set<ScanRun>();
     public DbSet<Finding> Findings => Set<Finding>();
     public DbSet<RiskScore> RiskScores => Set<RiskScore>();
+    public DbSet<FindingEvidence> FindingEvidences => Set<FindingEvidence>();
+    public DbSet<RepositorySnapshot> RepositorySnapshots => Set<RepositorySnapshot>();
     public DbSet<Suppression> Suppressions => Set<Suppression>();
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<PolicyPack> PolicyPacks => Set<PolicyPack>();
@@ -104,6 +106,42 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options, ICurre
                 .HasForeignKey(s => s.ProjectId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(s => new { s.ProjectId, s.CreatedAtUtc });
+            entity
+                .HasOne(s => s.Snapshot)
+                .WithMany()
+                .HasForeignKey(s => s.SnapshotId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // QODR-0171 — v6.1 §13: idx_snapshot_project_time
+        modelBuilder.Entity<RepositorySnapshot>(entity =>
+        {
+            entity.HasKey(r => r.Id);
+            entity.Property(r => r.CommitSha).HasMaxLength(64);
+            entity.Property(r => r.Branch).HasMaxLength(255);
+            entity.Property(r => r.FileHashIndexSha256).HasMaxLength(64);
+            entity.Property(r => r.ArtifactRef).HasMaxLength(500);
+            entity
+                .HasOne(r => r.Project)
+                .WithMany()
+                .HasForeignKey(r => r.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(r => new { r.ProjectId, r.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<FindingEvidence>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.EvidenceType).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.Location).IsRequired().HasMaxLength(1100);
+            entity.Property(e => e.SnippetHash).HasMaxLength(128);
+            entity.Property(e => e.RedactedSnippet).HasMaxLength(FindingEvidence.MaxRedactedSnippetLength);
+            entity
+                .HasOne(e => e.Finding)
+                .WithMany(f => f.Evidence)
+                .HasForeignKey(e => e.FindingId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(e => e.FindingId);
         });
 
         modelBuilder.Entity<Finding>(entity =>
@@ -132,6 +170,8 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options, ICurre
         {
             entity.HasKey(r => r.Id);
             entity.Property(r => r.GateResult).HasConversion<string>();
+            entity.Property(r => r.ScopeType).IsRequired().HasMaxLength(50).HasDefaultValue(RiskScore.ScopeTypes.Scan);
+            entity.HasIndex(r => new { r.ScopeType, r.ScopeId }); // v6.1 idx_score_scope
             entity
                 .HasOne(r => r.ScanRun)
                 .WithOne(s => s.RiskScore)

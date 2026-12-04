@@ -31,6 +31,10 @@ public class ScanRun
     /// </summary>
     public string? FileHashesJson { get; set; }
 
+    /// <summary>QODR-0171 — bu scan'in baktığı kaynak durumu (commit/dal/dizin özeti); sonuç gelmeden null.</summary>
+    public Guid? SnapshotId { get; set; }
+    public RepositorySnapshot? Snapshot { get; set; }
+
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
     public ICollection<Finding> Findings { get; set; } = new List<Finding>();

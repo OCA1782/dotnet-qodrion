@@ -351,7 +351,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1986,6 +1993,153 @@
           }
         }
       },
+      "FindingEvidenceResponse": {
+        "required": [
+          "id",
+          "evidenceType",
+          "location",
+          "snippetHash",
+          "redactedSnippet"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "evidenceType": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "snippetHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "redactedSnippet": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FindingResponse": {
+        "required": [
+          "id",
+          "scanRunId",
+          "ruleId",
+          "title",
+          "category",
+          "severity",
+          "confidence",
+          "filePath",
+          "lineStart",
+          "lineEnd",
+          "evidenceType",
+          "evidenceHash",
+          "analyzerName",
+          "analyzerVersion",
+          "remediationHint",
+          "lifecycleStatus",
+          "createdAtUtc",
+          "assignedToUserId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scanRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "filePath": {
+            "type": "string"
+          },
+          "lineStart": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "lineEnd": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "evidenceType": {
+            "type": "string"
+          },
+          "evidenceHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "analyzerName": {
+            "type": "string"
+          },
+          "analyzerVersion": {
+            "type": "string"
+          },
+          "remediationHint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lifecycleStatus": {
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assignedToUserId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "evidence": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FindingEvidenceResponse"
+            }
+          }
+        }
+      },
       "FirstAdminSetupRequest": {
         "required": [
           "tenantName",
@@ -2320,6 +2474,18 @@
           "createdAtUtc": {
             "type": "string",
             "format": "date-time"
+          },
+          "commitSha": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "branch": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

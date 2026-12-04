@@ -357,7 +357,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["FindingResponse"];
+                    };
                 };
             };
         };
@@ -2469,6 +2471,41 @@ export interface components {
             /** Format: uuid */
             findingId: string;
         };
+        FindingEvidenceResponse: {
+            /** Format: uuid */
+            id: string;
+            evidenceType: string;
+            location: string;
+            snippetHash: null | string;
+            redactedSnippet: null | string;
+        };
+        FindingResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            scanRunId: string;
+            ruleId: string;
+            title: string;
+            category: string;
+            severity: string;
+            confidence: string;
+            filePath: string;
+            /** Format: int32 */
+            lineStart: null | number | string;
+            /** Format: int32 */
+            lineEnd: null | number | string;
+            evidenceType: string;
+            evidenceHash: null | string;
+            analyzerName: string;
+            analyzerVersion: string;
+            remediationHint: null | string;
+            lifecycleStatus: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: uuid */
+            assignedToUserId: null | string;
+            evidence?: null | components["schemas"]["FindingEvidenceResponse"][];
+        };
         FirstAdminSetupRequest: {
             tenantName: string;
             displayName: string;
@@ -2556,6 +2593,8 @@ export interface components {
             scoreSummaryJson: null | string;
             /** Format: date-time */
             createdAtUtc: string;
+            commitSha?: null | string;
+            branch?: null | string;
         };
         StartReportRequest: {
             /** Format: uuid */
