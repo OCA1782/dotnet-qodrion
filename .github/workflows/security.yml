@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   security-events: write
 
 jobs:
@@ -32,7 +33,17 @@ jobs:
       - name: Build (C#)
         if: matrix.language == 'csharp'
         run: dotnet build Qodrion.slnx --configuration Release
+      # Özel repo + GHAS yoksa SARIF yüklemesi reddedilir; bu yüzden sonuçlar artifact olarak saklanır (upload: never).
+      # GHAS/herkese açık repoda `upload: always` yapılırsa bulgular Security sekmesine de düşer.
       - uses: github/codeql-action/analyze@v3
+        with:
+          upload: never
+          output: sarif-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codeql-${{ matrix.language }}
+          path: sarif-results
 
   dependency-audit:
     runs-on: ubuntu-latest
@@ -65,12 +76,11 @@ jobs:
           docker build -f src/Qodrion.Api/Dockerfile -t qodrion-api:ci .
           docker build -f src/Qodrion.Worker/Dockerfile -t qodrion-worker:ci .
           docker build -f web/Dockerfile -t qodrion-web:ci .
-      - name: Trivy api
-        uses: aquasecurity/trivy-action@0.28.0
-        with: { image-ref: qodrion-api:ci, severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }
-      - name: Trivy worker
-        uses: aquasecurity/trivy-action@0.28.0
-        with: { image-ref: qodrion-worker:ci, severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }
-      - name: Trivy web
-        uses: aquasecurity/trivy-action@0.28.0
-        with: { image-ref: qodrion-web:ci, severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }
+      # Trivy resmi konteyner imajıyla çalıştırılır (3. parti action sürümüne bağımlılık yok).
+      - name: Trivy (CRITICAL, düzeltmesi olan açıklar)
+        run: |
+          for image in qodrion-api:ci qodrion-worker:ci qodrion-web:ci; do
+            echo "== $image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image \
+              --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$image"
+          done

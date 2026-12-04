@@ -40,5 +40,9 @@ COPY --from=build /app/public ./public
 COPY --from=build /app/.next ./.next
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
+# QODR-0166 — ÇALIŞMA imajında npm'e gerek yok: taban imajla gelen npm'in kendi bağımlılıkları (cross-spawn, tar…)
+# konteyner taramalarında (Trivy) CRITICAL bulgu üretiyordu. npm kaldırılır, Next doğrudan node ile başlatılır
+# (saldırı yüzeyi de küçülür). Derleme aşamaları npm kullanmaya devam eder.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 EXPOSE 3000
-CMD ["npm", "start"]
+CMD ["node", "node_modules/next/dist/bin/next", "start"]
