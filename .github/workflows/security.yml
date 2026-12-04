@@ -66,11 +66,11 @@ jobs:
           docker build -f src/Qodrion.Worker/Dockerfile -t qodrion-worker:ci .
           docker build -f web/Dockerfile -t qodrion-web:ci .
       - name: Trivy api
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with: { image-ref: qodrion-api:ci, severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }
       - name: Trivy worker
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with: { image-ref: qodrion-worker:ci, severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }
       - name: Trivy web
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with: { image-ref: qodrion-web:ci, severity: CRITICAL, ignore-unfixed: true, exit-code: "1" }
