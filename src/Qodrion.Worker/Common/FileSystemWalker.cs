@@ -31,12 +31,14 @@ public static class FileSystemWalker
         {
             var current = stack.Pop();
 
-            IEnumerable<string> subDirectories;
-            IEnumerable<string> filesHere;
+            // QODR-0176 — SIRALI (ordinal) gezinme: dosya sistemi sırası (NTFS/ext4/overlay/zip çıkarımı) platforma göre değişir; bu da "ilk test projesi"
+            // gibi sıraya bağlı çıpa dosyalarını ve dolayısıyla bulguların FilePath'ini makineden makineye değiştiriyordu (ölçümler taşınabilir olsun).
+            List<string> subDirectories;
+            List<string> filesHere;
             try
             {
-                subDirectories = Directory.EnumerateDirectories(current);
-                filesHere = Directory.EnumerateFiles(current);
+                subDirectories = Directory.EnumerateDirectories(current).Order(StringComparer.Ordinal).ToList();
+                filesHere = Directory.EnumerateFiles(current).Order(StringComparer.Ordinal).ToList();
             }
             catch (UnauthorizedAccessException)
             {
@@ -48,7 +50,8 @@ public static class FileSystemWalker
                 yield return file;
             }
 
-            foreach (var dir in subDirectories)
+            // Yığın LIFO: ters sırada itilir ki küçük adlı klasör önce işlensin (derinlik öncelikli, ordinal sıra).
+            foreach (var dir in Enumerable.Reverse(subDirectories))
             {
                 var name = Path.GetFileName(dir);
                 if (!ignoredDirectories.Contains(name))

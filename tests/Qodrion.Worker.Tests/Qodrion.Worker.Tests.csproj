@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- QODR-0176 — etiketli korpus (zip: ham içerik repo-sır-tarayıcılarını tetiklemesin), etiketler ve eşikler -->
+    <Content Include="Corpus\*.zip;Corpus\*.json;Corpus\*.sha256" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

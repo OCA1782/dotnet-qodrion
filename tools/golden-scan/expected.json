@@ -567,7 +567,7 @@
         {
           "RuleId": "QD-DOTNET-TEST-003",
           "Severity": "Medium",
-          "File": "WeakTests/tests/WeakTests.App.Tests/WeakTests.App.Tests.csproj",
+          "File": "NoTests/NoTests.csproj",
           "Line": null
         },
         {
@@ -579,7 +579,7 @@
         {
           "RuleId": "QD-DOTNET-TEST-005",
           "Severity": "Low",
-          "File": "WeakTests/tests/WeakTests.App.Tests/WeakTests.App.Tests.csproj",
+          "File": "NoTests/NoTests.csproj",
           "Line": null
         }
       ]

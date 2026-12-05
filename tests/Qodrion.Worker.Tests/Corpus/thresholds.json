@@ -1,0 +1,9 @@
+{
+  "minPrecision": 0.96,
+  "minCriticalHighPrecision": 0.95,
+  "minRecallMappable": 0.90,
+  "minRecallAll": 0.62,
+  "minPerProjectMappableRecall": 0.40,
+  "maxTotalScanMilliseconds": 15000,
+  "maxProjectScanMilliseconds": 10000
+}

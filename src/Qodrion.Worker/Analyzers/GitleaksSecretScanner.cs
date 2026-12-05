@@ -26,6 +26,16 @@ public partial class GitleaksSecretScanner : IAnalyzer
     public string Name => "GitleaksSecretScanner";
     public string Version => "2.0.0";
 
+    private readonly bool _useGitleaksCli;
+
+    /// <summary>Varsayılan: gerçek gitleaks ikilisi bulunursa kullanılır (QODR-0169).</summary>
+    public GitleaksSecretScanner() : this(useGitleaksCli: true)
+    {
+    }
+
+    /// <param name="useGitleaksCli">false → yalnızca yerleşik kural seti (deterministik ölçümler/testler: makinede gitleaks olması sonucu değiştirmesin, QODR-0176).</param>
+    public GitleaksSecretScanner(bool useGitleaksCli) => _useGitleaksCli = useGitleaksCli;
+
     private static readonly string[] TextFileExtensions =
         [".cs", ".json", ".config", ".xml", ".yml", ".yaml", ".env", ".txt", ".ini", ".pem", ".key",
          ".ps1", ".sh", ".properties", ".tfvars", ".toml", ".conf", ".cfg", ".csproj", ".props", ".targets"];
@@ -90,7 +100,7 @@ public partial class GitleaksSecretScanner : IAnalyzer
         }
 
         // QODR-0169 — gerçek gitleaks ikilisi varsa onun bulduklarını (aynı dosya+satır dışındakileri) ekle.
-        foreach (var hit in await GitleaksCli.RunAsync(context.RootPath, cancellationToken))
+        foreach (var hit in _useGitleaksCli ? await GitleaksCli.RunAsync(context.RootPath, cancellationToken) : [])
         {
             var full = Path.GetFullPath(Path.Combine(context.RootPath, hit.File));
             if (IsIgnored(full, context.RootPath, ignored)

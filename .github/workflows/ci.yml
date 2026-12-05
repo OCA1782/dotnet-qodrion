@@ -72,6 +72,22 @@ jobs:
           LINE=$(jq '.summary.linecoverage' coverage/Summary.json)
           echo "Line coverage: ${LINE}%"
           awk -v l="$LINE" 'BEGIN { if (l + 0 < 90) { print "Line coverage " l "% is below the 90% gate"; exit 1 } }'
+      # QODR-0176 — etiketli korpus precision/recall raporu: eşik altı testi KIRAR (yukarıdaki Test adımı); rapor her durumda yayınlanır.
+      - name: Corpus precision/recall report
+        if: always()
+        run: |
+          REPORT=$(find tests -name corpus-report.md -path "*Qodrion.Worker.Tests*" | head -1)
+          if [ -n "$REPORT" ]; then
+            cp "$REPORT" corpus-report.md
+            cat corpus-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload corpus report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-precision-recall-report
+          path: corpus-report.md
+          if-no-files-found: ignore
       # QODR-0164 — nadir/açıklanamayan test hatalarında TRX (hata iletisi + yığın izi) kanıt olarak saklanır.
       - name: Upload test results (TRX)
         if: failure()
