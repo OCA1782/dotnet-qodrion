@@ -81,6 +81,7 @@ public class Worker(IOptions<RabbitMqOptions> options, IGitCloneExecutor gitClon
             try
             {
                 using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
+                using var activity = Correlation.StartConsume(WorkerTelemetry.Source, "fingerprint.process", ea.BasicProperties, RabbitMqOptions.ProjectFingerprintQueue);
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var request = JsonSerializer.Deserialize<ProjectFingerprintRequested>(json);
                 if (request is not null)
@@ -131,10 +132,15 @@ public class Worker(IOptions<RabbitMqOptions> options, IGitCloneExecutor gitClon
                         result.Reason,
                         result.TechStack is null ? null : JsonSerializer.Serialize(result.TechStack));
 
+                    WorkerTelemetry.Fingerprints.Add(1, new KeyValuePair<string, object?>("supported", result.Supported));
+                    activity?.SetTag("qodrion.project_id", request.ProjectId);
+
                     var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completed));
                     await channel.BasicPublishAsync(
                         exchange: string.Empty,
                         routingKey: RabbitMqOptions.ProjectFingerprintCompletedQueue,
+                        mandatory: false,
+                        basicProperties: Correlation.PublishProperties(),
                         body: body,
                         cancellationToken: stoppingToken);
 

@@ -124,18 +124,15 @@ public class OutboxDispatcher(
                     await channel.QueueDeclareAsync(message.Queue, durable: true, exclusive: false, autoDelete: false,
                         cancellationToken: cancellationToken);
                     var body = Encoding.UTF8.GetBytes(protector.Unprotect(message.ProtectedPayload!));
+                    // QODR-0178 — yayın bir span'dır (kimlikle etiketli); traceparent başlığı Worker'ın tüketici span'ını buna bağlar.
+                    using var publishActivity = QodrionMetrics.Source.StartActivity("outbox.publish", System.Diagnostics.ActivityKind.Producer);
+                    publishActivity?.SetTag(Qodrion.Messaging.Correlation.CorrelationTag, message.CorrelationId);
+                    publishActivity?.SetTag("messaging.destination.name", message.Queue);
                     await channel.BasicPublishAsync(
                         exchange: string.Empty,
                         routingKey: message.Queue,
                         mandatory: false,
-                        basicProperties: new BasicProperties
-                        {
-                            Persistent = true,
-                            ContentType = "application/json",
-                            Headers = message.CorrelationId is null
-                                ? null
-                                : new Dictionary<string, object?> { [Qodrion.Messaging.Correlation.HeaderName] = message.CorrelationId },
-                        },
+                        basicProperties: Qodrion.Messaging.Correlation.PublishProperties(message.CorrelationId),
                         body: body,
                         cancellationToken: cancellationToken);
 

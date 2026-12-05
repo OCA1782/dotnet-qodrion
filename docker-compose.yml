@@ -108,6 +108,8 @@ services:
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-changeme}
       # QODR-0173 — taranan kodu ÇALIŞTIRIR (dotnet build/test); varsayılan kapalı. Etkinleştirme: SDK'lı imaj (RUNTIME_IMAGE build-arg) + true.
       BuildTest__Enabled: ${QODRION_BUILDTEST_ENABLED:-false}
+      # QODR-0178 — Worker OpenTelemetry (metrik+iz): endpoint verilirse OTLP'ye aktarılır; boşsa yalnızca toplanır.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       # QODR-0169 — canlı OSV.dev sorgusu VARSAYILAN AÇIK (yalnız paket kimliği+sürüm gider; önbellekli, fail-open). Kapatmak: QODRION_CVE_LOOKUP=false
       CveLookup__Enabled: ${QODRION_CVE_LOOKUP:-true}
     volumes:

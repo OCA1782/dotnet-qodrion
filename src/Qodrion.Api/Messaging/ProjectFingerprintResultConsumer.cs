@@ -77,6 +77,8 @@ public class ProjectFingerprintResultConsumer(
         {
             try
             {
+                using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
+                using var activity = Correlation.StartConsume(Qodrion.Api.Observability.QodrionMetrics.Source, "fingerprint.result.consume", ea.BasicProperties, RabbitMqOptions.ProjectFingerprintCompletedQueue);
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var message = JsonSerializer.Deserialize<ProjectFingerprintCompleted>(json);
                 if (message is not null)

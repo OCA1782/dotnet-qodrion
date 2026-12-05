@@ -170,7 +170,8 @@ var openTelemetry = builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
         .AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddRuntimeInstrumentation()
         .AddMeter(Qodrion.Api.Observability.QodrionMetrics.MeterName, "Qodrion.Messaging"))
-    .WithTracing(tracing => tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation());
+    // QODR-0178: "Qodrion.Api" kaynağı — outbox yayını ve sonuç tüketicileri span üretir (traceparent/korelasyonla Worker izine bağlanır).
+    .WithTracing(tracing => tracing.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation().AddSource(Qodrion.Api.Observability.QodrionMetrics.ActivitySourceName));
 if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
 {
     openTelemetry.UseOtlpExporter();

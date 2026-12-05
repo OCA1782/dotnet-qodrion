@@ -77,6 +77,8 @@ public class WindowsAgentHeartbeatConsumer(
         {
             try
             {
+                using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
+                using var activity = Correlation.StartConsume(Qodrion.Api.Observability.QodrionMetrics.Source, "agent.heartbeat.consume", ea.BasicProperties, RabbitMqOptions.WindowsAgentHeartbeatQueue);
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var message = JsonSerializer.Deserialize<WindowsAgentHeartbeat>(json);
                 if (message is not null)

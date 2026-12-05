@@ -78,6 +78,9 @@ public class WindowsAgentWorker(IOptions<RabbitMqOptions> options, ILogger<Windo
         {
             try
             {
+                using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
+                using var activity = Correlation.StartConsume(AgentTelemetry.Source, "agent.build", ea.BasicProperties, RabbitMqOptions.WindowsAgentBuildRequestedQueue);
+                var buildStopwatch = System.Diagnostics.Stopwatch.StartNew();
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var request = JsonSerializer.Deserialize<WindowsAgentBuildRequested>(json);
                 if (request is not null)
@@ -86,10 +89,16 @@ public class WindowsAgentWorker(IOptions<RabbitMqOptions> options, ILogger<Windo
                     var completed = new WindowsAgentBuildCompleted(
                         request.ScanRunId, buildResult.Status, buildResult.ErrorCount, buildResult.DiagnosticsSummary);
 
+                    AgentTelemetry.Builds.Add(1, new KeyValuePair<string, object?>("status", buildResult.Status));
+                    AgentTelemetry.BuildDurationSeconds.Record(buildStopwatch.Elapsed.TotalSeconds, new KeyValuePair<string, object?>("status", buildResult.Status));
+                    activity?.SetTag("qodrion.scan_run_id", request.ScanRunId);
+
                     var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completed));
                     await channel.BasicPublishAsync(
                         exchange: string.Empty,
                         routingKey: RabbitMqOptions.WindowsAgentBuildCompletedQueue,
+                        mandatory: false,
+                        basicProperties: Correlation.PublishProperties(),
                         body: body,
                         cancellationToken: stoppingToken);
 

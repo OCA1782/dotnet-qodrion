@@ -80,16 +80,22 @@ public class RemediationWorker(IOptions<RabbitMqOptions> options, IRemediationBu
             try
             {
                 using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
+                using var activity = Correlation.StartConsume(WorkerTelemetry.Source, "remediation.dryrun.process", ea.BasicProperties, RabbitMqOptions.RemediationDryRunRequestedQueue);
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var request = JsonSerializer.Deserialize<RemediationDryRunRequested>(json);
                 if (request is not null)
                 {
+                    activity?.SetTag("qodrion.patch_run_id", request.PatchRunId);
                     var completed = await RemediationProcessor.ProcessAsync(request.Path, request, buildVerifier, stoppingToken);
+                    WorkerTelemetry.DryRuns.Add(1,
+                        new KeyValuePair<string, object?>("status", completed.Status), new KeyValuePair<string, object?>("build_outcome", completed.BuildOutcome ?? "none"));
 
                     var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completed));
                     await channel.BasicPublishAsync(
                         exchange: string.Empty,
                         routingKey: RabbitMqOptions.RemediationDryRunCompletedQueue,
+                        mandatory: false,
+                        basicProperties: Correlation.PublishProperties(),
                         body: body,
                         cancellationToken: stoppingToken);
 

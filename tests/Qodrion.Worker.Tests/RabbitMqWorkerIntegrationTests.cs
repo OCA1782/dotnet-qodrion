@@ -473,6 +473,130 @@ public class RabbitMqWorkerIntegrationTests
         }
     }
 
+    // ---------------- QODR-0178: korelasyon kimliği Worker'dan sonuç mesajına taşınır ----------------
+
+    private const string TraceParent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+
+    private static Dictionary<string, object?> CorrelationHeaders(string id) =>
+        new() { ["x-correlation-id"] = id, ["traceparent"] = TraceParent };
+
+    [RabbitMqFact]
+    public async Task ScanWorker_CarriesTheRequestsCorrelationIdIntoTheCompletedMessage_AndLogsItAsAScope()
+    {
+        await RabbitMqTestSupport.PurgeAsync(RabbitMqOptions.ScanRequestedQueue, RabbitMqOptions.ScanCompletedQueue);
+        var path = CreateSupportedProject();
+        var request = new ScanRequested(Guid.NewGuid(), Guid.NewGuid(), path, []);
+        var logger = new CapturingLogger<ScanWorker>();
+        var correlationId = "corr-" + Guid.NewGuid().ToString("N");
+        // Üretimde OpenTelemetry bir dinleyici ekler; testte aynısı için (dinleyici yoksa span/traceparent üretilmez).
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name == WorkerTelemetry.ActivitySourceName,
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllData,
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        try
+        {
+            var delivery = await WithRunningAsync(CreateScanWorker(logger: logger), async () =>
+            {
+                await RabbitMqTestSupport.PublishWithHeadersAsync(RabbitMqOptions.ScanRequestedQueue, request, CorrelationHeaders(correlationId));
+                return await RabbitMqTestSupport.WaitForDeliveryAsync<ScanCompleted>(
+                    RabbitMqOptions.ScanCompletedQueue, m => m.ScanRunId == request.ScanRunId);
+            });
+
+            Assert.NotNull(delivery);
+            Assert.Equal(correlationId, delivery!.Value.Headers["x-correlation-id"]);       // sonuç mesajı AYNI kimliği taşır
+            Assert.NotNull(delivery.Value.Headers["traceparent"]);                          // iz yayılır
+            Assert.Contains("0af7651916cd43dd8448eb211c80319c", delivery.Value.Headers["traceparent"]!); // yayıncıyla aynı trace id
+            Assert.True(logger.HasCorrelationScope("Scan tamamlandı", correlationId));     // Worker logu kimlikle aranabilir
+        }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
+    [RabbitMqFact]
+    public async Task ScanWorker_WithoutACorrelationHeader_StillWorks_AndTheResultHasNone()
+    {
+        await RabbitMqTestSupport.PurgeAsync(RabbitMqOptions.ScanRequestedQueue, RabbitMqOptions.ScanCompletedQueue);
+        var path = CreateSupportedProject();
+        var request = new ScanRequested(Guid.NewGuid(), Guid.NewGuid(), path, []);
+        try
+        {
+            var delivery = await WithRunningAsync(CreateScanWorker(), async () =>
+            {
+                await RabbitMqTestSupport.PublishJsonAsync(RabbitMqOptions.ScanRequestedQueue, request); // eski API/başlıksız mesaj
+                return await RabbitMqTestSupport.WaitForDeliveryAsync<ScanCompleted>(
+                    RabbitMqOptions.ScanCompletedQueue, m => m.ScanRunId == request.ScanRunId);
+            });
+
+            Assert.NotNull(delivery);
+            Assert.False(delivery!.Value.Headers.ContainsKey("x-correlation-id"));
+        }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
+    [RabbitMqFact]
+    public async Task FingerprintWorker_CarriesTheCorrelationIdIntoTheCompletedMessage()
+    {
+        await RabbitMqTestSupport.PurgeAsync(RabbitMqOptions.ProjectFingerprintQueue, RabbitMqOptions.ProjectFingerprintCompletedQueue);
+        var path = CreateSupportedProject();
+        var projectId = Guid.NewGuid();
+        var correlationId = "corr-" + Guid.NewGuid().ToString("N");
+        var logger = new CapturingLogger<FingerprintWorker>();
+        try
+        {
+            var worker = new FingerprintWorker(BrokerOptions(), new StubGitCloneExecutor((_, _) => throw new InvalidOperationException()), logger);
+            var delivery = await WithRunningAsync(worker, async () =>
+            {
+                await RabbitMqTestSupport.PublishWithHeadersAsync(
+                    RabbitMqOptions.ProjectFingerprintQueue, new ProjectFingerprintRequested(projectId, path, []), CorrelationHeaders(correlationId));
+                return await RabbitMqTestSupport.WaitForDeliveryAsync<ProjectFingerprintCompleted>(
+                    RabbitMqOptions.ProjectFingerprintCompletedQueue, m => m.ProjectId == projectId);
+            });
+
+            Assert.Equal(correlationId, delivery!.Value.Headers["x-correlation-id"]);
+            Assert.True(logger.HasCorrelationScope("Fingerprint tamamlandı", correlationId));
+        }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
+    [RabbitMqFact]
+    public async Task RemediationWorker_CarriesTheCorrelationIdIntoTheCompletedMessage()
+    {
+        await RabbitMqTestSupport.PurgeAsync(RabbitMqOptions.RemediationDryRunRequestedQueue, RabbitMqOptions.RemediationDryRunCompletedQueue);
+        var path = Directory.CreateTempSubdirectory("qodrion-it-rem-").FullName;
+        File.WriteAllText(Path.Combine(path, "Dockerfile"), "FROM mcr.microsoft.com/dotnet/aspnet:8.0\nCOPY . .\n");
+        var request = new RemediationDryRunRequested(Guid.NewGuid(), path,
+            [new RemediationFindingInfo(Guid.NewGuid(), "QD-DOCKER-SEC-001", "DockerfileUser", "Dockerfile", 1, 1)]);
+        var correlationId = "corr-" + Guid.NewGuid().ToString("N");
+        var logger = new CapturingLogger<RemediationWorker>();
+        try
+        {
+            var worker = new RemediationWorker(BrokerOptions(), new Qodrion.Worker.Remediation.NoBuildVerifier(), logger);
+            var delivery = await WithRunningAsync(worker, async () =>
+            {
+                await RabbitMqTestSupport.PublishWithHeadersAsync(RabbitMqOptions.RemediationDryRunRequestedQueue, request, CorrelationHeaders(correlationId));
+                return await RabbitMqTestSupport.WaitForDeliveryAsync<RemediationDryRunCompleted>(
+                    RabbitMqOptions.RemediationDryRunCompletedQueue, m => m.PatchRunId == request.PatchRunId);
+            });
+
+            Assert.Equal(correlationId, delivery!.Value.Headers["x-correlation-id"]);
+            Assert.True(logger.HasCorrelationScope("dry-run tamamlandı", correlationId));
+        }
+        finally
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
     [RabbitMqFact]
     public async Task RemediationWorker_MalformedMessage_IsRejectedAndNextMessageStillProcessed()
     {

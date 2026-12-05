@@ -110,10 +110,13 @@ public class ScanWorker(
             try
             {
                 using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
+                using var activity = Correlation.StartConsume(WorkerTelemetry.Source, "scan.process", ea.BasicProperties, RabbitMqOptions.ScanRequestedQueue);
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var request = JsonSerializer.Deserialize<ScanRequested>(json);
                 if (request is not null)
                 {
+                    var scanStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                    activity?.SetTag("qodrion.scan_run_id", request.ScanRunId);
                     // QODR-0151 — GitUrl verilmişse, taramadan önce repoyu geçici
                     // bir klasöre clone edip `effectiveRequest.Path`'i o klasöre
                     // çeviriyoruz; `RunScanAsync`'in kendisi DEĞİŞMİYOR (hâlâ
@@ -153,6 +156,17 @@ public class ScanWorker(
                             : await RunScanAsync(_analyzers, effectiveRequest, stoppingToken, analyzerExecutor);
                         var result = execution.Orchestration;
                         var status = DetermineStatus(result);
+                        // QODR-0178 — metrikler (düşük kardinalite) ve span etiketleri.
+                        WorkerTelemetry.ScansProcessed.Add(1, new KeyValuePair<string, object?>("status", status));
+                        WorkerTelemetry.ScanFindings.Record(result.Findings.Count);
+                        foreach (var failure in result.Failures ?? [])
+                        {
+                            WorkerTelemetry.AnalyzerFailures.Add(1,
+                                new KeyValuePair<string, object?>("analyzer", failure.Analyzer), new KeyValuePair<string, object?>("kind", failure.Kind));
+                        }
+
+                        activity?.SetTag("qodrion.scan_status", status);
+                        activity?.SetTag("qodrion.finding_count", result.Findings.Count);
                         // QODR-0171 — clone silinmeden ÖNCE kaynağın Git kimliği (commit/dal); best-effort, scan'i etkilemez.
                         var identity = cloneFailureResult is null
                             ? await GitRepositoryInfo.TryGetAsync(effectiveRequest.Path, TimeSpan.FromSeconds(10), stoppingToken)
@@ -169,6 +183,11 @@ public class ScanWorker(
                             f.AnalyzerName, f.AnalyzerVersion, f.RemediationHint,
                             // QODR-0170 — AST dilimi (redakte, ≤500 karakter); sır bulgularında null. Klon silinmeden ÖNCE okunur.
                             CodeSliceExtractor.Extract(f.FilePath, f.RuleId, f.LineStart, f.LineEnd))).ToList();
+
+                        if (signals?.BuildTest is { } buildSignal)
+                        {
+                            WorkerTelemetry.BuildTests.Add(1, new KeyValuePair<string, object?>("outcome", buildSignal.Outcome));
+                        }
 
                         var completed = new ScanCompleted(
                             request.ScanRunId,
@@ -187,12 +206,15 @@ public class ScanWorker(
                         await channel.BasicPublishAsync(
                             exchange: string.Empty,
                             routingKey: RabbitMqOptions.ScanCompletedQueue,
+                            mandatory: false,
+                            basicProperties: Correlation.PublishProperties(),
                             body: body,
                             cancellationToken: stoppingToken);
 
                         logger.LogInformation(
                             "Scan tamamlandı: ScanRunId={ScanRunId} Status={Status} FindingCount={FindingCount}",
                             request.ScanRunId, status, findings.Count);
+                        WorkerTelemetry.ScanDurationSeconds.Record(scanStopwatch.Elapsed.TotalSeconds, new KeyValuePair<string, object?>("status", status));
 
                         // QODR-0151 — Git-kaynaklı taramalarda Windows Agent build
                         // talebini TETİKLEMİYORUZ: o talep harici bir Agent

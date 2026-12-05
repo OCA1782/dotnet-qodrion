@@ -38,6 +38,8 @@ public class RabbitMqWindowsAgentBuildPublisher(
             await channel.BasicPublishAsync(
                 exchange: string.Empty,
                 routingKey: RabbitMqOptions.WindowsAgentBuildRequestedQueue,
+                mandatory: false,
+                basicProperties: Qodrion.Messaging.Correlation.PublishProperties(),
                 body: body,
                 cancellationToken: cancellationToken);
         }

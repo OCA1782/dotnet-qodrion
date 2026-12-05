@@ -77,6 +77,7 @@ public class HeartbeatPublisher(IOptions<RabbitMqOptions> options, ILogger<Heart
             body: body,
             cancellationToken: cancellationToken);
 
+        AgentTelemetry.Heartbeats.Add(1);
         logger.LogDebug("Heartbeat yayınlandı: {SentAtUtc}", message.SentAtUtc);
     }
 }

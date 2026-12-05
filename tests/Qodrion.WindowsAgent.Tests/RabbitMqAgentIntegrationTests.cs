@@ -110,6 +110,35 @@ public class RabbitMqAgentIntegrationTests
     }
 
     [RabbitMqFact]
+    public async Task WindowsAgentWorker_CarriesTheCorrelationIdIntoTheBuildResult_AndLogsItAsAScope()
+    {
+        await RabbitMqTestSupport.PurgeAsync(
+            RabbitMqOptions.WindowsAgentBuildRequestedQueue, RabbitMqOptions.WindowsAgentBuildCompletedQueue);
+        var project = CreateProject(valid: true);
+        var scanRunId = Guid.NewGuid();
+        var correlationId = "corr-" + Guid.NewGuid().ToString("N");
+        var logger = new CapturingLogger<WindowsAgentWorker>();
+        try
+        {
+            var delivery = await WithRunningAsync(new WindowsAgentWorker(BrokerOptions(), logger), async () =>
+            {
+                await RabbitMqTestSupport.PublishWithHeadersAsync(RabbitMqOptions.WindowsAgentBuildRequestedQueue,
+                    new WindowsAgentBuildRequested(scanRunId, project), new Dictionary<string, object?> { ["x-correlation-id"] = correlationId });
+                return await RabbitMqTestSupport.WaitForDeliveryAsync<WindowsAgentBuildCompleted>(
+                    RabbitMqOptions.WindowsAgentBuildCompletedQueue, m => m.ScanRunId == scanRunId, TimeSpan.FromMinutes(2));
+            });
+
+            Assert.NotNull(delivery);
+            Assert.Equal(correlationId, delivery!.Value.Headers["x-correlation-id"]);
+            Assert.True(logger.HasCorrelationScope("Windows Agent build tamamlandı", correlationId));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(project)!, recursive: true);
+        }
+    }
+
+    [RabbitMqFact]
     public async Task WindowsAgentWorker_MalformedMessage_IsRejectedAndNextMessageStillProcessed()
     {
         await RabbitMqTestSupport.PurgeAsync(

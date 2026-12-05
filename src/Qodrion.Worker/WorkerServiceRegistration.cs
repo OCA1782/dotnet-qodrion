@@ -4,6 +4,7 @@ using Qodrion.Worker.BuildTest;
 using Qodrion.Worker.Git;
 using Qodrion.Worker.Isolation;
 using Qodrion.Worker.Remediation;
+using Qodrion.Messaging;
 using Qodrion.Worker.Messaging;
 
 namespace Qodrion.Worker;
@@ -17,6 +18,9 @@ public static class WorkerServiceRegistration
     public static IServiceCollection AddQodrionWorker(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<RabbitMqOptions>(configuration.GetSection(RabbitMqOptions.SectionName));
+
+        // QODR-0178 — OpenTelemetry (metrik + iz); OTEL_EXPORTER_OTLP_ENDPOINT varsa OTLP'ye aktarır.
+        services.AddQodrionTelemetry(configuration, "qodrion-worker", [WorkerTelemetry.MeterName, "Qodrion.Messaging"], [WorkerTelemetry.ActivitySourceName]);
         services.AddSingleton<IWindowsAgentBuildPublisher, RabbitMqWindowsAgentBuildPublisher>();
         services.AddSingleton<IGitCloneExecutor, GitCloneExecutor>();
 

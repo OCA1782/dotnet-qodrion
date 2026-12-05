@@ -9,6 +9,10 @@ namespace Qodrion.Api.Observability;
 public static class QodrionMetrics
 {
     public const string MeterName = "Qodrion.Api";
+    public const string ActivitySourceName = "Qodrion.Api";
+
+    /// <summary>QODR-0178 — outbox yayını ve sonuç tüketicileri için iz kaynağı.</summary>
+    public static readonly System.Diagnostics.ActivitySource Source = new(ActivitySourceName);
 
     private static readonly Meter Meter = new(MeterName);
 

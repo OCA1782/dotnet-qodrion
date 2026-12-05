@@ -92,6 +92,46 @@ public static class RabbitMqTestSupport
         await channel.BasicPublishAsync(string.Empty, queue, Encoding.UTF8.GetBytes(body));
     }
 
+    /// <summary>QODR-0178 — başlıklı yayın (outbox dispatcher'ın yaptığı gibi: x-correlation-id / traceparent).</summary>
+    public static async Task PublishWithHeadersAsync(string queue, object message, IDictionary<string, object?> headers)
+    {
+        await using var connection = await CreateFactory().CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
+        await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false);
+        var props = new BasicProperties { Persistent = true, ContentType = "application/json", Headers = headers };
+        await channel.BasicPublishAsync(string.Empty, queue, mandatory: false, props, Encoding.UTF8.GetBytes(JsonSerializer.Serialize(message)));
+    }
+
+    /// <summary>QODR-0178 — koşulu sağlayan ilk mesajı BAŞLIKLARIYLA döner (başlık değerleri metne çevrilir); zaman aşımında null.</summary>
+    public static async Task<(T Message, IReadOnlyDictionary<string, string?> Headers)?> WaitForDeliveryAsync<T>(
+        string queue, Func<T, bool> predicate, TimeSpan? timeout = null) where T : class
+    {
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
+        await using var connection = await CreateFactory().CreateConnectionAsync();
+        await using var channel = await connection.CreateChannelAsync();
+        await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false);
+
+        while (DateTime.UtcNow < deadline)
+        {
+            var result = await channel.BasicGetAsync(queue, autoAck: true);
+            if (result is null)
+            {
+                await Task.Delay(100);
+                continue;
+            }
+
+            var message = JsonSerializer.Deserialize<T>(Encoding.UTF8.GetString(result.Body.ToArray()));
+            if (message is not null && predicate(message))
+            {
+                var headers = (result.BasicProperties.Headers ?? new Dictionary<string, object?>())
+                    .ToDictionary(kv => kv.Key, kv => kv.Value switch { byte[] b => Encoding.UTF8.GetString(b), string t => t, _ => kv.Value?.ToString() });
+                return (message, headers);
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Kuyruktan, koşulu sağlayan ilk mesajı döner (diğerlerini tüketip atar);
     /// zaman aşımında null döner.

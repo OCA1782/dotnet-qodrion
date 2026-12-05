@@ -107,6 +107,8 @@ public class ScanResultConsumer(
         {
             try
             {
+                using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
+                using var activity = Correlation.StartConsume(Qodrion.Api.Observability.QodrionMetrics.Source, "scan.result.consume", ea.BasicProperties, RabbitMqOptions.ScanCompletedQueue);
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var message = JsonSerializer.Deserialize<ScanCompleted>(json);
                 if (message is not null)
@@ -139,6 +141,8 @@ public class ScanResultConsumer(
         var audit = scope.ServiceProvider.GetRequiredService<IAuditLogger>();
 
         await HandleMessageAsync(db, audit, logger, message, cancellationToken);
+        // QODR-0178 — zincirin son halkası: API tarafı sonucu işledi (korelasyon scope'u içinde; log aramasıyla istekle birleştirilir).
+        logger.LogInformation("Scan sonucu işlendi: ScanRunId={ScanRunId} Status={Status} FindingCount={FindingCount}", message.ScanRunId, message.Status, message.Findings.Count);
     }
 
     /// <summary>

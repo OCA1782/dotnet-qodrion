@@ -76,10 +76,13 @@ public class WindowsAgentResultConsumer(IOptions<RabbitMqOptions> options, ILogg
         {
             try
             {
+                using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
+                using var activity = Correlation.StartConsume(WorkerTelemetry.Source, "agent.result.consume", ea.BasicProperties, RabbitMqOptions.WindowsAgentBuildCompletedQueue);
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var message = JsonSerializer.Deserialize<WindowsAgentBuildCompleted>(json);
                 if (message is not null)
                 {
+                    WorkerTelemetry.AgentResults.Add(1, new KeyValuePair<string, object?>("status", message.Status));
                     HandleMessage(logger, message);
                 }
 

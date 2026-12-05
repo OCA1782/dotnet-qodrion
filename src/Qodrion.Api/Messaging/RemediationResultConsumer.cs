@@ -80,6 +80,8 @@ public class RemediationResultConsumer(
         {
             try
             {
+                using var correlationScope = Correlation.BeginScope(logger, ea.BasicProperties);
+                using var activity = Correlation.StartConsume(Qodrion.Api.Observability.QodrionMetrics.Source, "remediation.result.consume", ea.BasicProperties, RabbitMqOptions.RemediationDryRunCompletedQueue);
                 var json = Encoding.UTF8.GetString(ea.Body.ToArray());
                 var message = JsonSerializer.Deserialize<RemediationDryRunCompleted>(json);
                 if (message is not null)
