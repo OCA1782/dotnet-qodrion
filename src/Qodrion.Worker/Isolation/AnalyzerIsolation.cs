@@ -79,7 +79,9 @@ public record AnalyzerChildRequest(
     string RootPath,
     ProjectTechStack TechStack,
     IReadOnlyList<string> IgnoreRules,
-    IReadOnlyList<string>? ChangedFiles);
+    IReadOnlyList<string>? ChangedFiles,
+    string? CveCacheDirectory = null,
+    int CveCacheTtlHours = 24);
 
 /// <summary>Çocuğun yanıtı (stdout, JSON). `Error` doluysa analyzer yönetilen bir istisna fırlattı (yalnızca istisna TÜRÜ taşınır).</summary>
 public record AnalyzerChildResponse(IReadOnlyList<Finding>? Findings, string? Error);

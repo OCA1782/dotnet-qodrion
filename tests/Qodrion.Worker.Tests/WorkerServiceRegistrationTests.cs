@@ -33,7 +33,7 @@ public class WorkerServiceRegistrationTests
         Assert.Equal(5999, rabbit.Port);
         Assert.IsType<RabbitMqWindowsAgentBuildPublisher>(provider.GetRequiredService<IWindowsAgentBuildPublisher>());
         Assert.IsType<GitCloneExecutor>(provider.GetRequiredService<IGitCloneExecutor>());
-        Assert.IsType<OsvVulnerabilityClient>(provider.GetRequiredService<IOsvVulnerabilityClient>());
+        Assert.IsType<CachingOsvVulnerabilityClient>(provider.GetRequiredService<IOsvVulnerabilityClient>()); // QODR-0169: önbellekli sarmalayıcı
 
         var hosted = provider.GetServices<IHostedService>().Select(s => s.GetType()).ToList();
         Assert.Contains(typeof(ScanWorker), hosted);

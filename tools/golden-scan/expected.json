@@ -63,6 +63,12 @@
         {
           "RuleId": "QD-DOTNET-SEC-001",
           "Severity": "Critical",
+          "File": "Web.config",
+          "Line": 7
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
           "File": "appsettings.json",
           "Line": 5
         },
@@ -634,6 +640,18 @@
         {
           "RuleId": "QD-DOTNET-SEC-001",
           "Severity": "Critical",
+          "File": "Web.config",
+          "Line": 7
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "app.config",
+          "Line": 6
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
           "File": "appsettings.Staging.json",
           "Line": 3
         },
@@ -836,12 +854,6 @@
           "Severity": "Critical",
           "File": "Traps.cs",
           "Line": 8
-        },
-        {
-          "RuleId": "QD-DOTNET-SEC-001",
-          "Severity": "Critical",
-          "File": "appsettings.json",
-          "Line": 4
         }
       ]
     },
@@ -872,6 +884,54 @@
         {
           "RuleId": "QD-DOTNET-SEC-001",
           "Severity": "Critical",
+          "File": ".env",
+          "Line": 1
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": ".env",
+          "Line": 2
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": ".env",
+          "Line": 3
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": ".env",
+          "Line": 4
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "Azure.cs",
+          "Line": 4
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "Azure.cs",
+          "Line": 5
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "NuGet.Config",
+          "Line": 5
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "Obf.cs",
+          "Line": 8
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
           "File": "Properties/launchSettings.json",
           "Line": 1
         },
@@ -886,6 +946,24 @@
           "Severity": "Critical",
           "File": "appsettings.json",
           "Line": 3
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "appsettings.json",
+          "Line": 4
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "appsettings.json",
+          "Line": 5
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "appsettings.json",
+          "Line": 6
         },
         {
           "RuleId": "QD-DOTNET-TEST-001",

@@ -23,7 +23,7 @@ public class ChildProcessAnalyzerExecutor(
     private static readonly string[] EnvironmentAllowList =
     [
         "PATH", "SystemRoot", "windir", "ComSpec", "DOTNET_ROOT", "DOTNET_ROOT(x86)", "ProgramFiles", "ProgramFiles(x86)", "ProgramData",
-        "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy",
+        "LANG", "LC_ALL", "QODRION_GITLEAKS_PATH", "SSL_CERT_FILE", "SSL_CERT_DIR", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy",
     ];
 
     private readonly AnalyzerIsolationOptions _options = options.Value;
@@ -194,7 +194,9 @@ public class ChildProcessAnalyzerExecutor(
             context.RootPath,
             context.TechStack,
             context.IgnoreRules,
-            context.ChangedFiles?.ToList());
+            context.ChangedFiles?.ToList(),
+            cveOptions.Value.CacheDirectory,
+            cveOptions.Value.CacheTtlHours);
     }
 
     private ProcessStartInfo BuildStartInfo()

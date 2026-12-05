@@ -42,5 +42,13 @@ RUN if ls /usr/local/share/ca-certificates/extra/*.crt >/dev/null 2>&1 || ls /us
 # uzerinde tam kontrolümüz var).
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 
+# QODR-0169 — OPSİYONEL gerçek gitleaks: iki argüman da verilirse (sürüm + resmi checksums.txt'teki linux_x64 SHA256) indirilir ve
+# SUM DOĞRULANARAK kurulur; biri eksikse hiçbir şey indirilmez (yerleşik kural seti yeter). Örn.:
+#   --build-arg GITLEAKS_VERSION=8.30.1 --build-arg GITLEAKS_SHA256=<gitleaks_8.30.1_checksums.txt içindeki linux_x64.tar.gz değeri>
+# Yalnızca linux/amd64. Checksum'u doğrulamadan (ya da kendiniz belirlemeden) bu ayarı kullanmayın.
+ARG GITLEAKS_VERSION=
+ARG GITLEAKS_SHA256=
+RUN if [ -n "$GITLEAKS_VERSION" ] && [ -n "$GITLEAKS_SHA256" ]; then       apt-get update && apt-get install -y --no-install-recommends curl ca-certificates       && curl -sSfL -o /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"       && echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -       && tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks && rm /tmp/gitleaks.tgz       && apt-get purge -y curl && rm -rf /var/lib/apt/lists/*;     fi
+
 COPY --from=build /app/publish .
 ENTRYPOINT ["dotnet", "Qodrion.Worker.dll"]

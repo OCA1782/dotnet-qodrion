@@ -30,13 +30,16 @@ public static class WorkerServiceRegistration
         services.AddSingleton<IProcessExecutor, ProcessExecutor>();
         services.AddSingleton<IBuildTestRunner, BuildTestRunner>();
 
-        // QODR-0112 — opt-in canlı OSV.dev sorgusu (varsayılan kapalı, bkz. CveLookupOptions).
+        // QODR-0112/0169 — canlı OSV.dev sorgusu (varsayılan AÇIK, opt-out; önbellekli ve fail-open, bkz. CveLookupOptions).
         services.Configure<CveLookupOptions>(configuration.GetSection(CveLookupOptions.SectionName));
-        services.AddHttpClient<IOsvVulnerabilityClient, OsvVulnerabilityClient>((sp, client) =>
+        services.AddHttpClient("osv", (sp, client) =>
         {
             var timeoutSeconds = sp.GetRequiredService<IOptions<CveLookupOptions>>().Value.TimeoutSeconds;
             client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
         });
+        // QODR-0169 — OSV istemcisi diskte önbellekli (çevrimdışı dayanıklı) sarmalayıcıdır.
+        services.AddSingleton<IOsvVulnerabilityClient>(sp =>
+            sp.GetRequiredService<IOptions<CveLookupOptions>>().Value.CreateClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient("osv")));
         services.AddHostedService<Worker>();
         services.AddHostedService<ScanWorker>();
         services.AddHostedService<RemediationWorker>();

@@ -15,6 +15,7 @@
     <Compile Include="..\..\src\Qodrion.Worker\Common\**\*.cs" />
     <Compile Include="..\..\src\Qodrion.Worker\Fingerprint\**\*.cs" />
     <Compile Include="..\..\src\Qodrion.Worker\Orchestration\**\*.cs" />
+    <Compile Include="..\..\src\Qodrion.Worker\Isolation\AnalyzerIsolation.cs" />
   </ItemGroup>
 
   <ItemGroup>

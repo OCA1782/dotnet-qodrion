@@ -96,6 +96,9 @@ services:
       args:
         # QODR-0173 — Build/Test için SDK'lı imaj: QODRION_WORKER_RUNTIME_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0
         RUNTIME_IMAGE: ${QODRION_WORKER_RUNTIME_IMAGE:-mcr.microsoft.com/dotnet/runtime:10.0}
+        # QODR-0169 — opsiyonel gerçek gitleaks (ikisi birlikte verilmezse kurulmaz; bkz. Worker Dockerfile)
+        GITLEAKS_VERSION: ${QODRION_GITLEAKS_VERSION:-}
+        GITLEAKS_SHA256: ${QODRION_GITLEAKS_SHA256:-}
     environment:
       DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-qodrion};Username=${POSTGRES_USER:-qodrion};Password=${POSTGRES_PASSWORD:-changeme}
@@ -105,6 +108,8 @@ services:
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-changeme}
       # QODR-0173 — taranan kodu ÇALIŞTIRIR (dotnet build/test); varsayılan kapalı. Etkinleştirme: SDK'lı imaj (RUNTIME_IMAGE build-arg) + true.
       BuildTest__Enabled: ${QODRION_BUILDTEST_ENABLED:-false}
+      # QODR-0169 — canlı OSV.dev sorgusu VARSAYILAN AÇIK (yalnız paket kimliği+sürüm gider; önbellekli, fail-open). Kapatmak: QODRION_CVE_LOOKUP=false
+      CveLookup__Enabled: ${QODRION_CVE_LOOKUP:-true}
     volumes:
       # QODR-0151 — asıl tarama (dosya okuma) burada gerçekleşir; Api'deki
       # mount yalnızca "path var mı?" kontrolü için gerekliydi.

@@ -67,7 +67,8 @@ public static class AnalyzerChildHost
             }
 
             var http = new HttpClient { Timeout = TimeSpan.FromSeconds(Math.Max(1, request.CveTimeoutSeconds)) };
-            return new NuGetDependencyAnalyzer(enableLiveLookup: true, new OsvVulnerabilityClient(http));
+            var options = new CveLookupOptions { CacheDirectory = request.CveCacheDirectory, CacheTtlHours = request.CveCacheTtlHours };
+            return new NuGetDependencyAnalyzer(enableLiveLookup: true, options.CreateClient(http));
         }
 
         var assembly = System.Reflection.Assembly.LoadFrom(request.AssemblyPath);
