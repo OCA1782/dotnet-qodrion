@@ -39,6 +39,10 @@ public class BuiltInRuleCatalogTests
         // ama katalogda hiç yoktu, bu yüzden Policy Lite üzerinden devre
         // dışı bırakılamıyordu.)
         "QD-DOTNET-DEP-003",
+
+        // QODR-0179 — golden-scan kural boşlukları: CONFIG-004 (ayrıştırılamayan config), yeni SEC/CONFIG/DEP/CICD kuralları.
+        "QD-DOTNET-CONFIG-004", "QD-DOTNET-CONFIG-005", "QD-DOTNET-SEC-006", "QD-DOTNET-SEC-007", "QD-DOTNET-SEC-008",
+        "QD-DOTNET-DEP-004", "QD-CICD-003",
     ];
 
     [Fact]

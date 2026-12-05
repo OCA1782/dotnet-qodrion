@@ -76,7 +76,24 @@ public static class ScanOrchestrator
             }
         }
 
-        return new ScanOrchestrationResult(true, null, fingerprint.TechStack, findings, failedAnalyzers, failures);
+        return new ScanOrchestrationResult(true, null, fingerprint.TechStack, DeduplicateSecretFindings(findings), failedAnalyzers, failures);
+    }
+
+    /// <summary>
+    /// QODR-0179 — AYNI sır için iki analizör iki bulgu üretiyordu (sır tarayıcı SEC-001 + yapılandırma CONFIG-001/003). Aynı dosya ve AYNI SATIRDA
+    /// SEC-001 varsa CONFIG-001/003 kopyası elenir (SEC-001 kanıt karması taşır ve daha ciddidir). Satır bilgisi olmayan CONFIG bulguları dokunulmaz:
+    /// farklı sırları gizleme riski alınmaz.
+    /// </summary>
+    public static List<Finding> DeduplicateSecretFindings(IReadOnlyList<Finding> findings)
+    {
+        var secretLines = findings
+            .Where(f => f.RuleId == "QD-DOTNET-SEC-001" && f.LineStart is not null)
+            .Select(f => (f.FilePath, f.LineStart))
+            .ToHashSet();
+
+        return findings
+            .Where(f => !(f.RuleId is "QD-DOTNET-CONFIG-001" or "QD-DOTNET-CONFIG-003" && f.LineStart is not null && secretLines.Contains((f.FilePath, f.LineStart))))
+            .ToList();
     }
 }
 

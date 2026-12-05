@@ -37,14 +37,20 @@ public static class BuiltInRuleCatalog
         new("QD-DOTNET-SEC-003", FindingCategory.Security, FindingSeverity.High, "Dangerous CORS policy tespit edildi."),
         new("QD-DOTNET-SEC-004", FindingCategory.Security, FindingSeverity.High, "Weak crypto/hash kullanımı tespit edildi."),
         new("QD-DOTNET-SEC-005", FindingCategory.Security, FindingSeverity.Critical, "SQL injection riski taşıyan dinamik sorgu birleştirme tespit edildi."),
+        new("QD-DOTNET-SEC-006", FindingCategory.Security, FindingSeverity.High, "TLS sertifika doğrulaması devre dışı bırakılmış ya da eski TLS/SSL protokolü zorlanıyor."),
+        new("QD-DOTNET-SEC-007", FindingCategory.Security, FindingSeverity.Medium, "Güvenlik değeri (token/parola/OTP/salt) kriptografik olmayan System.Random ile üretiliyor."),
+        new("QD-DOTNET-SEC-008", FindingCategory.Security, FindingSeverity.High, "Razor/cshtml görünümünde kaçışsız HTML çıktısı (Html.Raw/MarkupString) tespit edildi — XSS riski."),
 
         // Config/Dependency
         new("QD-DOTNET-CONFIG-001", FindingCategory.ConfigDependency, FindingSeverity.High, "Plain text connection string appsettings/web.config içinde tespit edildi."),
         new("QD-DOTNET-CONFIG-002", FindingCategory.ConfigDependency, FindingSeverity.Medium, "Debug=true veya customErrors=Off gibi riskli config bayrakları tespit edildi."),
         new("QD-DOTNET-CONFIG-003", FindingCategory.ConfigDependency, FindingSeverity.Medium, "Secret olması gereken değerin config içine gömülü olduğu tespit edildi."),
+        new("QD-DOTNET-CONFIG-004", FindingCategory.ConfigDependency, FindingSeverity.Low, "Yapılandırma dosyası ayrıştırılamadı; içerik güvenlik denetiminden geçirilemedi."),
+        new("QD-DOTNET-CONFIG-005", FindingCategory.ConfigDependency, FindingSeverity.Low, "Üretim derlemesini zayıflatan MSBuild ayarı (Optimize=false / güvensiz BinaryFormatter) tespit edildi."),
         new("QD-DOTNET-DEP-001", FindingCategory.ConfigDependency, FindingSeverity.High, "Outdated NuGet package tespit edildi."),
         new("QD-DOTNET-DEP-002", FindingCategory.ConfigDependency, FindingSeverity.Critical, "Vulnerable NuGet package tespit edildi."),
         new("QD-DOTNET-DEP-003", FindingCategory.ConfigDependency, FindingSeverity.Critical, "OSV.dev canlı sorgusuna göre bilinen zafiyetli paket tespit edildi."),
+        new("QD-DOTNET-DEP-004", FindingCategory.ConfigDependency, FindingSeverity.Medium, "Sabitlenmemiş (joker/açık uçlu) NuGet paket sürümü tespit edildi."),
 
         // Legacy
         new("QD-LEGACY-EOL-001", FindingCategory.Legacy, FindingSeverity.Critical, "Proje, desteği sona ermiş bir .NET Framework alt sürümünü hedefliyor."),
@@ -75,5 +81,6 @@ public static class BuiltInRuleCatalog
         // CI/CD (QODR-0121)
         new("QD-CICD-001", FindingCategory.DockerCi, FindingSeverity.Medium, "CI pipeline'ında secret-scan adımı tespit edilemedi."),
         new("QD-CICD-002", FindingCategory.DockerCi, FindingSeverity.Medium, "CI pipeline'ında dependency-scan adımı tespit edilemedi."),
+        new("QD-CICD-003", FindingCategory.DockerCi, FindingSeverity.Medium, "CI pipeline'ında tedarik zinciri riski (sabitlenmemiş action, write-all, curl|bash, pull_request_target + PR checkout) tespit edildi."),
     ];
 }

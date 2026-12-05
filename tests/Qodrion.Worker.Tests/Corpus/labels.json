@@ -23,18 +23,6 @@
           "severity": "High"
         },
         {
-          "rule": "QD-DOTNET-CONFIG-003",
-          "file": "Web.config",
-          "count": 1,
-          "severity": "Medium"
-        },
-        {
-          "rule": "QD-DOTNET-CONFIG-003",
-          "file": "appsettings.json",
-          "count": 2,
-          "severity": "Medium"
-        },
-        {
           "rule": "QD-DOTNET-SEC-001",
           "file": "Secrets.cs",
           "count": 3,
@@ -77,20 +65,29 @@
           "severity": "Critical"
         },
         {
-          "rule": "QD-DOTNET-TEST-001",
-          "file": ".",
-          "count": 1,
-          "severity": "Medium"
-        },
-        {
           "rule": "QD-DOTNET-SEC-005",
           "file": "UnsafeViaVariable.cs",
           "count": 1,
           "severity": "Critical"
+        },
+        {
+          "rule": "QD-DOTNET-TEST-001",
+          "file": ".",
+          "count": 1,
+          "severity": "Medium"
         }
       ],
       "knownFalsePositives": [],
-      "missed": []
+      "missed": [
+        {
+          "rule": "QD-DOTNET-SEC-005",
+          "file": "UnsafeViaVariable.cs",
+          "count": 1,
+          "category": "Security",
+          "description": "SQL, önce değişkende birleştirilip sonra çalıştırılıyor (data-flow gerekir)",
+          "network": false
+        }
+      ]
     },
     "P04_AuthzCorsGaps": {
       "truePositives": [
@@ -317,6 +314,18 @@
           "severity": "Medium"
         },
         {
+          "rule": "QD-LEGACY-EOL-001",
+          "file": "LegacyWeb/LegacyWeb.csproj",
+          "count": 1,
+          "severity": "Critical"
+        },
+        {
+          "rule": "QD-LEGACY-PATTERN-001",
+          "file": "LegacyWeb/LegacyWeb.csproj",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
           "rule": "QD-LEGACY-PATTERN-001",
           "file": "LegacyWeb/OrderService.svc",
           "count": 1,
@@ -336,24 +345,7 @@
         }
       ],
       "knownFalsePositives": [],
-      "missed": [
-        {
-          "rule": "QD-LEGACY-EOL-001",
-          "file": "LegacyWeb/LegacyWeb.csproj",
-          "count": 1,
-          "category": "Legacy",
-          "description": "TargetFrameworkVersion v4.5 (klasik csproj xmlns yüzünden kaçıyor)",
-          "network": false
-        },
-        {
-          "rule": "QD-LEGACY-PATTERN-001",
-          "file": "LegacyWeb/LegacyWeb.csproj",
-          "count": 1,
-          "category": "Legacy",
-          "description": "System.ServiceModel Reference (xmlns yüzünden kaçıyor)",
-          "network": false
-        }
-      ]
+      "missed": []
     },
     "P11_EolDotNetTargets": {
       "truePositives": [
@@ -598,22 +590,10 @@
           "severity": "Medium"
         },
         {
-          "rule": "QD-DOTNET-CONFIG-003",
-          "file": "Web.config",
+          "rule": "QD-DOTNET-CONFIG-004",
+          "file": "appsettings.Broken.json",
           "count": 1,
-          "severity": "Medium"
-        },
-        {
-          "rule": "QD-DOTNET-CONFIG-003",
-          "file": "app.config",
-          "count": 1,
-          "severity": "Medium"
-        },
-        {
-          "rule": "QD-DOTNET-CONFIG-003",
-          "file": "appsettings.Staging.json",
-          "count": 1,
-          "severity": "Medium"
+          "severity": "Low"
         },
         {
           "rule": "QD-DOTNET-SEC-001",
@@ -694,21 +674,9 @@
           "severity": "High"
         },
         {
-          "rule": "QD-DOTNET-CONFIG-001",
-          "file": "Erp.Web/appsettings.json",
-          "count": 1,
-          "severity": "High"
-        },
-        {
           "rule": "QD-DOTNET-CONFIG-002",
           "file": "Erp.Web/Web.config",
           "count": 2,
-          "severity": "Medium"
-        },
-        {
-          "rule": "QD-DOTNET-CONFIG-003",
-          "file": "Erp.Web/appsettings.json",
-          "count": 1,
           "severity": "Medium"
         },
         {
@@ -802,6 +770,12 @@
           "severity": "Critical"
         },
         {
+          "rule": "QD-LEGACY-EOL-001",
+          "file": "Legacy/Legacy.csproj",
+          "count": 1,
+          "severity": "Critical"
+        },
+        {
           "rule": "QD-LEGACY-PATTERN-002",
           "file": "Legacy/Reports.aspx",
           "count": 1,
@@ -814,12 +788,6 @@
     "P17_FalsePositiveTraps": {
       "truePositives": [],
       "knownFalsePositives": [
-        {
-          "rule": "QD-DOTNET-QUAL-005",
-          "file": "Traps.cs",
-          "count": 1,
-          "reason": "Task olmayan `.Result` özelliği (tip bilgisi gerekir)"
-        },
         {
           "rule": "QD-DOTNET-SEC-001",
           "file": "Traps.cs",
@@ -838,16 +806,22 @@
           "severity": "High"
         },
         {
-          "rule": "QD-DOTNET-TEST-001",
-          "file": ".",
-          "count": 1,
-          "severity": "Medium"
-        },
-        {
           "rule": "QD-DOTNET-SEC-005",
           "file": "Controllers/SearchController.cs",
           "count": 1,
           "severity": "Critical"
+        },
+        {
+          "rule": "QD-DOTNET-SEC-008",
+          "file": "Views/Profile.cshtml",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-TEST-001",
+          "file": ".",
+          "count": 1,
+          "severity": "Medium"
         }
       ],
       "knownFalsePositives": [],
@@ -857,7 +831,7 @@
           "file": null,
           "count": 7,
           "category": "Security",
-          "description": "Kalan taint sınıfları (SQLi çok adımlı akış QODR-0177 ile kapandı): komut enjeksiyonu, path traversal, SSRF, XXE, deserialization, XSS, open redirect",
+          "description": "Çok adımlı taint: SQLi, komut enjeksiyonu, path traversal, SSRF, XXE, deserialization, open redirect (XSS artık SEC-008 ile yakalanıyor)",
           "network": false
         }
       ]
@@ -950,6 +924,18 @@
           "severity": "High"
         },
         {
+          "rule": "QD-DOTNET-SEC-002",
+          "file": "Program.cs",
+          "count": 3,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-SEC-007",
+          "file": "Auth/TokenService.cs",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
           "rule": "QD-DOTNET-TEST-001",
           "file": ".",
           "count": 1,
@@ -967,9 +953,9 @@
         {
           "rule": null,
           "file": null,
-          "count": 10,
+          "count": 7,
           "category": "Security",
-          "description": "Minimal API yetkisiz uçlar, JWT doğrulaması kapalı, IDOR, mass assignment, rol yazım hatası, AllowAnonymous ezmesi, 10 yıllık token, Random reset token…",
+          "description": "JWT doğrulaması kapalı, UseAuthentication eksik, IDOR, mass assignment, rol yazım hatası, AllowAnonymous ezmesi, 10 yıllık token (minimal API + Random token artık SEC-002/007 ile yakalanıyor)",
           "network": false
         }
       ]
@@ -1004,9 +990,33 @@
     "P22_HiddenArchitectureCycles": {
       "truePositives": [
         {
+          "rule": "QD-DOTNET-ARCH-001",
+          "file": "Handlers/OrderHandlers.cs",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-ARCH-003",
+          "file": "Services/InvoiceLogic.cs",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-DOTNET-ARCH-004",
+          "file": "Entities/GlobalUsings.cs",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-ARCH-004",
+          "file": "Entities/Order.cs",
+          "count": 1,
+          "severity": "High"
+        },
+        {
           "rule": "QD-DOTNET-ARCH-005",
           "file": "<any-project-in-cycle>",
-          "count": 1,
+          "count": 3,
           "severity": "High"
         },
         {
@@ -1025,49 +1035,65 @@
       "knownFalsePositives": [],
       "missed": [
         {
-          "rule": "QD-DOTNET-ARCH-003",
-          "file": "Services/InvoiceLogic.cs",
-          "count": 1,
-          "category": "Architecture",
-          "description": "Application sınıfı concrete altyapı örnekliyor ('Application' adı/yolu yok)",
-          "network": false
-        },
-        {
-          "rule": "QD-DOTNET-ARCH-004",
-          "file": "Entities/Order.cs",
-          "count": 1,
-          "category": "Architecture",
-          "description": "Domain sınıfı altyapıya bağlı ('Domain' adı/yolu yok)",
-          "network": false
-        },
-        {
-          "rule": "QD-DOTNET-ARCH-001",
-          "file": "Handlers/OrderHandlers.cs",
-          "count": 1,
-          "category": "Architecture",
-          "description": "Controller benzeri sınıf ('Controller' ile bitmiyor) iş mantığı taşıyor",
-          "network": false
-        },
-        {
           "rule": "QD-DOTNET-ARCH-002",
           "file": "Handlers/OrderHandlers.cs",
           "count": 1,
           "category": "Architecture",
           "description": "Controller benzeri sınıf repository'ye doğrudan bağlı",
           "network": false
-        },
-        {
-          "rule": null,
-          "file": null,
-          "count": 2,
-          "category": "Architecture",
-          "description": "İkinci/üçüncü proje döngüsü (Chain A→…→A, Conditional X⇄Y); yalnız bir ARCH-005 raporlanır",
-          "network": false
         }
       ]
     },
     "P23_SupplyChainTraps": {
       "truePositives": [
+        {
+          "rule": "QD-CICD-001",
+          "file": "Jenkinsfile",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-CICD-002",
+          "file": "Jenkinsfile",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-CICD-003",
+          "file": ".github/workflows/pr.yml",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-DOTNET-DEP-001",
+          "file": "Directory.Packages.props",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-DEP-001",
+          "file": "src/App/App.csproj",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-DEP-002",
+          "file": "Directory.Packages.props",
+          "count": 1,
+          "severity": "Critical"
+        },
+        {
+          "rule": "QD-DOTNET-DEP-002",
+          "file": "src/App/App.csproj",
+          "count": 1,
+          "severity": "Critical"
+        },
+        {
+          "rule": "QD-DOTNET-DEP-004",
+          "file": "src/App/App.csproj",
+          "count": 3,
+          "severity": "Medium"
+        },
         {
           "rule": "QD-DOTNET-TEST-001",
           "file": ".",
@@ -1076,7 +1102,7 @@
         },
         {
           "rule": "QD-DOTNET-TEST-004",
-          "file": ".github/workflows/pr.yml",
+          "file": "Jenkinsfile",
           "count": 1,
           "severity": "Medium"
         }
@@ -1086,15 +1112,99 @@
         {
           "rule": null,
           "file": null,
-          "count": 10,
+          "count": 5,
           "category": "SupplyChain",
-          "description": "Central Package Management sürümleri, kayan sürüm, typosquat, curl|bash, http kaynak, pull_request_target, sabitlenmemiş action, write-all, Jenkins/CircleCI, Dockerfile ADD http",
+          "description": "typosquat paket adları, http NuGet kaynağı, CircleCI/Jenkins içeriği, Dockerfile ADD http, nuget.config güven ayarları (CPM/kayan sürüm/curl|bash/write-all/pull_request_target artık DEP-004/CICD-003 ile yakalanıyor)",
           "network": false
         }
       ]
     },
     "P24_AnalyzerEvasionLayout": {
       "truePositives": [
+        {
+          "rule": "QD-DOCKER-SEC-001",
+          "file": "Dockerfile.prod",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOCKER-SEC-001",
+          "file": "api.Dockerfile",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOCKER-SEC-001",
+          "file": "docker/Dockerfile.worker",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOCKER-SEC-002",
+          "file": "Dockerfile.prod",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-DOCKER-SEC-002",
+          "file": "api.Dockerfile",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-DOCKER-SEC-002",
+          "file": "docker/Dockerfile.worker",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-DOCKER-SEC-003",
+          "file": "Dockerfile.prod",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-DOCKER-SEC-003",
+          "file": "api.Dockerfile",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-DOCKER-SEC-003",
+          "file": "docker/Dockerfile.worker",
+          "count": 1,
+          "severity": "Medium"
+        },
+        {
+          "rule": "QD-DOTNET-CONFIG-001",
+          "file": "app.config",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-CONFIG-001",
+          "file": "appsettings.Production.json",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-SEC-001",
+          "file": "Pages/Index.razor",
+          "count": 1,
+          "severity": "Critical"
+        },
+        {
+          "rule": "QD-DOTNET-SEC-001",
+          "file": "Türkçe_Klasör/Çözümleyici_Şifre.cs",
+          "count": 1,
+          "severity": "Critical"
+        },
+        {
+          "rule": "QD-DOTNET-SEC-001",
+          "file": "Views/Home.cshtml",
+          "count": 1,
+          "severity": "Critical"
+        },
         {
           "rule": "QD-DOTNET-SEC-001",
           "file": "appsettings.Production.json",
@@ -1106,12 +1216,6 @@
           "file": "secrets.local.json",
           "count": 1,
           "severity": "Critical"
-        },
-        {
-          "rule": "QD-DOTNET-SEC-002",
-          "file": "Partial/Orders.Api.cs",
-          "count": 1,
-          "severity": "High"
         },
         {
           "rule": "QD-DOTNET-SEC-005",
@@ -1126,43 +1230,32 @@
           "severity": "Critical"
         },
         {
+          "rule": "QD-DOTNET-SEC-008",
+          "file": "Pages/Index.razor",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-SEC-008",
+          "file": "Views/Home.cshtml",
+          "count": 1,
+          "severity": "High"
+        },
+        {
           "rule": "QD-DOTNET-TEST-001",
           "file": ".",
           "count": 1,
           "severity": "Medium"
         }
       ],
-      "knownFalsePositives": [
-        {
-          "rule": "QD-DOTNET-SEC-002",
-          "file": "Partial/Orders.Api.cs",
-          "count": 1,
-          "reason": "partial sınıfın [Authorize]'ı diğer yarıda; yarılar ayrı analiz ediliyor"
-        }
-      ],
+      "knownFalsePositives": [],
       "missed": [
-        {
-          "rule": "QD-DOTNET-CONFIG-001",
-          "file": "app.config",
-          "count": 1,
-          "category": "Config",
-          "description": "XML namespace'li app.config bağlantı dizesi",
-          "network": false
-        },
-        {
-          "rule": "QD-DOTNET-SEC-001",
-          "file": "Türkçe_Klasör/Çözümleyici_Şifre.cs",
-          "count": 1,
-          "category": "Security",
-          "description": "`Şifre` anahtarlı gömülü parola",
-          "network": false
-        },
         {
           "rule": null,
           "file": null,
-          "count": 7,
+          "count": 3,
           "category": "Security",
-          "description": "Yok sayılan klasörler (generated/, dist/), Dockerfile.prod/api.Dockerfile/docker/Dockerfile.worker, .razor/.cshtml/.csx/.vb/.fs içindeki sorunlar, BOM'lu JSON",
+          "description": "Yok sayılan klasörler (generated/, dist/) ve .csx/.vb/.fs dosyalarındaki sorunlar (Dockerfile adları, .razor/.cshtml, BOM'lu JSON, namespace'li app.config, Türkçe anahtarlar artık yakalanıyor)",
           "network": false
         }
       ]
@@ -1210,9 +1303,27 @@
         },
         {
           "rule": "QD-DOTNET-SEC-004",
+          "file": "Crypto.cs",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-SEC-004",
           "file": "Weak.cs",
           "count": 1,
           "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-SEC-006",
+          "file": "Tls.cs",
+          "count": 1,
+          "severity": "High"
+        },
+        {
+          "rule": "QD-DOTNET-SEC-007",
+          "file": "Tokens.cs",
+          "count": 1,
+          "severity": "Medium"
         },
         {
           "rule": "QD-DOTNET-TEST-001",
@@ -1226,9 +1337,9 @@
         {
           "rule": null,
           "file": null,
-          "count": 9,
+          "count": 7,
           "category": "Security",
-          "description": "PII loglama, TLS doğrulamasını kapatma, Random/Guid token, sabit IV, AES-ECB, RSA-1024, düşük PBKDF2, düz kart verisi, ex.ToString() sızıntısı",
+          "description": "PII loglama, Guid token, sabit IV, RSA-1024, düşük PBKDF2, düz kart verisi, ex.ToString() sızıntısı (TLS kapatma, Random token, AES-ECB/SHA1 artık SEC-006/007/004 ile yakalanıyor)",
           "network": false
         }
       ]
@@ -1267,12 +1378,6 @@
           "file": "Module_30/Controllers/ReportsController.cs",
           "count": 1,
           "severity": "High"
-        },
-        {
-          "rule": "QD-DOTNET-CONFIG-003",
-          "file": "Module_12/appsettings.json",
-          "count": 1,
-          "severity": "Medium"
         },
         {
           "rule": "QD-DOTNET-QUAL-003",

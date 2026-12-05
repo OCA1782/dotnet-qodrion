@@ -1150,6 +1150,173 @@ catch (Exception ex) { _logger.LogWarning(ex, "GET {Url} başarısız, null dön
     impact: "Çağıran metodun da async/await zincirine dahil edilmesi gerekir ('async all the way') — bu bazen çağrı zincirinde yukarı doğru yayılan bir değişiklik gerektirir.",
     rollback: "`await`'in `.Result`'a geri dönüştürülmesi teknik olarak mümkündür ama bloklanma riskini geri getirir; önerilmez.",
   },
+
+  "QD-DOTNET-SEC-006": {
+    whatItMeans: "TLS sertifika doğrulaması devre dışı bırakılmış (callback koşulsuz `true` döndürüyor ya da `DangerousAcceptAnyServerCertificateValidator` kullanılıyor) veya eski/güvensiz bir TLS/SSL protokol sürümü zorlanıyor.",
+    whyItMatters: "Sertifika doğrulanmadığında istemci, sahte bir sunucuya da güvenle bağlanır; ağdaki bir saldırgan trafiği okuyabilir ve değiştirebilir (man-in-the-middle).",
+    howDetected: "Analiz, `ServerCertificateCustomValidationCallback`/`ServerCertificateValidationCallback` atamasının gövdesinin sabit `true` olduğunu, `DangerousAcceptAnyServerCertificateValidator` kullanımını veya `SecurityProtocol`'e Ssl3/Tls/Tls11 atanmasını sözdizimi düzeyinde tespit eder.",
+    realWorldImpact: "Geliştirme sırasında 'sertifika hatasını geçmek için' eklenen tek satırlık bir `=> true` üretime sızar ve ödeme/kimlik doğrulama çağrıları dinlenebilir hale gelir.",
+    references: ["CWE-295: Improper Certificate Validation", "OWASP Top 10 2021 — A02: Cryptographic Failures"],
+    riskFlow: {
+      rootCause: "Sertifika hatasını susturmak için doğrulama kapatılmış",
+      vulnerability: "Sunucu kimliği doğrulanmıyor",
+      potentialConsequence: "MITM ile trafik okunur/değiştirilir",
+      recommendedAction: "Doğrulamayı geri aç; geçerli sertifika/CA kullan",
+    },
+    badExample: { lang: "csharp", code: `var handler = new HttpClientHandler {
+    ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+};` },
+    goodExample: { lang: "csharp", code: `// Varsayılan doğrulamayı kullanın; özel CA için sertifikayı güven deposuna ekleyin.
+var client = new HttpClient();` },
+    solutionSteps: [
+      "Callback atamasını/`DangerousAcceptAnyServerCertificateValidator` kullanımını kaldırın.",
+      "Test ortamında self-signed sertifika gerekiyorsa sertifikayı güven deposuna ekleyin veya yalnızca parmak izi (thumbprint) eşleşmesini kabul edin.",
+      "`SecurityProtocol` ataması yerine işletim sistemi varsayılanlarını kullanın (TLS 1.2+).",
+    ],
+    verification: "Geçersiz/self-signed sertifikalı bir uç noktaya yapılan istek artık bir `AuthenticationException` ile başarısız olmalı.",
+    impact: "Daha önce sessizce geçen geçersiz sertifikalı bağlantılar hata vermeye başlar; gerçek sertifika sorunları görünür olur.",
+    rollback: "Değişiklik geri alınabilir; ancak doğrulamayı yeniden kapatmak kalıcı çözüm değildir.",
+  },
+
+  "QD-DOTNET-SEC-007": {
+    whatItMeans: "Token, parola, OTP, salt, nonce gibi güvenlik değerleri `System.Random` ile üretiliyor; bu sınıf kriptografik olarak güvenli değildir.",
+    whyItMatters: "`System.Random` çıktısı tohumdan (seed) deterministik olarak türetilir; birkaç çıktı gözlemleyen bir saldırgan sonraki değerleri tahmin edebilir.",
+    howDetected: "Analiz, `new Random()` / `Random.Shared` kullanımını bulur ve yalnızca çevreleyen metot/değişken/sınıf adı güvenlik terimi (token, password, otp, salt, session…) içeriyorsa raporlar.",
+    realWorldImpact: "Tahmin edilebilir parola sıfırlama kodları ve oturum belirteçleri, hesap ele geçirmenin klasik nedenidir.",
+    references: ["CWE-338: Use of Cryptographically Weak PRNG", "OWASP Top 10 2021 — A02: Cryptographic Failures"],
+    riskFlow: {
+      rootCause: "Güvenlik değeri kriptografik olmayan PRNG ile üretiliyor",
+      vulnerability: "Çıktılar tahmin edilebilir",
+      potentialConsequence: "Token/OTP tahmini ile hesap ele geçirme",
+      recommendedAction: "RandomNumberGenerator kullan",
+    },
+    badExample: { lang: "csharp", code: `var token = new Random().Next(100000, 999999).ToString();` },
+    goodExample: { lang: "csharp", code: `var token = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+// ya da: Convert.ToHexString(RandomNumberGenerator.GetBytes(32))` },
+    solutionSteps: [
+      "`System.Random` yerine `System.Security.Cryptography.RandomNumberGenerator` kullanın.",
+      "Belirteçler için en az 128 bit entropi (16+ bayt) üretin.",
+      "Eski belirteçleri geçersiz kılın.",
+    ],
+    verification: "Üretilen değerlerin kaynağı `RandomNumberGenerator` olmalı; birim testinde aynı tohumla tekrar üretilebilir olmamalı.",
+    impact: "Davranış değişmez; yalnızca üretilen değerler tahmin edilemez hale gelir.",
+    rollback: "Güvenli bir şekilde geri alınabilir; ancak eski sürüm zafiyetlidir.",
+  },
+
+  "QD-DOTNET-SEC-008": {
+    whatItMeans: "Razor/cshtml/razor bileşeninde `Html.Raw(değişken)` veya `(MarkupString)değişken` ile HTML kaçışsız yazdırılıyor.",
+    whyItMatters: "Razor varsayılan olarak çıktıyı HTML-encode eder; `Html.Raw` bu korumayı kapatır. Değer kullanıcı girdisinden geliyorsa saldırgan sayfaya betik enjekte edebilir (XSS).",
+    howDetected: "Analiz, görünüm dosyalarında `Html.Raw(` ve `(MarkupString)` kullanımlarını arar; argümanı sabit bir string literal olan kullanımları güvenli sayar.",
+    realWorldImpact: "Depolanan XSS ile bir yorum alanına yazılan betik, sayfayı görüntüleyen her kullanıcının oturumunu çalabilir.",
+    references: ["CWE-79: Cross-site Scripting", "OWASP Top 10 2021 — A03: Injection"],
+    riskFlow: {
+      rootCause: "Çıktı kaçışı manuel kapatılmış",
+      vulnerability: "Kullanıcı verisi HTML olarak yorumlanıyor",
+      potentialConsequence: "XSS ile oturum/veri çalma",
+      recommendedAction: "Varsayılan encode'a dön ya da girdiyi sanitize et",
+    },
+    badExample: { lang: "razor", code: `<div>@Html.Raw(Model.Comment)</div>` },
+    goodExample: { lang: "razor", code: `<div>@Model.Comment</div>
+@* HTML gerekiyorsa sunucuda HtmlSanitizer ile temizleyin *@` },
+    solutionSteps: [
+      "`Html.Raw`/`MarkupString` kullanımını kaldırıp varsayılan kaçışlı çıktıyı kullanın.",
+      "Zengin HTML gerekiyorsa değeri kaydederken/gösterirken bir HTML sanitizer'dan geçirin.",
+      "Content-Security-Policy başlığı ekleyerek derinlemesine savunma sağlayın.",
+    ],
+    verification: "`<script>alert(1)</script>` içeren bir değer girildiğinde sayfada betik çalışmamalı, metin olarak görünmeli.",
+    impact: "HTML biçimlendirmesi gösteren alanlar düz metin görünür; sanitize edilmiş HTML ile korunabilir.",
+    rollback: "Geri alınabilir; ancak güvenlik açığını yeniden açar.",
+  },
+
+  "QD-DOTNET-CONFIG-004": {
+    whatItMeans: "Bir yapılandırma dosyası (appsettings*.json, web.config, app.config) ayrıştırılamadı; içeriği güvenlik denetiminden geçirilemedi.",
+    whyItMatters: "Ayrıştırılamayan dosyada gömülü bir secret ya da riskli bayrak olsa bile diğer kurallar onu göremez; ayrıca uygulama bu dosyayla çalışma zamanında da başlamayabilir.",
+    howDetected: "Analiz, JSON (yorum ve sondaki virgüller tolere edilerek) ya da XML ayrıştırması hata verdiğinde bu bulguyu üretir.",
+    realWorldImpact: "Bozuk bir `appsettings.Production.json` dağıtımda uygulamanın açılmamasına ya da sessizce varsayılan değerlere dönmesine yol açar.",
+    references: ["Qodrion — config analizi kapsamı"],
+    riskFlow: {
+      rootCause: "Geçersiz JSON/XML söz dizimi",
+      vulnerability: "Dosya denetlenemiyor",
+      potentialConsequence: "Gizli kalan secret/risk ve dağıtım hatası",
+      recommendedAction: "Söz dizimini düzelt",
+    },
+    badExample: { lang: "json", code: `{ "ConnectionStrings": { "Default": "..." ` },
+    goodExample: { lang: "json", code: `{ "ConnectionStrings": { "Default": "..." } }` },
+    solutionSteps: ["Dosyayı bir JSON/XML doğrulayıcıyla açıp söz dizimi hatasını düzeltin.", "Düzeltmeden sonra taramayı yeniden çalıştırın."],
+    verification: "Dosya hatasız ayrışmalı ve bulgu kaybolmalı.",
+    impact: "Düşük; yalnızca söz dizimi düzeltilir.",
+    rollback: "Dosya sürüm kontrolünden geri alınabilir.",
+  },
+
+  "QD-DOTNET-CONFIG-005": {
+    whatItMeans: "csproj/Directory.Build.* içinde üretim derlemesini zayıflatan bir MSBuild ayarı var: `Optimize=false` (Release/koşulsuz) veya `EnableUnsafeBinaryFormatterSerialization=true`.",
+    whyItMatters: "Optimize edilmemiş çıktı daha yavaş ve büyüktür; BinaryFormatter'ı yeniden etkinleştirmek güvensiz serileştirme (uzaktan kod çalıştırma) riskini geri getirir.",
+    howDetected: "Analiz, proje dosyalarındaki PropertyGroup'ları okur; yalnızca Debug koşullu gruplar dışındaki ilgili ayarları raporlar.",
+    realWorldImpact: "Debug ayarıyla yayınlanan bir servis, aynı yükte belirgin biçimde daha fazla CPU harcar.",
+    references: ["CWE-502: Deserialization of Untrusted Data", "Microsoft Docs — BinaryFormatter security guide"],
+    riskFlow: {
+      rootCause: "Geliştirme ayarı üretim yapılandırmasına sızmış",
+      vulnerability: "Optimize edilmeyen/güvensiz derleme",
+      potentialConsequence: "Performans kaybı ve güvensiz serileştirme",
+      recommendedAction: "Ayarı kaldır ya da Debug koşuluna al",
+    },
+    badExample: { lang: "xml", code: `<PropertyGroup>
+  <Optimize>false</Optimize>
+</PropertyGroup>` },
+    goodExample: { lang: "xml", code: `<PropertyGroup Condition="'$(Configuration)'=='Debug'">
+  <Optimize>false</Optimize>
+</PropertyGroup>` },
+    solutionSteps: ["Ayarı kaldırın veya yalnızca Debug yapılandırmasına koşullayın.", "BinaryFormatter yerine System.Text.Json gibi güvenli bir serileştirici kullanın."],
+    verification: "Release derlemesinde `Optimize` true olmalı; BinaryFormatter kullanılmamalı.",
+    impact: "Release çıktısı küçülür ve hızlanır.",
+    rollback: "Ayar eski haline döndürülebilir.",
+  },
+
+  "QD-DOTNET-DEP-004": {
+    whatItMeans: "Bir NuGet paketi joker (`1.*`, `*`) ya da açık uçlu aralıkla (`[1.0,)`) sürümlenmiş; derleme her çözümlemede farklı sürüm alabilir.",
+    whyItMatters: "Tekrarlanabilir olmayan derleme, hata ayıklamayı zorlaştırır ve zafiyetli/bozuk bir sürümün haberiniz olmadan yüklenmesine izin verir (tedarik zinciri riski).",
+    howDetected: "Analiz, csproj `PackageReference` ve `Directory.Packages.props` `PackageVersion` sürüm metinlerinde `*` veya `,)` ile biten aralıkları arar.",
+    realWorldImpact: "Bir paketin kötü niyetli ya da kırıcı yeni sürümü yayımlandığında, joker kullanan her derleme onu otomatik çeker.",
+    references: ["OWASP Top 10 2021 — A06: Vulnerable and Outdated Components", "NuGet — Package versioning"],
+    riskFlow: {
+      rootCause: "Sürüm sabitlenmemiş",
+      vulnerability: "Derleme çıktısı zamanla değişiyor",
+      potentialConsequence: "Beklenmedik/zafiyetli paket sürümü",
+      recommendedAction: "Sürümü sabitle; lock dosyası kullan",
+    },
+    badExample: { lang: "xml", code: `<PackageReference Include="Serilog" Version="3.*" />` },
+    goodExample: { lang: "xml", code: `<PackageReference Include="Serilog" Version="3.1.1" />` },
+    solutionSteps: ["Sürümü belirli bir değere sabitleyin.", "`RestorePackagesWithLockFile` ile packages.lock.json kullanmayı değerlendirin.", "Güncellemeleri Dependabot/Renovate ile kontrollü alın."],
+    verification: "Tüm PackageReference/PackageVersion sürümleri belirli (joker içermeyen) olmalı.",
+    impact: "Güncellemeler artık otomatik gelmez; bilinçli yükseltme gerekir.",
+    rollback: "Joker geri eklenebilir; önerilmez.",
+  },
+
+  "QD-CICD-003": {
+    whatItMeans: "CI pipeline'ında tedarik zinciri riski var: üçüncü taraf action değişken bir dala (main/master) bağlı, `permissions: write-all`, `curl | bash` ile betik çalıştırma veya `pull_request_target` ile PR kodunun checkout edilmesi.",
+    whyItMatters: "Pipeline gizli anahtarlara ve yazma yetkisine sahiptir; sabitlenmemiş bir bağımlılık ya da güvenilmeyen PR kodu bu yetkiyi ele geçirmek için kullanılabilir.",
+    howDetected: "Analiz, yorum satırları atıldıktan sonra CI dosyası metninde bu desenleri arar (sürüm etiketli action'lar raporlanmaz) ve dosya başına en ciddi riski raporlar.",
+    realWorldImpact: "2025'teki tj-actions/changed-files olayında etiketi ele geçirilen bir action, yüzlerce deponun secret'larını CI günlüklerine sızdırdı.",
+    references: ["OpenSSF — Scorecard: Pinned-Dependencies", "GitHub Docs — Security hardening for GitHub Actions"],
+    riskFlow: {
+      rootCause: "Pipeline bağımlılıkları ve yetkileri gevşek",
+      vulnerability: "Güvenilmeyen kod/bağımlılık yetkili bağlamda çalışıyor",
+      potentialConsequence: "Secret sızıntısı ve depo ele geçirme",
+      recommendedAction: "SHA ile sabitle, yetkiyi daralt",
+    },
+    badExample: { lang: "yaml", code: `permissions: write-all
+steps:
+  - uses: some-org/some-action@v1
+  - run: curl -sSL https://example.com/install.sh | bash` },
+    goodExample: { lang: "yaml", code: `permissions:
+  contents: read
+steps:
+  - uses: some-org/some-action@0123456789abcdef0123456789abcdef01234567 # v1.2.3` },
+    solutionSteps: ["Üçüncü taraf action'ları dal adı yerine sürüm etiketine, tercihen tam commit SHA'sına sabitleyin.", "`permissions` bloğunu en az yetkiyle tanımlayın.", "Betikleri indirip doğruladıktan sonra çalıştırın; `pull_request_target` ile PR kodunu checkout etmeyin."],
+    verification: "Pipeline dosyasında SHA'sız üçüncü taraf action, write-all ve curl|bash kalmamalı.",
+    impact: "Action güncellemeleri artık elle (veya Dependabot ile) yapılır.",
+    rollback: "Değişiklikler sürüm kontrolünden geri alınabilir.",
+  },
 };
 
 export function getRuleKnowledge(ruleId: string): RuleKnowledge | undefined {

@@ -25,24 +25,6 @@
           "Line": null
         },
         {
-          "RuleId": "QD-DOTNET-CONFIG-003",
-          "Severity": "Medium",
-          "File": "Web.config",
-          "Line": null
-        },
-        {
-          "RuleId": "QD-DOTNET-CONFIG-003",
-          "Severity": "Medium",
-          "File": "appsettings.json",
-          "Line": null
-        },
-        {
-          "RuleId": "QD-DOTNET-CONFIG-003",
-          "Severity": "Medium",
-          "File": "appsettings.json",
-          "Line": null
-        },
-        {
           "RuleId": "QD-DOTNET-SEC-001",
           "Severity": "Critical",
           "File": "Secrets.cs",
@@ -381,6 +363,18 @@
           "Line": null
         },
         {
+          "RuleId": "QD-LEGACY-EOL-001",
+          "Severity": "Critical",
+          "File": "LegacyWeb/LegacyWeb.csproj",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-LEGACY-PATTERN-001",
+          "Severity": "Medium",
+          "File": "LegacyWeb/LegacyWeb.csproj",
+          "Line": null
+        },
+        {
           "RuleId": "QD-LEGACY-PATTERN-001",
           "Severity": "Medium",
           "File": "LegacyWeb/OrderService.svc",
@@ -638,21 +632,9 @@
           "Line": null
         },
         {
-          "RuleId": "QD-DOTNET-CONFIG-003",
-          "Severity": "Medium",
-          "File": "Web.config",
-          "Line": null
-        },
-        {
-          "RuleId": "QD-DOTNET-CONFIG-003",
-          "Severity": "Medium",
-          "File": "app.config",
-          "Line": null
-        },
-        {
-          "RuleId": "QD-DOTNET-CONFIG-003",
-          "Severity": "Medium",
-          "File": "appsettings.Staging.json",
+          "RuleId": "QD-DOTNET-CONFIG-004",
+          "Severity": "Low",
+          "File": "appsettings.Broken.json",
           "Line": null
         },
         {
@@ -735,12 +717,6 @@
           "Line": null
         },
         {
-          "RuleId": "QD-DOTNET-CONFIG-001",
-          "Severity": "High",
-          "File": "Erp.Web/appsettings.json",
-          "Line": null
-        },
-        {
           "RuleId": "QD-DOTNET-CONFIG-002",
           "Severity": "Medium",
           "File": "Erp.Web/Web.config",
@@ -750,12 +726,6 @@
           "RuleId": "QD-DOTNET-CONFIG-002",
           "Severity": "Medium",
           "File": "Erp.Web/Web.config",
-          "Line": null
-        },
-        {
-          "RuleId": "QD-DOTNET-CONFIG-003",
-          "Severity": "Medium",
-          "File": "Erp.Web/appsettings.json",
           "Line": null
         },
         {
@@ -849,6 +819,12 @@
           "Line": null
         },
         {
+          "RuleId": "QD-LEGACY-EOL-001",
+          "Severity": "Critical",
+          "File": "Legacy/Legacy.csproj",
+          "Line": null
+        },
+        {
           "RuleId": "QD-LEGACY-PATTERN-002",
           "Severity": "High",
           "File": "Legacy/Reports.aspx",
@@ -861,12 +837,6 @@
       "Reason": null,
       "FailedAnalyzers": [],
       "Findings": [
-        {
-          "RuleId": "QD-DOTNET-QUAL-005",
-          "Severity": "Medium",
-          "File": "Traps.cs",
-          "Line": null
-        },
         {
           "RuleId": "QD-DOTNET-SEC-001",
           "Severity": "Critical",
@@ -890,6 +860,12 @@
           "RuleId": "QD-DOTNET-SEC-005",
           "Severity": "Critical",
           "File": "Controllers/SearchController.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-008",
+          "Severity": "High",
+          "File": "Views/Profile.cshtml",
           "Line": null
         },
         {
@@ -1021,6 +997,30 @@
           "Line": null
         },
         {
+          "RuleId": "QD-DOTNET-SEC-002",
+          "Severity": "High",
+          "File": "Program.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-002",
+          "Severity": "High",
+          "File": "Program.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-002",
+          "Severity": "High",
+          "File": "Program.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-007",
+          "Severity": "Medium",
+          "File": "Auth/TokenService.cs",
+          "Line": null
+        },
+        {
           "RuleId": "QD-DOTNET-TEST-001",
           "Severity": "Medium",
           "File": ".",
@@ -1059,6 +1059,42 @@
       "FailedAnalyzers": [],
       "Findings": [
         {
+          "RuleId": "QD-DOTNET-ARCH-001",
+          "Severity": "High",
+          "File": "Handlers/OrderHandlers.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-ARCH-003",
+          "Severity": "Medium",
+          "File": "Services/InvoiceLogic.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-ARCH-004",
+          "Severity": "High",
+          "File": "Entities/GlobalUsings.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-ARCH-004",
+          "Severity": "High",
+          "File": "Entities/Order.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-ARCH-005",
+          "Severity": "High",
+          "File": "\u003Cany-project-in-cycle\u003E",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-ARCH-005",
+          "Severity": "High",
+          "File": "\u003Cany-project-in-cycle\u003E",
+          "Line": null
+        },
+        {
           "RuleId": "QD-DOTNET-ARCH-005",
           "Severity": "High",
           "File": "\u003Cany-project-in-cycle\u003E",
@@ -1084,6 +1120,66 @@
       "FailedAnalyzers": [],
       "Findings": [
         {
+          "RuleId": "QD-CICD-001",
+          "Severity": "Medium",
+          "File": "Jenkinsfile",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-CICD-002",
+          "Severity": "Medium",
+          "File": "Jenkinsfile",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-CICD-003",
+          "Severity": "Medium",
+          "File": ".github/workflows/pr.yml",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-DEP-001",
+          "Severity": "High",
+          "File": "Directory.Packages.props",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-DEP-001",
+          "Severity": "High",
+          "File": "src/App/App.csproj",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-DEP-002",
+          "Severity": "Critical",
+          "File": "Directory.Packages.props",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-DEP-002",
+          "Severity": "Critical",
+          "File": "src/App/App.csproj",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-DEP-004",
+          "Severity": "Medium",
+          "File": "src/App/App.csproj",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-DEP-004",
+          "Severity": "Medium",
+          "File": "src/App/App.csproj",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-DEP-004",
+          "Severity": "Medium",
+          "File": "src/App/App.csproj",
+          "Line": null
+        },
+        {
           "RuleId": "QD-DOTNET-TEST-001",
           "Severity": "Medium",
           "File": ".",
@@ -1092,7 +1188,7 @@
         {
           "RuleId": "QD-DOTNET-TEST-004",
           "Severity": "Medium",
-          "File": ".github/workflows/pr.yml",
+          "File": "Jenkinsfile",
           "Line": null
         }
       ]
@@ -1102,6 +1198,90 @@
       "Reason": null,
       "FailedAnalyzers": [],
       "Findings": [
+        {
+          "RuleId": "QD-DOCKER-SEC-001",
+          "Severity": "High",
+          "File": "Dockerfile.prod",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOCKER-SEC-001",
+          "Severity": "High",
+          "File": "api.Dockerfile",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOCKER-SEC-001",
+          "Severity": "High",
+          "File": "docker/Dockerfile.worker",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOCKER-SEC-002",
+          "Severity": "Medium",
+          "File": "Dockerfile.prod",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOCKER-SEC-002",
+          "Severity": "Medium",
+          "File": "api.Dockerfile",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOCKER-SEC-002",
+          "Severity": "Medium",
+          "File": "docker/Dockerfile.worker",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOCKER-SEC-003",
+          "Severity": "Medium",
+          "File": "Dockerfile.prod",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOCKER-SEC-003",
+          "Severity": "Medium",
+          "File": "api.Dockerfile",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOCKER-SEC-003",
+          "Severity": "Medium",
+          "File": "docker/Dockerfile.worker",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-CONFIG-001",
+          "Severity": "High",
+          "File": "app.config",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-CONFIG-001",
+          "Severity": "High",
+          "File": "appsettings.Production.json",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "Pages/Index.razor",
+          "Line": 3
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "T\u00FCrk\u00E7e_Klas\u00F6r/\u00C7\u00F6z\u00FCmleyici_\u015Eifre.cs",
+          "Line": 1
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-001",
+          "Severity": "Critical",
+          "File": "Views/Home.cshtml",
+          "Line": 2
+        },
         {
           "RuleId": "QD-DOTNET-SEC-001",
           "Severity": "Critical",
@@ -1115,18 +1295,6 @@
           "Line": 1
         },
         {
-          "RuleId": "QD-DOTNET-SEC-002",
-          "Severity": "High",
-          "File": "Partial/Orders.Api.cs",
-          "Line": null
-        },
-        {
-          "RuleId": "QD-DOTNET-SEC-002",
-          "Severity": "High",
-          "File": "Partial/Orders.Api.cs",
-          "Line": null
-        },
-        {
           "RuleId": "QD-DOTNET-SEC-005",
           "Severity": "Critical",
           "File": "Huge.cs",
@@ -1136,6 +1304,18 @@
           "RuleId": "QD-DOTNET-SEC-005",
           "Severity": "Critical",
           "File": "Plain.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-008",
+          "Severity": "High",
+          "File": "Pages/Index.razor",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-008",
+          "Severity": "High",
+          "File": "Views/Home.cshtml",
           "Line": null
         },
         {
@@ -1185,7 +1365,25 @@
         {
           "RuleId": "QD-DOTNET-SEC-004",
           "Severity": "High",
+          "File": "Crypto.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-004",
+          "Severity": "High",
           "File": "Weak.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-006",
+          "Severity": "High",
+          "File": "Tls.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-007",
+          "Severity": "Medium",
+          "File": "Tokens.cs",
           "Line": null
         },
         {
@@ -1224,12 +1422,6 @@
           "RuleId": "QD-DOTNET-ARCH-002",
           "Severity": "High",
           "File": "Module_30/Controllers/ReportsController.cs",
-          "Line": null
-        },
-        {
-          "RuleId": "QD-DOTNET-CONFIG-003",
-          "Severity": "Medium",
-          "File": "Module_12/appsettings.json",
           "Line": null
         },
         {

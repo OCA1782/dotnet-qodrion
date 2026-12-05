@@ -30,12 +30,59 @@ public static class CiConfigFileHelper
             return true;
         }
 
+        // QODR-0179 — Jenkins/CircleCI/Bitbucket de tanınır (eskiden "tanınmaz" olduğundan o CI'larda secret/dependency-scan denetimi hiç yapılmıyordu).
+        if (normalized.Contains("/.circleci/", StringComparison.OrdinalIgnoreCase)
+            && (extension.Equals(".yml", StringComparison.OrdinalIgnoreCase) || extension.Equals(".yaml", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
         return fileName.Equals(".gitlab-ci.yml", StringComparison.OrdinalIgnoreCase)
-            || fileName.Equals("azure-pipelines.yml", StringComparison.OrdinalIgnoreCase);
+            || fileName.Equals("azure-pipelines.yml", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("Jenkinsfile", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("bitbucket-pipelines.yml", StringComparison.OrdinalIgnoreCase);
     }
 
     public static List<string> FindCiConfigFiles(string rootPath, HashSet<string> ignored) =>
         FileSystemWalker.EnumerateFiles(rootPath, ignored).Where(IsCiConfigFile).ToList();
+
+    /// <summary>YAML/Groovy yorumlarını atar: satır başı <c>#</c> (ya da <c>//</c> — Jenkinsfile) ve boşluktan sonra gelen <c>#</c> (tırnak içindekiler korunur).</summary>
+    public static string StripComments(string content)
+    {
+        var builder = new System.Text.StringBuilder(content.Length);
+        foreach (var rawLine in content.Split('\n'))
+        {
+            var trimmed = rawLine.TrimStart();
+            if (trimmed.StartsWith('#') || trimmed.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var cut = rawLine.Length;
+            char? quote = null;
+            for (var i = 0; i < rawLine.Length; i++)
+            {
+                var c = rawLine[i];
+                if (quote is null && (c == '"' || c == '\''))
+                {
+                    quote = c;
+                }
+                else if (quote == c)
+                {
+                    quote = null;
+                }
+                else if (quote is null && c == '#' && i > 0 && char.IsWhiteSpace(rawLine[i - 1]))
+                {
+                    cut = i;
+                    break;
+                }
+            }
+
+            builder.Append(rawLine, 0, cut).Append('\n');
+        }
+
+        return builder.ToString();
+    }
 
     public static bool AnyFileContainsAnyMarker(IEnumerable<string> ciConfigFiles, string[] markers)
     {
@@ -51,7 +98,9 @@ public static class CiConfigFileHelper
                 continue;
             }
 
-            if (markers.Any(marker => content.Contains(marker, StringComparison.OrdinalIgnoreCase)))
+            // QODR-0179 — yorum satırındaki anahtar kelime ("# TODO: gitleaks ekle") tarama adımı SAYILMAZ (yanlış negatif).
+            var active = StripComments(content);
+            if (markers.Any(marker => active.Contains(marker, StringComparison.OrdinalIgnoreCase)))
             {
                 return true;
             }

@@ -17,11 +17,11 @@ namespace Qodrion.Worker.Tests.GoldenRepo;
 /// `SecurityAnalyzer` ile kapatıldı, ama bu golden repo dosya yapısı o
 /// tarihten sonra güncellenmedi). Bu yüzden Security kategorisindeki 5 ihlal, tek bir
 /// kuralın (`SEC-001`) 5 ayrı örneği olarak kurgulanmıştır — 4'ü kendi
-/// başına izole dosyalarda, 1'i ConfigDependency'nin `CONFIG-003`
-/// (JSON `"ApiKey": "..."`) dosyasının doğal, kasıtlı olarak kabul
-/// edilmiş yan etkisi olarak (aynı satırdaki tırnaklı değer hem
-/// `ConfigSecurityAnalyzer` hem `GitleaksSecretScanner` tarafından
-/// bağımsızca eşleşir). `CONFIG-001` (web.config connection-string
+/// başına izole dosyalarda, 1'i JSON `"ApiKey": "..."` dosyasında
+/// (QODR-0179: aynı satırı hem `ConfigSecurityAnalyzer` hem
+/// `GitleaksSecretScanner` bulur; orkestratör mükerrer CONFIG-001/003'ü
+/// atıp yalnızca SEC-001 bırakır — bağımsız `CONFIG-003` örneği ayrı bir
+/// XML `app.config` appSettings dosyasıdır). `CONFIG-001` (web.config connection-string
 /// password) artık bu yan etkiyi üretmiyor — QODR-0055'te
 /// `GenericSecretAssignmentPattern`'in tırnak zorunluluğu getirilmesiyle
 /// (bkz. `GitleaksSecretScanner`), yalnızca gerçekten tırnaklı
@@ -222,8 +222,17 @@ public static class GoldenRepoFixture
               </system.web>
             </configuration>
             """);
+        // QODR-0179 — aynı satırdaki sır artık SEC-001 olarak TEK bulguya indirilir (ScanOrchestrator.DeduplicateSecretFindings): bu dosya yalnızca SEC-001 üretir.
         await WriteAsync(root, "appsettings.secrets.json",
             """{ "ExternalApi": { "ApiKey": "sk-real-fedcba0987654321" } }""");
+        // CONFIG-003 için bağımsız örnek: XML appSettings'teki 'AccountKey' anahtarı Gitleaks'in XML/generic desenlerine uymaz, yalnızca ConfigSecurityAnalyzer yakalar.
+        await WriteAsync(root, "app.config", """
+            <configuration>
+              <appSettings>
+                <add key="Storage.AccountKey" value="Winter2024Prod" />
+              </appSettings>
+            </configuration>
+            """);
         await WriteAsync(root, "Old.csproj", """
             <Project Sdk="Microsoft.NET.Sdk">
               <ItemGroup>

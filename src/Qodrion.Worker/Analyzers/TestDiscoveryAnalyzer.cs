@@ -111,7 +111,7 @@ public partial class TestDiscoveryAnalyzer : IAnalyzer
         try
         {
             var doc = XDocument.Load(csprojPath);
-            return doc.Descendants("PackageReference").Any(p =>
+            return doc.DescendantsLocal("PackageReference").Any(p =>
             {
                 var include = (string?)p.Attribute("Include") ?? string.Empty;
                 return packageNameMarkers.Any(marker => include.Contains(marker, StringComparison.OrdinalIgnoreCase));

@@ -92,14 +92,14 @@ public partial class LegacyDotNetAnalyzer : IAnalyzer
                 continue;
             }
 
-            var classicVersion = doc.Descendants("TargetFrameworkVersion").FirstOrDefault()?.Value;
+            var classicVersion = doc.DescendantsLocal("TargetFrameworkVersion").FirstOrDefault()?.Value;
             if (!string.IsNullOrWhiteSpace(classicVersion) && SupportedButLegacyClassicFrameworkVersions.Contains(classicVersion))
             {
                 return true;
             }
 
-            var sdkStyleTargets = doc.Descendants("TargetFramework").Select(e => e.Value)
-                .Concat(doc.Descendants("TargetFrameworks").Select(e => e.Value))
+            var sdkStyleTargets = doc.DescendantsLocal("TargetFramework").Select(e => e.Value)
+                .Concat(doc.DescendantsLocal("TargetFrameworks").Select(e => e.Value))
                 .SelectMany(v => v.Split(';'))
                 .Select(v => v.Trim());
 
@@ -167,15 +167,15 @@ public partial class LegacyDotNetAnalyzer : IAnalyzer
             return;
         }
 
-        var classicVersion = doc.Descendants("TargetFrameworkVersion").FirstOrDefault()?.Value;
+        var classicVersion = doc.DescendantsLocal("TargetFrameworkVersion").FirstOrDefault()?.Value;
         if (!string.IsNullOrWhiteSpace(classicVersion) && EolClassicFrameworkVersions.Contains(classicVersion))
         {
             findings.Add(CreateFinding("QD-LEGACY-EOL-001", Severity.Critical, file,
                 $"Proje, desteği sona ermiş .NET Framework {classicVersion} sürümünü hedefliyor."));
         }
 
-        var sdkStyleTargets = doc.Descendants("TargetFramework").Select(e => e.Value)
-            .Concat(doc.Descendants("TargetFrameworks").Select(e => e.Value))
+        var sdkStyleTargets = doc.DescendantsLocal("TargetFramework").Select(e => e.Value)
+            .Concat(doc.DescendantsLocal("TargetFrameworks").Select(e => e.Value))
             .SelectMany(v => v.Split(';'))
             .Select(v => v.Trim())
             .Where(v => v.Length > 0)
@@ -186,9 +186,9 @@ public partial class LegacyDotNetAnalyzer : IAnalyzer
             EvaluateSdkStyleTarget(target, file, findings);
         }
 
-        var hasWcfReference = doc.Descendants("PackageReference").Any(e =>
+        var hasWcfReference = doc.DescendantsLocal("PackageReference").Any(e =>
                 ((string?)e.Attribute("Include"))?.Contains("ServiceModel", StringComparison.OrdinalIgnoreCase) == true)
-            || doc.Descendants("Reference").Any(e =>
+            || doc.DescendantsLocal("Reference").Any(e =>
                 ((string?)e.Attribute("Include"))?.Contains("System.ServiceModel", StringComparison.OrdinalIgnoreCase) == true);
 
         if (hasWcfReference)

@@ -38,7 +38,9 @@ public partial class GitleaksSecretScanner : IAnalyzer
 
     private static readonly string[] TextFileExtensions =
         [".cs", ".json", ".config", ".xml", ".yml", ".yaml", ".env", ".txt", ".ini", ".pem", ".key",
-         ".ps1", ".sh", ".properties", ".tfvars", ".toml", ".conf", ".cfg", ".csproj", ".props", ".targets"];
+         ".ps1", ".sh", ".properties", ".tfvars", ".toml", ".conf", ".cfg", ".csproj", ".props", ".targets",
+         // QODR-0179 — Razor/betik/diğer .NET dilleri ve sayfa türleri (kaynak içinde gömülü sırlar kaçmasın)
+         ".cshtml", ".razor", ".csx", ".vb", ".fs", ".fsx", ".aspx", ".ascx", ".ashx", ".svc", ".vbhtml"];
 
     /// <summary>.env/.ini/.properties/betik gibi `ANAHTAR=değer` (tırnaksız) yazılan dosyalar (yaml bilerek dışarıda: `secretName: x` gibi referanslar çok).</summary>
     private static readonly string[] BareAssignmentExtensions = [".env", ".ini", ".properties", ".ps1", ".sh", ".tfvars", ".conf", ".cfg", ".toml"];
@@ -46,7 +48,7 @@ public partial class GitleaksSecretScanner : IAnalyzer
     private static readonly string[] PlaceholderMarkers =
         ["changeme", "xxxxx", "placeholder", "your-secret-here", "replace_with", "example", "dummy", "<", "${", "$(", "{{", "@microsoft.keyvault", "yourpassword", "your_password"];
 
-    private static readonly string[] PasswordLikeKeyParts = ["password", "pwd", "passphrase", "passwd"];
+    private static readonly string[] PasswordLikeKeyParts = ["password", "pwd", "passphrase", "passwd", "şifre", "sifre", "parola"];
 
     public bool CanAnalyze(ProjectTechStack techStack) => true;
 
@@ -278,7 +280,7 @@ public partial class GitleaksSecretScanner : IAnalyzer
     private static partial Regex PrivateKeyHeaderPattern();
 
     [GeneratedRegex(
-        """(?i)(?<key>api[_-]?key|apikey|account[_-]?key|shared[_-]?access[_-]?key|secret|client[_-]?secret|token|password|passwd|passphrase|pwd|cleartextpassword)["']?\s*[:=]\s*(?<quote>["'])(?<value>[^"']{6,})\k<quote>""")]
+        """(?i)(?<key>api[_-]?key|apikey|account[_-]?key|shared[_-]?access[_-]?key|secret|client[_-]?secret|token|password|passwd|passphrase|pwd|cleartextpassword|şifre|sifre|parola)["']?\s*[:=]\s*(?<quote>["'])(?<value>[^"']{6,})\k<quote>""")]
     private static partial Regex GenericSecretAssignmentPattern();
 
     [GeneratedRegex(

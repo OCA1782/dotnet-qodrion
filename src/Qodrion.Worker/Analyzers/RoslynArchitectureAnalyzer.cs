@@ -21,7 +21,7 @@ public class RoslynArchitectureAnalyzer : IAnalyzer
     public const int MaxSemanticFiles = 1500;
 
     public string Name => "RoslynArchitectureAnalyzer";
-    public string Version => "2.0.0";
+    public string Version => "2.1.0";
 
     public bool CanAnalyze(ProjectTechStack techStack) => techStack.HasCsProj;
 
@@ -102,22 +102,38 @@ public class RoslynArchitectureAnalyzer : IAnalyzer
 
         foreach (var classDecl in unit.Root.DescendantNodes().OfType<ClassDeclarationSyntax>())
         {
-            if (classDecl.Identifier.Text.EndsWith("Controller", StringComparison.Ordinal))
+            if (IsControllerLike(classDecl))
             {
                 AnalyzeController(unit, classDecl, findings);
             }
         }
 
-        if (layerHint.Contains("Application", StringComparison.OrdinalIgnoreCase))
+        if (layerHint.Contains("Application", StringComparison.OrdinalIgnoreCase) || HasLayerSegment(layerHint, ApplicationSegments))
         {
             AnalyzeApplicationLayer(unit, findings);
         }
 
-        if (layerHint.Contains("Domain", StringComparison.OrdinalIgnoreCase))
+        if (layerHint.Contains("Domain", StringComparison.OrdinalIgnoreCase) || HasLayerSegment(layerHint, DomainSegments))
         {
             AnalyzeDomainLayer(unit, findings);
         }
     }
+
+    // QODR-0179 — katman tahmini yalnızca "Application"/"Domain" alt dizgisine bağlıydı; klasör/ad uzayı SEGMENTİ olarak yaygın eşanlamlılar da sayılır
+    // (Services/UseCases/Business ↔ Application; Entities/Models ↔ Domain). Segment eşitliği (alt dizgi değil): "Microservices" ≠ "Services".
+    private static readonly string[] ApplicationSegments = ["UseCases", "UseCase", "Services", "Business", "BusinessLogic"];
+    private static readonly string[] DomainSegments = ["Entities", "Entity", "Models", "Model"];
+
+    private static bool HasLayerSegment(string layerHint, string[] segments) =>
+        layerHint.Split(['.', '/', '\\', ' '], StringSplitOptions.RemoveEmptyEntries)
+            .Any(part => segments.Any(s => part.Equals(s, StringComparison.OrdinalIgnoreCase)))
+        && !layerHint.Contains("Infrastructure", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Ad "Controller" ile bitmeyen ama <c>ControllerBase</c>/<c>Controller</c>'dan türeyen ya da <c>[ApiController]</c> taşıyan sınıflar da denetleyicidir.</summary>
+    private static bool IsControllerLike(ClassDeclarationSyntax classDecl) =>
+        classDecl.Identifier.Text.EndsWith("Controller", StringComparison.Ordinal)
+        || (classDecl.BaseList?.Types.Any(t => t.Type.ToString() is "Controller" or "ControllerBase" or "Microsoft.AspNetCore.Mvc.ControllerBase") ?? false)
+        || classDecl.AttributeLists.SelectMany(a => a.Attributes).Any(a => a.Name.ToString() is "ApiController" or "ApiControllerAttribute");
 
     private static string GetLayerHint(string file, CompilationUnitSyntax root)
     {
@@ -302,79 +318,131 @@ public class RoslynArchitectureAnalyzer : IAnalyzer
 
     // ------------------------------------------------------------------ ARCH-005 (proje referans döngüsü)
 
+    /// <summary>
+    /// ARCH-005 — proje referans döngüleri. QODR-0179: (1) Tarjan ile TÜM bağımsız döngüler (güçlü bağlantılı bileşenler) raporlanır — eskiden yalnızca ilk bulunan;
+    /// (2) <c>Directory.Build.props/targets</c> içindeki <c>ProjectReference</c>'lar ilgili projelere eklenir (koşullu <c>MSBuildProjectName</c> eşleşmesi desteklenir;
+    /// çözümlenemeyen koşullar muhafazakâr olarak "uygulanır"). Döngü başına bir bulgu; çıpa = döngüdeki ad sırasıyla ilk proje.
+    /// </summary>
     private void DetectCircularProjectReferences(string rootPath, HashSet<string> ignored, List<Finding> findings)
     {
-        var csprojFiles = FileSystemWalker.EnumerateFiles(rootPath, ignored)
+        var allFiles = FileSystemWalker.EnumerateFiles(rootPath, ignored).ToList();
+        var csprojFiles = allFiles
             .Where(f => f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            .Select(Path.GetFullPath)
+            .ToList();
+        var buildProps = allFiles
+            .Where(f => Path.GetFileName(f).Equals("Directory.Build.props", StringComparison.OrdinalIgnoreCase)
+                     || Path.GetFileName(f).Equals("Directory.Build.targets", StringComparison.OrdinalIgnoreCase))
             .Select(Path.GetFullPath)
             .ToList();
 
         var graph = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var csproj in csprojFiles)
         {
-            graph[csproj] = GetProjectReferences(csproj);
+            var projectDir = Path.GetDirectoryName(csproj)!;
+            var references = GetProjectReferences(csproj, projectName: null);
+            foreach (var props in buildProps.Where(p => IsAncestorOf(Path.GetDirectoryName(p)!, projectDir)))
+            {
+                references.AddRange(GetProjectReferences(props, Path.GetFileNameWithoutExtension(csproj)));
+            }
+
+            graph[csproj] = references;
         }
 
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var stack = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var reportedCycle = false;
-
-        foreach (var node in graph.Keys)
+        foreach (var component in StronglyConnectedComponents(graph).Where(c => c.Count > 1 || graph[c[0]].Contains(c[0], StringComparer.OrdinalIgnoreCase)))
         {
-            if (!reportedCycle && HasCycle(node, graph, visited, stack))
-            {
-                findings.Add(CreateFinding("QD-DOTNET-ARCH-005", Severity.High, node, null, semantic: false,
-                    "Circular project reference tespit edildi."));
-                reportedCycle = true;
-            }
+            var anchor = component.OrderBy(n => n, StringComparer.OrdinalIgnoreCase).First();
+            findings.Add(CreateFinding("QD-DOTNET-ARCH-005", Severity.High, anchor, null, semantic: false,
+                component.Count > 1
+                    ? $"Circular project reference tespit edildi ({component.Count} proje: {string.Join(" ↔ ", component.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.OrdinalIgnoreCase))})."
+                    : "Circular project reference tespit edildi (proje kendine referans veriyor)."));
         }
     }
 
-    private static bool HasCycle(string node, Dictionary<string, List<string>> graph, HashSet<string> visited, HashSet<string> stack)
+    private static bool IsAncestorOf(string ancestorDir, string dir) =>
+        Path.GetRelativePath(ancestorDir, dir) is var relative && !relative.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(relative);
+
+    /// <summary>Tarjan algoritması (yinelemesiz değil ama proje grafı küçüktür; özyineleme derinliği proje sayısıyla sınırlı).</summary>
+    private static List<List<string>> StronglyConnectedComponents(Dictionary<string, List<string>> graph)
     {
-        if (stack.Contains(node))
-        {
-            return true;
-        }
+        var index = 0;
+        var indexes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var lowlinks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var onStack = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stack = new Stack<string>();
+        var result = new List<List<string>>();
 
-        if (visited.Contains(node))
+        void Visit(string node)
         {
-            return false;
-        }
+            indexes[node] = lowlinks[node] = index++;
+            stack.Push(node);
+            onStack.Add(node);
 
-        visited.Add(node);
-        stack.Add(node);
-
-        if (graph.TryGetValue(node, out var neighbors))
-        {
-            foreach (var neighbor in neighbors)
+            foreach (var next in graph[node].Where(graph.ContainsKey))
             {
-                if (graph.ContainsKey(neighbor) && HasCycle(neighbor, graph, visited, stack))
+                if (!indexes.ContainsKey(next))
                 {
-                    return true;
+                    Visit(next);
+                    lowlinks[node] = Math.Min(lowlinks[node], lowlinks[next]);
+                }
+                else if (onStack.Contains(next))
+                {
+                    lowlinks[node] = Math.Min(lowlinks[node], indexes[next]);
                 }
             }
+
+            if (lowlinks[node] == indexes[node])
+            {
+                var component = new List<string>();
+                string member;
+                do
+                {
+                    member = stack.Pop();
+                    onStack.Remove(member);
+                    component.Add(member);
+                }
+                while (!member.Equals(node, StringComparison.OrdinalIgnoreCase));
+
+                result.Add(component);
+            }
         }
 
-        stack.Remove(node);
-        return false;
+        foreach (var node in graph.Keys.Order(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!indexes.ContainsKey(node))
+            {
+                Visit(node);
+            }
+        }
+
+        return result;
     }
 
-    private static List<string> GetProjectReferences(string csprojPath)
+    /// <summary><paramref name="projectName"/> verilirse (Directory.Build.* dosyaları), <c>Condition</c>'daki <c>MSBuildProjectName == 'X'</c> yalnızca o projeye uygulanır.</summary>
+    private static List<string> GetProjectReferences(string filePath, string? projectName)
     {
         var references = new List<string>();
         try
         {
-            var doc = System.Xml.Linq.XDocument.Load(csprojPath);
-            var directory = Path.GetDirectoryName(csprojPath)!;
+            var doc = System.Xml.Linq.XDocument.Load(filePath);
+            var directory = Path.GetDirectoryName(filePath)!;
 
-            foreach (var reference in doc.Descendants("ProjectReference"))
+            foreach (var reference in doc.DescendantsLocal("ProjectReference"))
             {
+                if (projectName is not null && !ConditionAppliesTo(reference, projectName))
+                {
+                    continue;
+                }
+
                 var include = (string?)reference.Attribute("Include");
                 if (!string.IsNullOrWhiteSpace(include))
                 {
-                    var resolved = Path.GetFullPath(Path.Combine(directory, include.Replace('\\', Path.DirectorySeparatorChar)));
-                    references.Add(resolved);
+                    // MSBuild özelliklerini (örn. $(MSBuildThisFileDirectory)) bilinenlerle çöz.
+                    var expanded = include
+                        .Replace("$(MSBuildThisFileDirectory)", directory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                        .Replace("$(MSBuildProjectDirectory)", directory, StringComparison.OrdinalIgnoreCase)
+                        .Replace('\\', Path.DirectorySeparatorChar);
+                    references.Add(Path.GetFullPath(Path.Combine(directory, expanded)));
                 }
             }
         }
@@ -384,6 +452,26 @@ public class RoslynArchitectureAnalyzer : IAnalyzer
         }
 
         return references;
+    }
+
+    private static bool ConditionAppliesTo(System.Xml.Linq.XElement reference, string projectName)
+    {
+        foreach (var element in reference.AncestorsAndSelf())
+        {
+            var condition = (string?)element.Attribute("Condition");
+            if (condition is null)
+            {
+                continue;
+            }
+
+            var match = System.Text.RegularExpressions.Regex.Match(condition, @"\$\(MSBuildProjectName\)'\s*==\s*'([^']+)'");
+            if (match.Success && !match.Groups[1].Value.Equals(projectName, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private Finding CreateFinding(string ruleId, Severity severity, string filePath, SyntaxNodeOrToken? at, bool semantic, string title)

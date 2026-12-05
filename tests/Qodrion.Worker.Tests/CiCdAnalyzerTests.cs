@@ -99,7 +99,7 @@ public class CiCdAnalyzerTests
                     runs-on: ubuntu-latest
                     steps:
                       - uses: gitleaks/gitleaks-action@v2
-                      - uses: snyk/actions/dotnet@master
+                      - uses: snyk/actions/dotnet@v1
                 """);
 
             var findings = await RunScanAsync(dir.FullName);

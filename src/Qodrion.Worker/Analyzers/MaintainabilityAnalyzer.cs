@@ -19,7 +19,7 @@ namespace Qodrion.Worker.Analyzers;
 public class MaintainabilityAnalyzer : IAnalyzer
 {
     public string Name => "MaintainabilityAnalyzer";
-    public string Version => "1.0.0";
+    public string Version => "2.0.0";
 
     private const int CyclomaticComplexityThreshold = 10;
     private const int LongMethodLineThreshold = 75;
@@ -30,33 +30,28 @@ public class MaintainabilityAnalyzer : IAnalyzer
     {
         var findings = new List<Finding>();
         var ignored = FileSystemWalker.BuildIgnoreSet(context.IgnoreRules);
-        var csFiles = FileSystemWalker.EnumerateFiles(context.RootPath, ignored)
+        var allCsFiles = FileSystemWalker.EnumerateFiles(context.RootPath, ignored)
             .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-            // QODR-0117 — incremental scan: bkz. GitleaksSecretScanner'daki aynı yorum.
-            .Where(f => context.ChangedFiles is null || context.ChangedFiles.Contains(f));
+            .ToList();
+        // QODR-0117 — incremental scan: raporlama yalnızca değişen dosyalar için (derleme TÜM dosyalarla: tipler dosyalar arası çözülür).
+        var reportFiles = allCsFiles.Where(f => context.ChangedFiles is null || context.ChangedFiles.Contains(f)).ToHashSet();
 
-        foreach (var file in csFiles)
+        // QODR-0179 — semantic model: `.Result`/`.Wait()` yalnızca alıcı gerçekten Task/ValueTask ise (ya da tipi çözümlenemiyorsa) bildirilir.
+        var trees = SemanticCompilation.Parse(allCsFiles, cancellationToken);
+        var compilation = trees.Count is > 0 and <= SemanticCompilation.MaxSharedFiles ? SemanticCompilation.Create(trees) : null;
+
+        foreach (var tree in trees.Where(t => reportFiles.Contains(t.FilePath)))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            AnalyzeFile(file, findings);
+            AnalyzeTree(tree, compilation?.GetSemanticModel(tree), findings);
         }
 
         return Task.FromResult<IReadOnlyList<Finding>>(findings);
     }
 
-    private void AnalyzeFile(string file, List<Finding> findings)
+    private void AnalyzeTree(SyntaxTree tree, SemanticModel? model, List<Finding> findings)
     {
-        string source;
-        try
-        {
-            source = File.ReadAllText(file);
-        }
-        catch (IOException)
-        {
-            return;
-        }
-
-        var tree = CSharpSyntaxTree.ParseText(source, path: file);
+        var file = tree.FilePath;
         var root = tree.GetCompilationUnitRoot();
 
         foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
@@ -70,7 +65,7 @@ public class MaintainabilityAnalyzer : IAnalyzer
             AnalyzeCatchClause(catchClause, file, findings);
         }
 
-        AnalyzeBlockingAsync(root, file, findings);
+        AnalyzeBlockingAsync(root, file, findings, model);
     }
 
     private void AnalyzeComplexity(MethodDeclarationSyntax method, string file, List<Finding> findings)
@@ -121,20 +116,43 @@ public class MaintainabilityAnalyzer : IAnalyzer
         }
     }
 
-    private void AnalyzeBlockingAsync(CompilationUnitSyntax root, string file, List<Finding> findings)
+    private void AnalyzeBlockingAsync(CompilationUnitSyntax root, string file, List<Finding> findings, SemanticModel? model)
     {
         var hasBlockingWait = root.DescendantNodes().OfType<InvocationExpressionSyntax>()
-            .Any(i => GetInvokedMemberName(i) == "Wait"
+            .Any(i => (GetInvokedMemberName(i) == "Wait" && i.Expression is MemberAccessExpressionSyntax waitMember && MayBeTask(waitMember.Expression, model))
                 || (GetInvokedMemberName(i) == "GetResult" && GetInvocationTargetName(i).Contains("GetAwaiter", StringComparison.Ordinal)));
 
         var hasBlockingResult = root.DescendantNodes().OfType<MemberAccessExpressionSyntax>()
-            .Any(m => m.Name.Identifier.Text == "Result" && m.Parent is not MemberAccessExpressionSyntax);
+            .Any(m => m.Name.Identifier.Text == "Result" && m.Parent is not MemberAccessExpressionSyntax && MayBeTask(m.Expression, model));
 
         if (hasBlockingWait || hasBlockingResult)
         {
             findings.Add(CreateFinding("QD-DOTNET-QUAL-005", Severity.Medium, file,
                 "Blocking async çağrısı (.Result/.Wait()/.GetAwaiter().GetResult()) tespit edildi — deadlock riski taşıyabilir."));
         }
+    }
+
+    /// <summary>
+    /// Alıcı Task/ValueTask (ya da türevi) mi? Tip çözümlenemiyorsa (üçüncü taraf, semantic yok) güvenli yön: Task SAYILIR (eski davranış).
+    /// Projede tanımlı, Task'tan türemeyen sınıfların <c>Result</c> özelliği (örn. bir DTO'nun <c>Result</c> alanı) artık yanlış pozitif değildir.
+    /// </summary>
+    private static bool MayBeTask(ExpressionSyntax receiver, SemanticModel? model)
+    {
+        var type = model?.GetTypeInfo(receiver).Type;
+        if (type is null or { TypeKind: TypeKind.Error })
+        {
+            return true;
+        }
+
+        for (var t = type; t is not null; t = t.BaseType)
+        {
+            if (t.Name is "Task" or "ValueTask" && t.ContainingNamespace?.ToDisplayString() == "System.Threading.Tasks")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsDecisionPoint(SyntaxNode node) => node switch

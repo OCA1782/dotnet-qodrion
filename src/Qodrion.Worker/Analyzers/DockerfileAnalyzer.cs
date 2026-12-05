@@ -29,7 +29,7 @@ public class DockerfileAnalyzer : IAnalyzer
                 continue;
             }
 
-            if (!Path.GetFileName(file).Equals("Dockerfile", StringComparison.OrdinalIgnoreCase))
+            if (!DockerfileNames.IsDockerfile(file))
             {
                 continue;
             }

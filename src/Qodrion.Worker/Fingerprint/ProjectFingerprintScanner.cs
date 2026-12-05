@@ -26,14 +26,16 @@ public static class ProjectFingerprintScanner
             Path.GetFileName(f).Equals("web.config", StringComparison.OrdinalIgnoreCase)
             || Path.GetFileName(f).Equals("app.config", StringComparison.OrdinalIgnoreCase));
         var hasPackagesConfig = files.Any(f => Path.GetFileName(f).Equals("packages.config", StringComparison.OrdinalIgnoreCase));
-        var hasDockerfile = files.Any(f => Path.GetFileName(f).Equals("Dockerfile", StringComparison.OrdinalIgnoreCase));
+        var hasDockerfile = files.Any(DockerfileNames.IsDockerfile);
 
-        if (!hasSolutionFile && !hasCsProj && !hasWebConfig && !hasPackagesConfig)
+        // QODR-0179 — yalnızca Dockerfile içeren depo (.NET proje dosyası yok) artık reddedilmez: kapsayıcı analizi (Docker kuralları, sır tarama, CI) yapılır.
+        var containerOnly = hasDockerfile && !hasSolutionFile && !hasCsProj && !hasWebConfig && !hasPackagesConfig;
+        if (!hasSolutionFile && !hasCsProj && !hasWebConfig && !hasPackagesConfig && !hasDockerfile)
         {
             return new FingerprintScanResult(false, "NoRecognizedDotNetProjectFiles", null);
         }
 
-        var projectType = hasPackagesConfig ? "dotnet-legacy" : "dotnet-modern";
+        var projectType = containerOnly ? "container-only" : hasPackagesConfig ? "dotnet-legacy" : "dotnet-modern";
 
         var techStack = new ProjectTechStack(
             hasSolutionFile, hasCsProj, hasWebConfig, hasPackagesConfig, hasDockerfile, projectType);

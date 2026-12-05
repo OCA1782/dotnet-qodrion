@@ -21,7 +21,7 @@ public class NuGetDependencyAnalyzer(bool enableLiveLookup = false, IOsvVulnerab
     public bool LiveLookupEnabled => enableLiveLookup;
 
     public string Name => "NuGetDependencyAnalyzer";
-    public string Version => "1.0.0";
+    public string Version => "1.1.0";
 
     /// <summary>
     /// Örnek/genişletilebilir liste. "Microsoft.OpenApi" 2.0.0 girdisi,
@@ -50,7 +50,14 @@ public class NuGetDependencyAnalyzer(bool enableLiveLookup = false, IOsvVulnerab
         // (paket, sürüm) -> ilk görüldüğü dosya (canlı sorgu bulgusunun FilePath'i için).
         var seenPackages = new Dictionary<(string Id, string VersionText), string>();
 
-        foreach (var file in FileSystemWalker.EnumerateFiles(context.RootPath, ignored))
+        var allFiles = FileSystemWalker.EnumerateFiles(context.RootPath, ignored).ToList();
+
+        // QODR-0179 — Central Package Management: Directory.Packages.props içindeki PackageVersion'lar, sürümsüz PackageReference'lara yakın üst dizinden çözülür.
+        var centralVersions = allFiles
+            .Where(f => Path.GetFileName(f).Equals("Directory.Packages.props", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(f => Path.GetDirectoryName(Path.GetFullPath(f))!, ParseCentralPackageVersions, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var file in allFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var fileName = Path.GetFileName(file);
@@ -66,12 +73,27 @@ public class NuGetDependencyAnalyzer(bool enableLiveLookup = false, IOsvVulnerab
                     seenPackages.TryAdd(package, file);
                 }
             }
+            else if (fileName.Equals("Directory.Packages.props", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var (id, version) in centralVersions[Path.GetDirectoryName(Path.GetFullPath(file))!])
+                {
+                    EvaluatePackage((id, version), file, findings);
+                    if (!IsFloatingVersion(version))
+                    {
+                        seenPackages.TryAdd((id, version), file);
+                    }
+                }
+            }
             else if (fileName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var package in ParsePackageReferences(file))
+                foreach (var package in ParsePackageReferences(file, ResolveCentralVersions(file, centralVersions)))
                 {
-                    EvaluatePackage(package, file, findings);
-                    seenPackages.TryAdd(package, file);
+                    // Merkezî sürümden gelen paketler Directory.Packages.props üzerinde zaten değerlendirildi; burada yalnızca csproj'da yazılı olanlar.
+                    EvaluatePackage(package.Package, file, findings, skipFloating: package.FromCentral);
+                    if (!IsFloatingVersion(package.Package.VersionText))
+                    {
+                        seenPackages.TryAdd(package.Package, file);
+                    }
                 }
             }
         }
@@ -107,8 +129,19 @@ public class NuGetDependencyAnalyzer(bool enableLiveLookup = false, IOsvVulnerab
         }
     }
 
-    private void EvaluatePackage((string Id, string VersionText) package, string file, List<Finding> findings)
+    /// <summary>QODR-0179 — DEP-004: <c>*</c> joker ya da açık uçlu aralık (<c>[1.0,)</c>): derleme tekrarlanabilir değil, zafiyetli sürüm kendiliğinden gelebilir.</summary>
+    internal static bool IsFloatingVersion(string versionText) =>
+        versionText.Contains('*') || (versionText.TrimEnd().EndsWith(",)", StringComparison.Ordinal));
+
+    private void EvaluatePackage((string Id, string VersionText) package, string file, List<Finding> findings, bool skipFloating = false)
     {
+        if (!skipFloating && IsFloatingVersion(package.VersionText))
+        {
+            findings.Add(CreateFinding("QD-DOTNET-DEP-004", FindingCategory.ConfigDependency, Severity.Medium, file,
+                $"Sabitlenmemiş paket sürümü: {package.Id} {package.VersionText} (joker/açık uçlu aralık; derleme tekrarlanabilir değil)."));
+            return;
+        }
+
         if (KnownVulnerablePackages.Contains((package.Id, package.VersionText)))
         {
             findings.Add(CreateFinding("QD-DOTNET-DEP-002", FindingCategory.ConfigDependency, Severity.Critical, file,
@@ -136,7 +169,7 @@ public class NuGetDependencyAnalyzer(bool enableLiveLookup = false, IOsvVulnerab
             yield break;
         }
 
-        foreach (var package in doc.Descendants("package"))
+        foreach (var package in doc.DescendantsLocal("package"))
         {
             var id = (string?)package.Attribute("id");
             var version = (string?)package.Attribute("version");
@@ -147,7 +180,44 @@ public class NuGetDependencyAnalyzer(bool enableLiveLookup = false, IOsvVulnerab
         }
     }
 
-    private static IEnumerable<(string Id, string VersionText)> ParsePackageReferences(string file)
+    private static Dictionary<string, string> ParseCentralPackageVersions(string file)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var entry in XDocument.Load(file).DescendantsLocal("PackageVersion"))
+            {
+                var id = (string?)entry.Attribute("Include");
+                var version = (string?)entry.Attribute("Version") ?? entry.ElementLocal("Version")?.Value;
+                if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(version))
+                {
+                    result[id] = version;
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // bozuk props: merkezî sürüm çözümlenemez, ilgili paketler atlanır
+        }
+
+        return result;
+    }
+
+    /// <summary>csproj'dan başlayarak en yakın üst dizindeki Directory.Packages.props sürümleri (yoksa boş).</summary>
+    private static Dictionary<string, string> ResolveCentralVersions(string csproj, Dictionary<string, Dictionary<string, string>> centralByDirectory)
+    {
+        for (var dir = Path.GetDirectoryName(Path.GetFullPath(csproj)); dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            if (centralByDirectory.TryGetValue(dir, out var versions))
+            {
+                return versions;
+            }
+        }
+
+        return [];
+    }
+
+    private static IEnumerable<((string Id, string VersionText) Package, bool FromCentral)> ParsePackageReferences(string file, Dictionary<string, string> central)
     {
         XDocument doc;
         try
@@ -159,13 +229,23 @@ public class NuGetDependencyAnalyzer(bool enableLiveLookup = false, IOsvVulnerab
             yield break;
         }
 
-        foreach (var reference in doc.Descendants("PackageReference"))
+        foreach (var reference in doc.DescendantsLocal("PackageReference"))
         {
             var id = (string?)reference.Attribute("Include");
-            var version = (string?)reference.Attribute("Version") ?? reference.Element("Version")?.Value;
-            if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(version))
+            var version = (string?)reference.Attribute("Version") ?? reference.ElementLocal("Version")?.Value;
+            if (string.IsNullOrWhiteSpace(id))
             {
-                yield return (id, version);
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(version))
+            {
+                yield return ((id, version), false);
+            }
+            else if (central.TryGetValue(id, out var centralVersion))
+            {
+                var overrideVersion = (string?)reference.Attribute("VersionOverride");
+                yield return (overrideVersion is { Length: > 0 } ? (id, overrideVersion) : (id, centralVersion), overrideVersion is not { Length: > 0 });
             }
         }
     }
