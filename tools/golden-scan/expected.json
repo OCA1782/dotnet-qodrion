@@ -100,7 +100,25 @@
         {
           "RuleId": "QD-DOTNET-SEC-005",
           "Severity": "Critical",
+          "File": "LegacyRepository.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-005",
+          "Severity": "Critical",
           "File": "ReportQueries.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-005",
+          "Severity": "Critical",
+          "File": "ReportQueries.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-005",
+          "Severity": "Critical",
+          "File": "UnsafeViaVariable.cs",
           "Line": null
         },
         {
@@ -866,6 +884,12 @@
           "RuleId": "QD-DOTNET-SEC-002",
           "Severity": "High",
           "File": "Services/Redirector.cs",
+          "Line": null
+        },
+        {
+          "RuleId": "QD-DOTNET-SEC-005",
+          "Severity": "Critical",
+          "File": "Controllers/SearchController.cs",
           "Line": null
         },
         {

@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Qodrion.Worker.Analyzers.DataFlow;
 using Qodrion.Worker.Common;
 using Qodrion.Worker.Fingerprint;
 
@@ -20,12 +21,9 @@ namespace Qodrion.Worker.Analyzers;
 public class SecurityAnalyzer : IAnalyzer
 {
     public string Name => "SecurityAnalyzer";
-    public string Version => "1.0.0";
+    public string Version => "2.0.0";
 
     private static readonly string[] WeakCryptoTypeNames = ["MD5", "SHA1", "DES", "TripleDES", "RC2"];
-
-    private static readonly string[] SqlExecutionApiNames =
-        ["SqlCommand", "ExecuteSqlRaw", "ExecuteSqlRawAsync", "FromSqlRaw"];
 
     public bool CanAnalyze(ProjectTechStack techStack) => techStack.HasCsProj;
 
@@ -44,6 +42,9 @@ public class SecurityAnalyzer : IAnalyzer
             cancellationToken.ThrowIfCancellationRequested();
             AnalyzeFile(file, findings);
         }
+
+        // QODR-0177 — SEC-005: proje genelinde veri akışı (taint) analizi; derleme TÜM dosyalarla kurulur, raporlama yalnızca değişen dosyalar için.
+        AnalyzeSqlInjectionDataFlow(FileSystemWalker.EnumerateFiles(context.RootPath, ignored).Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).ToList(), csFiles.ToHashSet(), findings, cancellationToken);
 
         return Task.FromResult<IReadOnlyList<Finding>>(findings);
     }
@@ -73,7 +74,6 @@ public class SecurityAnalyzer : IAnalyzer
 
         AnalyzeCorsPolicy(root, file, findings);
         AnalyzeWeakCrypto(root, file, findings);
-        AnalyzeSqlInjectionRisk(root, file, findings);
     }
 
     private static bool IsController(ClassDeclarationSyntax classDecl) =>
@@ -155,34 +155,49 @@ public class SecurityAnalyzer : IAnalyzer
     private static bool IsWeakCryptoTarget(string typeName) =>
         WeakCryptoTypeNames.Any(w => typeName.StartsWith(w, StringComparison.Ordinal));
 
-    private void AnalyzeSqlInjectionRisk(CompilationUnitSyntax root, string file, List<Finding> findings)
+    private void AnalyzeSqlInjectionDataFlow(List<string> allCsFiles, HashSet<string> reportFiles, List<Finding> findings, CancellationToken cancellationToken)
     {
-        var hasRisk = root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
-            .Where(o => o.Type.ToString().Contains("SqlCommand", StringComparison.Ordinal))
-            .Any(o => o.ArgumentList is not null && o.ArgumentList.Arguments.Any(a => IsDynamicSqlExpression(a.Expression)));
-
-        hasRisk |= root.DescendantNodes().OfType<InvocationExpressionSyntax>()
-            .Where(i => SqlExecutionApiNames.Any(n => GetInvokedMemberName(i) == n))
-            .Any(i => i.ArgumentList.Arguments.Any(a => IsDynamicSqlExpression(a.Expression)));
-
-        if (hasRisk)
+        if (reportFiles.Count == 0)
         {
-            findings.Add(CreateFinding("QD-DOTNET-SEC-005", Severity.Critical, file,
-                "SQL injection riski taşıyan dinamik sorgu birleştirme (string concatenation/interpolation) tespit edildi."));
+            return;
+        }
+
+        var trees = SemanticCompilation.Parse(allCsFiles, cancellationToken);
+        IEnumerable<SqlTaintHit> hits;
+        if (trees.Count <= SemanticCompilation.MaxSharedFiles)
+        {
+            hits = new SqlTaintAnalysis(SemanticCompilation.Create(trees)).Analyze(reportFiles, cancellationToken);
+        }
+        else
+        {
+            // Çok büyük depo: dosya başına derleme (dosya içi akış korunur; dosyalar arası özet yok).
+            hits = trees.Where(t => reportFiles.Contains(t.FilePath))
+                .SelectMany(t => new SqlTaintAnalysis(SemanticCompilation.Create([t])).Analyze(reportFiles, cancellationToken));
+        }
+
+        foreach (var hit in hits)
+        {
+            var origin = hit.Origin;
+            var (severity, confidence) = hit.Definite
+                ? (Severity.Critical, Confidence.High)
+                : origin.StartsWith("parametre", StringComparison.Ordinal) ? (Severity.Critical, Confidence.Medium) : (Severity.High, Confidence.Low);
+
+            findings.Add(new Finding(
+                RuleId: "QD-DOTNET-SEC-005",
+                Title: $"SQL injection riski: {hit.Trace} [{hit.Sink}].",
+                Category: FindingCategory.Security,
+                Severity: severity,
+                Confidence: confidence,
+                FilePath: hit.File,
+                LineStart: hit.Line,
+                LineEnd: hit.Line,
+                EvidenceType: "dataflow",
+                EvidenceHash: null,
+                AnalyzerName: Name,
+                AnalyzerVersion: Version,
+                RemediationHint: "Sorguyu parametreli yazın (SqlParameter / @param, EF Core FromSql/ExecuteSql ya da *Interpolated); tablo/kolon adları için sabit bir beyaz liste kullanın."));
         }
     }
-
-    private static bool IsDynamicSqlExpression(ExpressionSyntax expression) =>
-        expression is InterpolatedStringExpressionSyntax
-        || (expression is BinaryExpressionSyntax binary
-            && binary.IsKind(SyntaxKind.AddExpression)
-            && (LooksLikeString(binary.Left) || LooksLikeString(binary.Right)));
-
-    private static bool LooksLikeString(ExpressionSyntax expression) =>
-        expression is LiteralExpressionSyntax literal && literal.IsKind(SyntaxKind.StringLiteralExpression)
-        || expression is InterpolatedStringExpressionSyntax
-        || expression is BinaryExpressionSyntax nested && nested.IsKind(SyntaxKind.AddExpression)
-            && (LooksLikeString(nested.Left) || LooksLikeString(nested.Right));
 
     private static string GetInvokedMemberName(InvocationExpressionSyntax invocation) =>
         invocation.Expression is MemberAccessExpressionSyntax member ? member.Name.Identifier.Text : string.Empty;
