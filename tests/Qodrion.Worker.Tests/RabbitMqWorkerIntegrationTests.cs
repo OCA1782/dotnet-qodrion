@@ -455,7 +455,7 @@ public class RabbitMqWorkerIntegrationTests
             [new RemediationFindingInfo(Guid.NewGuid(), "QD-DOCKER-SEC-001", "DockerfileUser", "Dockerfile", 1, 1)]);
         try
         {
-            var worker = new RemediationWorker(BrokerOptions(), new CapturingLogger<RemediationWorker>());
+            var worker = new RemediationWorker(BrokerOptions(), new Qodrion.Worker.Remediation.NoBuildVerifier(), new CapturingLogger<RemediationWorker>());
             var completed = await WithRunningAsync(worker, async () =>
             {
                 await RabbitMqTestSupport.PublishJsonAsync(RabbitMqOptions.RemediationDryRunRequestedQueue, request);
@@ -485,7 +485,7 @@ public class RabbitMqWorkerIntegrationTests
             [new RemediationFindingInfo(Guid.NewGuid(), "QD-DOCKER-SEC-001", "DockerfileUser", "Dockerfile", 1, 1)]);
         try
         {
-            var completed = await WithRunningAsync(new RemediationWorker(BrokerOptions(), logger), async () =>
+            var completed = await WithRunningAsync(new RemediationWorker(BrokerOptions(), new Qodrion.Worker.Remediation.NoBuildVerifier(), logger), async () =>
             {
                 await RabbitMqTestSupport.PublishRawAsync(RabbitMqOptions.RemediationDryRunRequestedQueue, "bozuk {{");
                 await RabbitMqTestSupport.PublishRawAsync(RabbitMqOptions.RemediationDryRunRequestedQueue, "null");
@@ -540,7 +540,7 @@ public class RabbitMqWorkerIntegrationTests
         {
             new FingerprintWorker(UnreachableBrokerOptions(), new StubGitCloneExecutor((_, _) => throw new InvalidOperationException()), fingerprintLogger),
             CreateScanWorker(options: UnreachableBrokerOptions(), logger: scanLogger),
-            new RemediationWorker(UnreachableBrokerOptions(), remediationLogger),
+            new RemediationWorker(UnreachableBrokerOptions(), new Qodrion.Worker.Remediation.NoBuildVerifier(), remediationLogger),
             new WindowsAgentResultConsumer(UnreachableBrokerOptions(), consumerLogger),
         };
 

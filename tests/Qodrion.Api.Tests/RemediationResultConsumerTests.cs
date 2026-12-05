@@ -71,6 +71,70 @@ public class RemediationResultConsumerTests
     }
 
     [Fact]
+    public async Task HandleMessageAsync_StoresTheBuildOutcomeAndBranchSuggestion_AndExposesThemInTheResponse()
+    {
+        await using var db = CreateContext();
+        var (_, patchRun) = await SeedApprovedPlanWithPatchRunAsync(db);
+        var storageRoot = Path.Combine(Path.GetTempPath(), "qodrion-tests-remediation-unit-" + Guid.NewGuid());
+
+        try
+        {
+            var message = new RemediationDryRunCompleted(patchRun.Id, "DryRunSucceeded", "--- a\n+++ b\n", null, "Passed", "git checkout -b qodrion/fix-abc");
+
+            await RemediationResultConsumer.HandleMessageAsync(db, new AuditLogger(db), NullLogger.Instance, message, storageRoot, CancellationToken.None);
+
+            var reloaded = await db.PatchRuns.FindAsync(patchRun.Id);
+            Assert.Equal("Passed", reloaded!.BuildOutcome);
+            Assert.Equal("git checkout -b qodrion/fix-abc", reloaded.BranchSuggestion);
+            var response = await Qodrion.Api.Remediation.PatchRunEndpoints.ToResponseAsync(reloaded);
+            Assert.Equal("Passed", response.BuildOutcome);
+            Assert.Equal("git checkout -b qodrion/fix-abc", response.BranchSuggestion);
+        }
+        finally
+        {
+            if (Directory.Exists(storageRoot))
+            {
+                Directory.Delete(storageRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task HandleMessageAsync_ABuildFailure_IsAFailedDryRun_AndTheOutcomeIsAuditedAndKept()
+    {
+        await using var db = CreateContext();
+        var (_, patchRun) = await SeedApprovedPlanWithPatchRunAsync(db);
+
+        await RemediationResultConsumer.HandleMessageAsync(
+            db, new AuditLogger(db), NullLogger.Instance,
+            new RemediationDryRunCompleted(patchRun.Id, "DryRunFailed", null, "error CS0103", "BuildFailed"),
+            Path.Combine(Path.GetTempPath(), "qodrion-unused"), CancellationToken.None);
+
+        var reloaded = await db.PatchRuns.FindAsync(patchRun.Id);
+        Assert.Equal(PatchRunStatus.DryRunFailed, reloaded!.Status);
+        Assert.Equal("BuildFailed", reloaded.BuildOutcome);
+        Assert.Null(reloaded.BranchSuggestion);
+        var audit = Assert.Single(await db.AuditLogs.Where(a => a.Action == "DryRunFailed").ToListAsync());
+        Assert.Contains("BuildFailed", audit.MetadataJson);
+    }
+
+    [Fact]
+    public async Task HandleMessageAsync_OldWorkerMessagesWithoutTheNewFields_StillWork()
+    {
+        await using var db = CreateContext();
+        var (_, patchRun) = await SeedApprovedPlanWithPatchRunAsync(db);
+
+        await RemediationResultConsumer.HandleMessageAsync(
+            db, new AuditLogger(db), NullLogger.Instance,
+            System.Text.Json.JsonSerializer.Deserialize<RemediationDryRunCompleted>("{\"PatchRunId\":\"" + patchRun.Id + "\",\"Status\":\"DryRunFailed\",\"DiffText\":null,\"ValidationDiagnostics\":\"x\"}")!,
+            Path.Combine(Path.GetTempPath(), "qodrion-unused"), CancellationToken.None);
+
+        var reloaded = await db.PatchRuns.FindAsync(patchRun.Id);
+        Assert.Null(reloaded!.BuildOutcome);
+        Assert.Equal(PatchRunStatus.DryRunFailed, reloaded.Status);
+    }
+
+    [Fact]
     public async Task HandleMessageAsync_FailedDryRun_NeverReportsSucceeded_AndLogsDryRunFailed()
     {
         await using var db = CreateContext();

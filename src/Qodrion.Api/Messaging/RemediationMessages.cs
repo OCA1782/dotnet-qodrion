@@ -20,4 +20,10 @@ public record RemediationFindingInfo(
 /// </summary>
 public record RemediationDryRunRequested(Guid PatchRunId, string Path, IReadOnlyList<RemediationFindingInfo> Findings);
 
-public record RemediationDryRunCompleted(Guid PatchRunId, string Status, string? DiffText, string? ValidationDiagnostics);
+/// <summary>
+/// QODR-0175 — `BuildOutcome`: geçici kopyada yamalı build/test sonucu (NotRun | Passed | BuildFailed | TestsFailed | TimedOut; null = eski Worker);
+/// `BranchSuggestion`: başarılı dry-run için yerel dal + `git apply` önerisi (kaynak klasöre YAZILMAZ; kullanıcı kendi çalıştırır).
+/// </summary>
+public record RemediationDryRunCompleted(
+    Guid PatchRunId, string Status, string? DiffText, string? ValidationDiagnostics,
+    string? BuildOutcome = null, string? BranchSuggestion = null);

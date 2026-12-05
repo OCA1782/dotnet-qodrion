@@ -35,4 +35,6 @@ public record PatchRunResponse(
     string? DiffText,
     string? ValidationDiagnostics,
     DateTime CreatedAtUtc,
-    DateTime? CompletedAtUtc);
+    DateTime? CompletedAtUtc,
+    string? BuildOutcome = null,
+    string? BranchSuggestion = null);

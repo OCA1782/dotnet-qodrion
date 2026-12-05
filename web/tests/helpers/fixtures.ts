@@ -154,6 +154,8 @@ export const patchRun = (over: Partial<PatchRunResponse> = {}): PatchRunResponse
   validationDiagnostics: null,
   createdAtUtc: NOW,
   completedAtUtc: NOW,
+  buildOutcome: null,
+  branchSuggestion: null,
   ...over,
 });
 

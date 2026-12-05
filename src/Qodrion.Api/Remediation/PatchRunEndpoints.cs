@@ -93,6 +93,6 @@ public static class PatchRunEndpoints
             diffText = await File.ReadAllTextAsync(p.DiffRef);
         }
 
-        return new PatchRunResponse(p.Id, p.RemediationPlanId, p.Status.ToString(), diffText, p.ValidationDiagnostics, p.CreatedAtUtc, p.CompletedAtUtc);
+        return new PatchRunResponse(p.Id, p.RemediationPlanId, p.Status.ToString(), diffText, p.ValidationDiagnostics, p.CreatedAtUtc, p.CompletedAtUtc, p.BuildOutcome, p.BranchSuggestion);
     }
 }

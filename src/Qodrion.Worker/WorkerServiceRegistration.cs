@@ -3,6 +3,7 @@ using Qodrion.Worker.Analyzers;
 using Qodrion.Worker.BuildTest;
 using Qodrion.Worker.Git;
 using Qodrion.Worker.Isolation;
+using Qodrion.Worker.Remediation;
 using Qodrion.Worker.Messaging;
 
 namespace Qodrion.Worker;
@@ -24,6 +25,9 @@ public static class WorkerServiceRegistration
         services.AddSingleton<IAnalyzerExecutor>(sp => sp.GetRequiredService<IOptions<AnalyzerIsolationOptions>>().Value.Enabled
             ? ActivatorUtilities.CreateInstance<ChildProcessAnalyzerExecutor>(sp)
             : new InProcessAnalyzerExecutor());
+
+        // QODR-0175 — remediation dry-run'ı geçici kopyada build/test ile doğrular (BuildTest motoru; kapalı/SDK yoksa NotRun).
+        services.AddSingleton<IRemediationBuildVerifier, BuildTestRemediationVerifier>();
 
         // QODR-0173 — Build/Test motoru: taranan kodu ÇALIŞTIRIR; operatör opt-in'i olmadan (BuildTest:Enabled) hiçbir şey çalışmaz.
         services.Configure<BuildTestOptions>(configuration.GetSection(BuildTestOptions.SectionName));

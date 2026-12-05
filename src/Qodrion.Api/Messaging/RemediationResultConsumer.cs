@@ -155,6 +155,8 @@ public class RemediationResultConsumer(
 
         patchRun.Status = status;
         patchRun.ValidationDiagnostics = message.ValidationDiagnostics;
+        patchRun.BuildOutcome = message.BuildOutcome;
+        patchRun.BranchSuggestion = message.BranchSuggestion;
         patchRun.CompletedAtUtc = DateTime.UtcNow;
 
         if (message.DiffText is not null)
@@ -180,7 +182,7 @@ public class RemediationResultConsumer(
         else
         {
             await audit.LogAsync(plan.TenantId, "DryRunFailed", nameof(PatchRun), patchRun.Id.ToString(), actorId: null,
-                metadata: new { message.ValidationDiagnostics });
+                metadata: new { message.ValidationDiagnostics, message.BuildOutcome });
         }
     }
 }

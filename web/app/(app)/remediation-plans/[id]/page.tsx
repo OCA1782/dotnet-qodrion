@@ -337,13 +337,43 @@ function PatchRunViewer({ patchRunId }: { patchRunId: string }) {
           </Alert>
         )}
 
+        {patchRun.buildOutcome && <BuildOutcomeNote outcome={patchRun.buildOutcome} />}
+
         {patchRun.status === "DryRunSucceeded" && patchRun.diffText && (
           <>
             <UnifiedDiffViewer diffText={patchRun.diffText} />
+            {patchRun.branchSuggestion && (
+              <div className="flex flex-col gap-1 rounded-md border bg-muted/30 p-3" role="region" aria-label="Yerel dal önerisi">
+                <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Yerel dal önerisi</h4>
+                <pre className="text-xs whitespace-pre-wrap">{patchRun.branchSuggestion}</pre>
+              </div>
+            )}
             <RollbackGuidance patchRunId={patchRun.id} />
           </>
         )}
       </CardContent>
     </Card>
+  );
+}
+
+const BUILD_OUTCOME_TEXT: Record<string, { label: string; ok: boolean }> = {
+  Passed: { label: "Yamalı kopyada build ve testler başarılı.", ok: true },
+  BuildFailed: { label: "Yamalı kopyada derleme başarısız.", ok: false },
+  TestsFailed: { label: "Yamalı kopyada testler başarısız.", ok: false },
+  TimedOut: { label: "Build/test zaman aşımına uğradı.", ok: false },
+  NotRun: { label: "Build doğrulanamadı — yalnızca söz dizimi denetlendi (Worker'da BuildTest kapalı ya da SDK yok).", ok: false },
+};
+
+/** QODR-0175 — dry-run build sonucu: kaynak klasöre dokunulmadan geçici kopyada doğrulanır. */
+function BuildOutcomeNote({ outcome }: { outcome: string }) {
+  const info = BUILD_OUTCOME_TEXT[outcome] ?? { label: outcome, ok: false };
+  return (
+    <p
+      role="status"
+      aria-label="Build doğrulaması"
+      className={info.ok ? "text-sm text-success" : "text-sm text-muted-foreground"}
+    >
+      {info.label}
+    </p>
   );
 }

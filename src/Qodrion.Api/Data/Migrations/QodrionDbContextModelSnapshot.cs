@@ -324,6 +324,12 @@ namespace Qodrion.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BranchSuggestion")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BuildOutcome")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
 

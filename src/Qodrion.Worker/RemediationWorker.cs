@@ -16,7 +16,7 @@ namespace Qodrion.Worker;
 /// dayanıklılık deseni: RabbitMQ erişilemiyorsa süresiz backoff ile
 /// tekrar dener, process çökmez.
 /// </summary>
-public class RemediationWorker(IOptions<RabbitMqOptions> options, ILogger<RemediationWorker> logger) : BackgroundService
+public class RemediationWorker(IOptions<RabbitMqOptions> options, IRemediationBuildVerifier buildVerifier, ILogger<RemediationWorker> logger) : BackgroundService
 {
     private readonly RabbitMqOptions _options = options.Value;
 
@@ -84,7 +84,7 @@ public class RemediationWorker(IOptions<RabbitMqOptions> options, ILogger<Remedi
                 var request = JsonSerializer.Deserialize<RemediationDryRunRequested>(json);
                 if (request is not null)
                 {
-                    var completed = RemediationProcessor.Process(request.Path, request);
+                    var completed = await RemediationProcessor.ProcessAsync(request.Path, request, buildVerifier, stoppingToken);
 
                     var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(completed));
                     await channel.BasicPublishAsync(
@@ -94,8 +94,8 @@ public class RemediationWorker(IOptions<RabbitMqOptions> options, ILogger<Remedi
                         cancellationToken: stoppingToken);
 
                     logger.LogInformation(
-                        "Remediation dry-run tamamlandı: PatchRunId={PatchRunId} Status={Status}",
-                        request.PatchRunId, completed.Status);
+                        "Remediation dry-run tamamlandı: PatchRunId={PatchRunId} Status={Status} Build={Build}",
+                        request.PatchRunId, completed.Status, completed.BuildOutcome);
                 }
 
                 await channel.BasicAckAsync(ea.DeliveryTag, multiple: false, stoppingToken);

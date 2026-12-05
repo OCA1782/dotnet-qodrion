@@ -731,6 +731,9 @@ export type PatchRunResponse = {
   validationDiagnostics: string | null;
   createdAtUtc: string;
   completedAtUtc: string | null;
+  // QODR-0175 — geçici kopyada yamalı build/test sonucu (NotRun | Passed | BuildFailed | TestsFailed | TimedOut) ve yerel dal önerisi.
+  buildOutcome?: string | null;
+  branchSuggestion?: string | null;
 };
 
 export function triggerDryRun(planId: string, path: string) {
