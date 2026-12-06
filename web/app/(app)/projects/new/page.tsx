@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { FolderSearchIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FolderPicker } from "@/components/folder-picker";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
@@ -34,6 +36,7 @@ export default function NewProjectPage() {
   const [sourceMode, setSourceMode] = useState<"local" | "git">("local");
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [gitUrl, setGitUrl] = useState("");
   const [gitRef, setGitRef] = useState("");
   const [gitCredentialId, setGitCredentialId] = useState(NO_CREDENTIAL);
@@ -124,18 +127,26 @@ export default function NewProjectPage() {
               </TabsList>
 
               <TabsContent value="local" className="flex flex-col gap-4 pt-3">
-                <label className="flex flex-col gap-1 text-sm">
+                <div className="flex flex-col gap-1 text-sm">
                   <span className="inline-flex items-center gap-1">
                     Local klasör yolu
-                    <InfoHint text="Taramanın gerçekten çalıştığı Worker servisinin erişebildiği bir klasör yolu olmalı. Bu yol hiçbir zaman veritabanına açık metin olarak yazılmaz; yalnızca bir hash'i saklanır." />
+                    <InfoHint text="Taramanın gerçekten çalıştığı Worker servisinin erişebildiği bir klasör yolu olmalı. 'Gözat' ile tarama kökü altındaki klasörlerden seçebilir veya yolu elle yazabilirsiniz. Bu yol hiçbir zaman veritabanına açık metin olarak yazılmaz; yalnızca bir hash'i saklanır." />
                   </span>
-                  <Input
-                    value={path}
-                    onChange={(e) => setPath(e.target.value)}
-                    placeholder="C:\Projeler\OrnekProje"
-                    required={sourceMode === "local"}
-                  />
-                </label>
+                  <div className="flex gap-2">
+                    <Input
+                      value={path}
+                      onChange={(e) => setPath(e.target.value)}
+                      placeholder="C:\Projeler\OrnekProje"
+                      required={sourceMode === "local"}
+                      aria-label="Local klasör yolu"
+                    />
+                    <Button type="button" variant="outline" onClick={() => setPickerOpen(true)}>
+                      <FolderSearchIcon className="size-4" />
+                      Gözat
+                    </Button>
+                  </div>
+                  <FolderPicker open={pickerOpen} onOpenChange={setPickerOpen} initialPath={path} onSelect={setPath} />
+                </div>
               </TabsContent>
 
               <TabsContent value="git" className="flex flex-col gap-4 pt-3">

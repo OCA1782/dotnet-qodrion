@@ -371,6 +371,7 @@ app.MapAuditEndpoints();
 app.MapMessagingOpsEndpoints();
 app.MapProjectEndpoints();
 app.MapScanEndpoints();
+app.MapFolderBrowseEndpoints();
 app.MapFindingEndpoints();
 app.MapRiskEndpoints();
 app.MapReportEndpoints();

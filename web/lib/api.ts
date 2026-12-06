@@ -142,6 +142,21 @@ export function listProjects() {
   return apiFetch<ProjectResponse[]>("/api/projects", {}, projectResponseSchema.array());
 }
 
+export type FolderEntry = { name: string; path: string; looksLikeProject: boolean };
+export type FolderListing = {
+  root: string;
+  current: string;
+  parent: string | null;
+  directories: FolderEntry[];
+  truncated: boolean;
+};
+
+/** Tarama kökü (QODRION_SCAN_ROOT) altındaki alt klasörleri listeler; `path` boşsa kök. */
+export function browseFolders(path?: string) {
+  const query = path ? `?path=${encodeURIComponent(path)}` : "";
+  return apiFetch<FolderListing>(`/api/fs/browse${query}`);
+}
+
 export function getProject(id: string) {
   return apiFetch<ProjectResponse>(`/api/projects/${id}`, {}, projectResponseSchema);
 }

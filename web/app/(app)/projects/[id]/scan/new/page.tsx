@@ -3,11 +3,13 @@
 import { use, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { FolderSearchIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FolderPicker } from "@/components/folder-picker";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
@@ -25,6 +27,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
   const gitCredentialsQuery = useGitCredentials();
   const [sourceMode, setSourceMode] = useState<"local" | "git">("local");
   const [path, setPath] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [gitUrl, setGitUrl] = useState("");
   const [gitRef, setGitRef] = useState("");
   const [gitCredentialId, setGitCredentialId] = useState(NO_CREDENTIAL);
@@ -94,15 +97,23 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
               </TabsList>
 
               <TabsContent value="local" className="flex flex-col gap-4 pt-3">
-                <label className="flex flex-col gap-1 text-sm">
+                <div className="flex flex-col gap-1 text-sm">
                   Local klasör yolu
-                  <Input
-                    value={path}
-                    onChange={(e) => setPath(e.target.value)}
-                    placeholder="C:\Projeler\OrnekProje"
-                    required={sourceMode === "local"}
-                  />
-                </label>
+                  <div className="flex gap-2">
+                    <Input
+                      value={path}
+                      onChange={(e) => setPath(e.target.value)}
+                      placeholder="C:\Projeler\OrnekProje"
+                      required={sourceMode === "local"}
+                      aria-label="Local klasör yolu"
+                    />
+                    <Button type="button" variant="outline" onClick={() => setPickerOpen(true)}>
+                      <FolderSearchIcon className="size-4" />
+                      Gözat
+                    </Button>
+                  </div>
+                  <FolderPicker open={pickerOpen} onOpenChange={setPickerOpen} initialPath={path} onSelect={setPath} />
+                </div>
               </TabsContent>
 
               <TabsContent value="git" className="flex flex-col gap-4 pt-3">
