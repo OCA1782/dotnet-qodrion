@@ -10,7 +10,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LatestScanCard } from "@/components/projects/latest-scan-card";
 import { NextStepsCard } from "@/components/projects/next-steps-card";
+import { ProjectInfoCard } from "@/components/projects/project-info-card";
 import { ScanStatusBadge } from "@/components/scans/scan-status-badge";
 import { InfoHint } from "@/components/ui/info-hint";
 import { canManageProjects } from "@/lib/roles";
@@ -69,6 +71,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         <NextStepsCard projectId={id} techStackReady={!!project.techStackJson} canStartScan={!!canStartScan} />
       )}
 
+      {scans.length > 0 && <LatestScanCard key={scans[0].id} scan={scans[0]} />}
+
+      <ProjectInfoCard project={project} />
+
       <GuideBanner>
         <p>
           <strong>Yeni Scan Başlat</strong>, bu proje için kaynak kodu analiz edip bulgu/risk skoru
@@ -99,12 +105,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 <TableRow>
                   <TableHead>Başlatıldı</TableHead>
                   <TableHead>Tarama türü</TableHead>
+                  <TableHead>Süre</TableHead>
                   <TableHead>
                     <span className="inline-flex items-center gap-1">
                       Durum
                       <InfoHint text="Pass (yeşil): politika ihlali yok. Warn (sarı): dikkat edilmesi gereken bulgular var ama blok değil. Block (kırmızı): Critical+Security gibi ciddi bulgular var. Parantez içindeki sayı 0-100 arası risk skorudur." />
                     </span>
                   </TableHead>
+                  <TableHead className="text-right">İşlem</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -117,7 +125,17 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                     </TableCell>
                     <TableCell>{scan.scanMode}</TableCell>
                     <TableCell>
+                      {scan.startedAtUtc && scan.finishedAtUtc
+                        ? `${Math.max(0, Math.round((new Date(scan.finishedAtUtc).getTime() - new Date(scan.startedAtUtc).getTime()) / 1000))} sn`
+                        : "—"}
+                    </TableCell>
+                    <TableCell>
                       <ScanStatusBadge scanId={scan.id} status={scan.status} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={`/scans/${scan.id}`}>Detay</Link>
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}

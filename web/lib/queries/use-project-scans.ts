@@ -6,6 +6,11 @@ export function useProjectScans(projectId: string) {
   return useQuery({
     queryKey: ["project-scans", projectId],
     queryFn: () => listProjectScans(projectId),
+    // Son tarama bitene kadar (Queued/Running…) sayfa kendiliğinden güncellensin.
+    refetchInterval: (query) => {
+      const latest = query.state.data?.ok ? query.state.data.data?.[0] : undefined;
+      return latest && !["Completed", "PartialCompleted", "Failed", "Cancelled"].includes(latest.status) ? 3000 : false;
+    },
   });
 }
 
