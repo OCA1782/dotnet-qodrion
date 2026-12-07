@@ -17,12 +17,14 @@ import { FindingDetailDialog } from "@/components/findings/finding-detail-dialog
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
+import { WorkflowStepper } from "@/components/workflow-stepper";
 import { canManageProjects } from "@/lib/roles";
 import type { FindingResponse } from "@/lib/api";
 import type { SortDirection } from "@/lib/use-table-controls";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useScanFindings } from "@/lib/queries/use-findings";
 import { useCreateRemediationPlan } from "@/lib/queries/use-remediation";
+import { useScan } from "@/lib/queries/use-scan";
 
 const SEVERITY_ORDER = ["Low", "Medium", "High", "Critical"];
 
@@ -89,6 +91,7 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
   // QODR-0116 — "N-of-M" onay: boş bırakılırsa varsayılan 1 (tek onaylı, geriye dönük uyumlu).
   const [requiredApprovalCount, setRequiredApprovalCount] = useState("");
 
+  const scanQuery = useScan(scanId);
   const findingsQuery = useScanFindings(scanId, {
     severity: severity === ALL ? undefined : severity,
     category: category === ALL ? undefined : category,
@@ -156,7 +159,17 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
   return (
     <div className="mx-auto max-w-5xl">
       <BackLink href={`/scans/${scanId}`} label="Scan Sonucuna Dön" />
+      <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Adım 4 · Bulguları incele</p>
       <h1 className="mb-6 text-2xl font-semibold">Bulgular</h1>
+
+      <WorkflowStepper
+        here={4}
+        next={6}
+        projectId={scanQuery.data?.ok ? scanQuery.data.data?.projectId : undefined}
+        scanId={scanId}
+        message="Bir bulguya tıklayıp kanıtını okuyun ve durumunu belirleyin. İsterseniz düzeltmek istediklerinizi işaretleyip düzeltme planı başlatın (Adım 5, opsiyonel — aşağıdaki tablodan); işiniz bitince rapor oluşturun."
+        action={{ label: "Rapor oluştur →", href: `/scans/${scanId}/reports` }}
+      />
 
       <GuideBanner>
         <p>

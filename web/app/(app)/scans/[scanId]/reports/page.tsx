@@ -20,6 +20,8 @@ import { downloadReport, fetchReportPreview, type ReportPreview, type ReportResp
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useRetryReport, useScanReports } from "@/lib/queries/use-reports";
+import { useScan } from "@/lib/queries/use-scan";
+import { WorkflowStepper } from "@/components/workflow-stepper";
 import { useTableControls } from "@/lib/use-table-controls";
 
 const IN_PROGRESS_STATUSES = new Set(["Queued", "Generating"]);
@@ -43,6 +45,8 @@ function reportSortValue(report: ReportResponse, key: string): string | number {
 export default function ReportCenterPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = use(params);
   const reportsQuery = useScanReports(scanId);
+  const scanQuery = useScan(scanId);
+  const projectId = scanQuery.data?.ok ? scanQuery.data.data?.projectId : undefined;
   const currentUser = useCurrentUser();
   const [previewedReport, setPreviewedReport] = useState<ReportResponse | null>(null);
 
@@ -59,7 +63,17 @@ export default function ReportCenterPage({ params }: { params: Promise<{ scanId:
   return (
     <div className="mx-auto max-w-3xl">
       <BackLink href={`/scans/${scanId}`} label="Scan Sonucuna Dön" />
+      <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Adım 6 · Rapor oluştur</p>
       <h1 className="mb-6 text-2xl font-semibold">Rapor Merkezi</h1>
+
+      <WorkflowStepper
+        here={6}
+        next={null}
+        projectId={projectId}
+        scanId={scanId}
+        message="Raporu oluşturup indirerek akışı tamamlarsınız. Bulguları düzelttikten sonra yeniden tarayarak skorun düşüp düşmediğini görebilirsiniz."
+        action={projectId ? { label: "Yeniden tara →", href: `/projects/${projectId}/scan/new` } : undefined}
+      />
 
       <GuideBanner>
         <p>

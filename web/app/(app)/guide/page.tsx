@@ -92,31 +92,34 @@ export default function GuidePage() {
         <Section id="akis" title="Temel İş Akışı" icon={ScanLine}>
           <p className="mb-6">
             Qodrion&apos;u ilk kez kullanıyorsanız, aşağıdaki 6 adım tipik bir döngüyü özetler.
-            Her adımın altında, o işlemi hangi ekranda yapacağınız belirtilir.
+            Her adımın altında, o işlemi hangi ekranda yapacağınız belirtilir. Proje, tarama sonucu ve
+            bulgular ekranlarının üstündeki <strong>iş akışı şeridi</strong> bu 6 adımı gösterir: tamamlananlar
+            yeşil, şu an yapmanız gereken adım mavi vurgulu; şeridin altındaki düğme sizi sıradaki ekrana götürür.
+            Adımlara tıklayarak ilgili ekrana (ör. önceki bir adıma) istediğiniz zaman dönebilirsiniz.
           </p>
           <ol className="space-y-6">
             <Step
               number={1}
               title="Proje Ekle"
               location="Projeler → + Yeni Proje"
-              description="Taramak istediğiniz yerel bir .NET kod klasörünün (veya Git working copy'sinin) yolunu girin. Proje eklendiğinde arka planda otomatik bir 'fingerprint' taraması çalışır ve teknoloji yığınını (modern/legacy .NET, Docker, test projesi vb.) tespit eder."
+              description="Proje adını yazın, 'Local Klasör' sekmesinde klasörü 'Gözat' ile seçin (veya yolu elle yazın) ya da 'Git Repo' sekmesinde bir depo adresi verin. Yalnızca tanımlı tarama kökleri altındaki klasörler seçilebilir. Proje eklenince projenin sayfasına gidersiniz; arka planda otomatik bir 'fingerprint' analizi teknoloji yığınını (modern/legacy .NET, Docker vb.) tespit eder. 'Tech Stack: Hazır', projenin taranmaya hazır olduğu anlamına gelir — henüz bulgu yoktur."
             />
             <Step
               number={2}
               title="Tarama Başlat"
-              location="Proje detay → Yeni Scan Başlat"
-              description="Hangi analyzer'ların çalışacağını seçebilir (boş bırakırsanız 10 analyzer'ın tamamı çalışır), isteğe bağlı bir zaman aşımı belirleyebilir ve daha önce taranmış bir projede yalnızca değişen dosyaları taramak için 'Incremental' seçeneğini işaretleyebilirsiniz."
+              location="Projeler → satırdaki 'Tarama Başlat' veya Proje detay → Yeni Scan Başlat"
+              description="Klasör, projenin daha önce kullanılan yoluyla hazır gelir (değiştirilebilir). Tarama türünü (Full/Incremental/Differential), isteğe bağlı olarak çalışacak analyzer'ları (boş bırakırsanız hepsi çalışır), zaman aşımını ve build/test çalıştırmayı seçebilirsiniz. Başlatınca tarama sonucu sayfasına gidersiniz; sayfa tarama bitene kadar kendiliğinden güncellenir."
             />
             <Step
               number={3}
               title="Risk Skorunu Oku"
-              location="Scan Sonucu"
+              location="Proje detay → Son Tarama Sonucu veya Scan Sonucu"
               description="Tarama bitince 0-100 arası bir risk skoru ve bir Gate sonucu (Pass/Warn/Block) görürsünüz. Block, ya skor eşiği aşıldığında ya da Critical+Security kategorisinde bir bulgu varlığında otomatik tetiklenir — bu durumda ilerlemeden önce bulguları ele almanız beklenir."
             />
             <Step
               number={4}
               title="Bulguları İncele"
-              location="Scan Sonucu → Top Critical Findings / Bulgular"
+              location="Scan Sonucu / Proje detay → Bulguları incele"
               description="Her bulgunun kuralını, kategorisini, önem derecesini ve hangi dosya/satırda olduğunu görürsünüz. Bir satıra tıklayarak kanıtı ve remediation önerisini (varsa) görebilirsiniz."
             />
             <Step
@@ -140,7 +143,12 @@ export default function GuidePage() {
             <ScreenCard
               icon={FolderGit2}
               title="Projeler"
-              description="Taranan tüm .NET kod tabanlarınızın listesi. Her satır, projenin domain'i, kritikliği, teknoloji yığını ve en son tarama sonucunu gösterir."
+              description="Taranan tüm .NET kod tabanlarınızın listesi. Üstteki kartlar toplam/hazır/işleniyor/'tarama bekliyor' sayısını gösterir; hiç taranmamış proje varsa 'Sıradaki adım' bandı çıkar. Her satırda domain, kritiklik, teknoloji yığını, son tarama durumu ile Detay ve Tarama Başlat düğmeleri bulunur."
+            />
+            <ScreenCard
+              icon={ClipboardList}
+              title="Proje Detayı"
+              description="Bir projeye tıklayınca açılır. Sırasıyla: iş akışı şeridi, Proje Bilgileri (kaynak, kritiklik, teknoloji analizi), Son Tarama Sonucu (risk skoru, gate kararları, önem dağılımı, en önemli bulgular, önceki taramaya göre değişim) ve Scan Geçmişi."
             />
             <ScreenCard
               icon={ScanLine}
@@ -230,6 +238,16 @@ export default function GuidePage() {
               icon={Lock}
               question="Kaynak kodum Qodrion dışına çıkıyor mu?"
               answer="Hayır. Gerçek dosya yolu ve kod içeriği hiçbir zaman veritabanına veya dış bir servise gönderilmez. Yalnızca bulgu metadata'sı (kural/dosya adı/satır numarası) saklanır. AI özellikleri de yalnızca bu redakte edilmiş metadata'yı kullanır."
+            />
+            <Faq
+              icon={ClipboardList}
+              question="Projem 'Hazır' görünüyor ama hiç bulgu yok, neden?"
+              answer="'Hazır', yalnızca projenin tanındığını (teknoloji analizi bitti) ve taranabileceğini söyler. Bulgular ve risk skoru ancak 'Tarama Başlat' ile ilk tarama yapıldıktan sonra oluşur."
+            />
+            <Faq
+              icon={Lock}
+              question="Oturum süresi dolarsa ne olur?"
+              answer="Süre dolmadan yaklaşık 2 dakika önce 'Oturumunuz sona eriyor' penceresi açılır: 'Oturumu uzat' ile devam edebilirsiniz. Yanıt vermezseniz süre dolunca oturum kapanır ve giriş ekranına yönlendirilirsiniz."
             />
             <Faq
               icon={CheckCircle2}

@@ -15,6 +15,7 @@ import { GenerateReportControl } from "@/components/reports/generate-report-cont
 import { ModernizationRoadmapControl } from "@/components/scans/modernization-roadmap-control";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
+import { WorkflowStepper } from "@/components/workflow-stepper";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useScanFindings } from "@/lib/queries/use-findings";
@@ -70,10 +71,44 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
           <div className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary/25 to-primary/5 text-primary shadow-sm">
             <ScanLine className="size-5" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Scan Sonucu</h1>
+          <div>
+            <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Adım 3 · Risk skorunu oku</p>
+            <h1 className="text-2xl font-semibold tracking-tight">Scan Sonucu</h1>
+          </div>
         </div>
         <Badge variant={scan.status === "Failed" ? "destructive" : "secondary"}>{scan.status}</Badge>
       </div>
+
+      {IN_PROGRESS_STATUSES.has(scan.status) && (
+        <WorkflowStepper
+          here={3}
+          next={3}
+          nextLabel="Devam ediyor"
+          projectId={scan.projectId}
+          scanId={scanId}
+          message="Tarama çalışıyor; sonuç hazır olunca bu sayfa kendiliğinden güncellenir."
+        />
+      )}
+      {(scan.status === "Failed" || scan.status === "Cancelled") && (
+        <WorkflowStepper
+          here={3}
+          next={2}
+          projectId={scan.projectId}
+          scanId={scanId}
+          message={`Tarama ${scan.status === "Failed" ? "başarısız oldu" : "iptal edildi"}; yeniden deneyin.`}
+          action={canManage ? { label: "Yeniden Dene →", href: `/projects/${scan.projectId}/scan/new` } : undefined}
+        />
+      )}
+      {SCORED_STATUSES.has(scan.status) && (
+        <WorkflowStepper
+          here={3}
+          next={4}
+          projectId={scan.projectId}
+          scanId={scanId}
+          message="Aşağıdaki risk skoruna ve Gate sonucuna bakın; sonra bu skoru oluşturan bulguları inceleyin."
+          action={{ label: "Bulguları incele →", href: `/scans/${scanId}/findings` }}
+        />
+      )}
 
       <GuideBanner>
         <p>
