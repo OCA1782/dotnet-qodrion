@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,78 +16,50 @@ import { NextStepsCard } from "@/components/projects/next-steps-card";
 import { ProjectInfoCard } from "@/components/projects/project-info-card";
 import { ScanStatusBadge } from "@/components/scans/scan-status-badge";
 import { InfoHint } from "@/components/ui/info-hint";
-import { WorkflowStepper } from "@/components/workflow-stepper";
+import { WorkflowPageHeader } from "@/components/workflow-page-header";
 import type { ScanRunResponse } from "@/lib/api";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useProjectScans } from "@/lib/queries/use-project-scans";
 import { useProject } from "@/lib/queries/use-projects";
+import { CriticalityBadge } from "@/components/findings/severity-badge";
 
 const TERMINAL_SCAN_STATUSES = new Set(["Completed", "PartialCompleted", "Failed", "Cancelled"]);
 
 /** Taramalara göre iş akışı şeridinin adımını ve sıradaki eylemini belirler. */
-function ProjectWorkflow({
-  projectId,
-  scans,
-  canStartScan,
-}: {
-  projectId: string;
-  scans: ScanRunResponse[];
-  canStartScan: boolean;
-}) {
+function projectWorkflowProps(projectId: string, scans: ScanRunResponse[], canStartScan: boolean) {
   const latest = scans[0];
+  const base = { here: 1 as const, hereSub: "Proje detayı", projectId, scanStatus: scans[0]?.status };
 
   if (!latest) {
-    return (
-      <WorkflowStepper
-        here={1}
-        hereSub="Proje detayı"
-        next={2}
-        projectId={projectId}
-        message="Proje hazır; henüz taranmadı. Aşağıdaki karttan ilk taramayı başlatın."
-      />
-    );
+    return {
+      ...base,
+      next: 2 as const,
+      message: "Proje hazır; henüz taranmadı. Aşağıdaki karttan ilk taramayı başlatın.",
+    };
   }
 
   if (!TERMINAL_SCAN_STATUSES.has(latest.status)) {
-    return (
-      <WorkflowStepper
-        here={1}
-        hereSub="Proje detayı"
-        next={2}
-        nextLabel="Devam ediyor"
-        projectId={projectId}
-        scanId={latest.id}
-        message="Tarama çalışıyor; bu sayfa kendiliğinden güncellenir."
-      />
-    );
+    return {
+      ...base,
+      next: 2 as const,
+      nextLabel: "Devam ediyor",
+      scanId: latest.id,
+      message: "Tarama çalışıyor; bu sayfa kendiliğinden güncellenir.",
+    };
   }
 
   if (latest.status === "Failed" || latest.status === "Cancelled") {
-    return (
-      <WorkflowStepper
-        here={1}
-        hereSub="Proje detayı"
-        next={2}
-        projectId={projectId}
-        scanId={latest.id}
-        message={`Son tarama ${latest.status === "Failed" ? "başarısız oldu" : "iptal edildi"}; yeniden deneyin.`}
-        action={canStartScan ? { label: "Yeniden Dene →", href: `/projects/${projectId}/scan/new` } : undefined}
-      />
-    );
+    return {
+      ...base,
+      next: 2 as const,
+      scanId: latest.id,
+      message: `Son tarama ${latest.status === "Failed" ? "başarısız oldu" : "iptal edildi"}; yeniden deneyin.`,
+      action: canStartScan ? { label: "Yeniden Dene →", href: `/projects/${projectId}/scan/new` } : undefined,
+    };
   }
 
-  return (
-    <WorkflowStepper
-      here={1}
-        hereSub="Proje detayı"
-      next={4}
-      projectId={projectId}
-      scanId={latest.id}
-      message="Son tarama sonucu aşağıda (ayrıntısı Adım 3'te). Şimdi sonucu oluşturan bulguları inceleyin; hiç bulgu yoksa doğrudan rapor oluşturabilirsiniz."
-      action={{ label: "Bulguları incele →", href: `/scans/${latest.id}/findings` }}
-    />
-  );
+  return { ...base, scanId: latest.id, scanStatus: latest.status }; // sıradaki adım ve yönlendirme, yapılanlara göre şerit tarafından hesaplanır
 }
 
 export default function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -121,24 +94,28 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="mx-auto max-w-4xl">
-      <BackLink href="/" label="Projeler'e Dön" />
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Proje detayı</p>
-          <h1 className="text-2xl font-semibold">{project.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {project.domain} · {project.criticality}
-          </p>
-        </div>
-        {canStartScan && (
-          <Button asChild>
-            <Link href={`/projects/${id}/scan/new`}>Yeni Scan Başlat</Link>
-          </Button>
-        )}
-      </div>
-
-      {!scansQuery.isLoading && scansQuery.data?.ok && (
-        <ProjectWorkflow projectId={id} scans={scans} canStartScan={!!canStartScan} />
+      {scansQuery.isLoading ? (
+        <Skeleton className="mb-6 h-64 w-full" />
+      ) : (
+        <WorkflowPageHeader
+          backHref="/"
+          backLabel="Projeler'e Dön"
+          title={project.name}
+          subtitle={
+            <>
+              <Badge variant="secondary">{project.domain}</Badge>
+              <CriticalityBadge criticality={project.criticality} />
+            </>
+          }
+          actions={
+            canStartScan && (
+              <Button asChild variant="outline">
+                <Link href={`/projects/${id}/scan/new`}>Yeni Scan Başlat</Link>
+              </Button>
+            )
+          }
+          {...projectWorkflowProps(id, scans, !!canStartScan)}
+        />
       )}
 
       {/* Sıra: 1) proje bilgileri 2) son tarama sonucu (taranmamışsa sıradaki adım) 3) scan geçmişi */}

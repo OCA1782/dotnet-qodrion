@@ -1,8 +1,13 @@
 import { Badge } from "@/components/ui/badge";
+import { SEVERITY_BADGE_CLASS } from "@/lib/severity-style";
 
 export function SeverityBadge({ severity }: { severity: string }) {
-  const variant = severity === "Critical" || severity === "High" ? "destructive" : severity === "Medium" ? "secondary" : "outline";
-  return <Badge variant={variant}>{severity}</Badge>;
+  return <Badge className={SEVERITY_BADGE_CLASS[severity]}>{severity}</Badge>;
+}
+
+/** Proje kritikliği (Low/Normal/High/Critical) — önem rozetiyle aynı renk dili. */
+export function CriticalityBadge({ criticality }: { criticality: string }) {
+  return <Badge className={SEVERITY_BADGE_CLASS[criticality]}>{criticality}</Badge>;
 }
 
 const LIFECYCLE_BADGE_CLASSNAME: Record<string, string> = {

@@ -208,6 +208,11 @@ export function updateProjectStatus(id: string, status: string) {
   });
 }
 
+/** Projeyi taramaları, bulguları ve raporlarıyla birlikte KALICI siler (yalnızca Admin). */
+export function deleteProject(id: string) {
+  return apiFetch<null>(`/api/projects/${id}`, { method: "DELETE" });
+}
+
 /** QODR-0167 — v6.1 §6 tarama türleri. Commit A–B farkı Faz 2, uzak PR analizi Faz 3 (roadmap; arayüzde pasif). */
 export type ScanMode = "Full" | "Incremental" | "Differential";
 
@@ -406,11 +411,41 @@ export type PromptRunResponse = {
   reviewedByUserId: string | null;
   reviewedAtUtc: string | null;
   reviewNote: string | null;
+  /** NeedsReview'e düşme nedeni (doğrulayıcı gerekçesi). */
+  reviewReason?: string | null;
+  /** Kaydın ait olduğu proje/tarama; kaynak silinmişse null. */
+  projectId?: string | null;
+  projectName?: string | null;
+  scanRunId?: string | null;
+  /** Kaynak proje arşivliyse true. */
+  projectArchived?: boolean | null;
 };
+
+export type PromptRunFindingItem = {
+  id: string;
+  ruleId: string;
+  title: string;
+  severity: string;
+  category: string;
+  filePath: string;
+  lineStart: number | null;
+};
+
+export type PromptRunDetailResponse = {
+  run: PromptRunResponse;
+  findingCount: number;
+  findings: PromptRunFindingItem[];
+  reviewedByName: string | null;
+};
+
+export function getPromptRunDetail(id: string) {
+  return apiFetch<PromptRunDetailResponse>(`/api/ai/prompt-runs/${id}/detail`);
+}
 
 export type PromptRunFilters = {
   templateId?: string;
   status?: string;
+  includeArchived?: boolean;
   skip?: number;
   take?: number;
 };
@@ -419,6 +454,7 @@ export function listPromptRuns(filters: PromptRunFilters = {}) {
   const params = new URLSearchParams();
   if (filters.templateId) params.set("templateId", filters.templateId);
   if (filters.status) params.set("status", filters.status);
+  if (filters.includeArchived) params.set("includeArchived", "true");
   if (filters.skip !== undefined) params.set("skip", String(filters.skip));
   if (filters.take !== undefined) params.set("take", String(filters.take));
   const qs = params.toString();
@@ -427,6 +463,11 @@ export function listPromptRuns(filters: PromptRunFilters = {}) {
 
 export function flagPromptRunForReview(id: string) {
   return apiFetch<PromptRunResponse>(`/api/ai/prompt-runs/${id}/mark-review`, { method: "POST" });
+}
+
+/** Kaynağı (proje/tarama) silinmiş yetim bir AI kaydını siler (Admin). */
+export function deletePromptRun(id: string) {
+  return apiFetch<null>(`/api/ai/prompt-runs/${id}`, { method: "DELETE" });
 }
 
 // QODR-0148 — NeedsReview'i kapatan tek aksiyon. Yalnızca mevcut durum
@@ -615,6 +656,11 @@ export function createReport(scanRunId: string, format: string) {
     method: "POST",
     body: JSON.stringify({ scanRunId, format }),
   });
+}
+
+/** Rapor kaydını ve dosyasını siler; üretimi süren rapor silinemez (409). */
+export function deleteReport(reportId: string) {
+  return apiFetch<null>(`/api/reports/${reportId}`, { method: "DELETE" });
 }
 
 export function retryReport(reportId: string) {

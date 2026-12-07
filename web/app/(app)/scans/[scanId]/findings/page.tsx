@@ -4,7 +4,6 @@ import { use, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,7 +16,8 @@ import { FindingDetailDialog } from "@/components/findings/finding-detail-dialog
 import { LifecycleStatusBadge, SeverityBadge } from "@/components/findings/severity-badge";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
-import { WorkflowStepper } from "@/components/workflow-stepper";
+import { markStepDone } from "@/lib/workflow-progress";
+import { WorkflowPageHeader } from "@/components/workflow-page-header";
 import { canManageProjects } from "@/lib/roles";
 import type { FindingResponse } from "@/lib/api";
 import type { SortDirection } from "@/lib/use-table-controls";
@@ -137,6 +137,7 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
       setPlanError(result.message ?? "Remediation planı oluşturulamadı.");
       return;
     }
+    markStepDone(scanId, 5);
     router.push(`/remediation-plans/${result.data.id}`);
   }
 
@@ -158,17 +159,14 @@ export default function FindingListPage({ params }: { params: Promise<{ scanId: 
 
   return (
     <div className="mx-auto max-w-5xl">
-      <BackLink href={`/scans/${scanId}`} label="Scan Sonucuna Dön" />
-      <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Adım 4 · Bulguları incele</p>
-      <h1 className="mb-6 text-2xl font-semibold">Bulgular</h1>
-
-      <WorkflowStepper
+      <WorkflowPageHeader
+        backHref={`/scans/${scanId}`}
+        backLabel="Scan Sonucuna Dön"
+        title="Bulgular"
+        confirmLabel="Bulguları inceledim"
         here={4}
-        next={6}
         projectId={scanQuery.data?.ok ? scanQuery.data.data?.projectId : undefined}
         scanId={scanId}
-        message="Bir bulguya tıklayıp kanıtını okuyun ve durumunu belirleyin. İsterseniz düzeltmek istediklerinizi işaretleyip düzeltme planı başlatın (Adım 5, opsiyonel — aşağıdaki tablodan); işiniz bitince rapor oluşturun."
-        action={{ label: "Rapor oluştur →", href: `/scans/${scanId}/reports` }}
       />
 
       <GuideBanner>

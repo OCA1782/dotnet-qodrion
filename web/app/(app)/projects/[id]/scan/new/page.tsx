@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { FolderSearchIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { WorkflowPageHeader } from "@/components/workflow-page-header";
 import { FolderPicker } from "@/components/folder-picker";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InfoHint } from "@/components/ui/info-hint";
@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getRememberedProjectPath, rememberProjectPath } from "@/lib/project-source";
 import { useGitCredentials } from "@/lib/queries/use-git-credentials";
+import { useProjectScans } from "@/lib/queries/use-project-scans";
 import { useProject } from "@/lib/queries/use-projects";
 import type { ScanMode } from "@/lib/api";
 import { useAvailableAnalyzers, useStartScan } from "@/lib/queries/use-scan";
@@ -27,6 +28,8 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const router = useRouter();
   const gitCredentialsQuery = useGitCredentials();
+  const projectScansQuery = useProjectScans(id);
+  const latestScanId = projectScansQuery.data?.ok ? projectScansQuery.data.data?.[0]?.id : undefined;
   // Proje Git kaynaklıysa Git sekmesi, değilse yerel klasör sekmesi açılır (kullanıcı değiştirebilir).
   const projectQuery = useProject(id);
   const [modeOverride, setModeOverride] = useState<"local" | "git" | null>(null);
@@ -89,8 +92,19 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
   }
 
   return (
-    <div className="mx-auto max-w-lg">
-      <BackLink href={`/projects/${id}`} label="Proje Detayına Dön" />
+    <div className="mx-auto max-w-4xl">
+      <WorkflowPageHeader
+        backHref={`/projects/${id}`}
+        backLabel="Proje Detayına Dön"
+        title="Yeni Scan"
+        here={2}
+        next={2}
+        nextLabel="Başlatılmayı bekliyor"
+        projectId={id}
+        scanId={latestScanId}
+        message="Taranacak kaynağı seçip taramayı başlatın; tarama bitince sonuç sayfası otomatik açılır."
+      />
+      <div className="mx-auto max-w-2xl">
       <Card>
         <CardHeader>
           <CardTitle>Yeni Scan</CardTitle>
@@ -263,6 +277,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
           </form>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

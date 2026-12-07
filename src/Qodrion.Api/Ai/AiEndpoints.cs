@@ -38,11 +38,11 @@ public static class AiEndpoints
             {
                 return ProviderUnavailableResult();
             }
-            var (responseText, status, redactionApplied) = ValidateAndRedactResponse(
+            var (responseText, status, redactionApplied, reviewReason) = ValidateAndRedactResponseDetailed(
                 completion.Text, contextResult.Context, contextResult.RedactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, tenantId, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
+                db, tenantId, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken, reviewReason);
 
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString(), promptRun.Model, promptRun.Model == StubAiProvider.ModelName));
         }).RequireAuthorization();
@@ -69,11 +69,11 @@ public static class AiEndpoints
             {
                 return ProviderUnavailableResult();
             }
-            var (responseText, status, redactionApplied) = ValidateAndRedactResponse(
+            var (responseText, status, redactionApplied, reviewReason) = ValidateAndRedactResponseDetailed(
                 completion.Text, contextResult.Context, contextResult.RedactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, tenantId, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken);
+                db, tenantId, [request.FindingId], template, completion, responseText, redactionApplied, status, cancellationToken, reviewReason);
 
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString(), promptRun.Model, promptRun.Model == StubAiProvider.ModelName));
         }).RequireAuthorization(Policies.AdminOrReviewer);
@@ -118,11 +118,11 @@ public static class AiEndpoints
             {
                 return ProviderUnavailableResult();
             }
-            var (responseText, status, finalRedactionApplied) = ValidateAndRedactResponse(
+            var (responseText, status, finalRedactionApplied, reviewReason) = ValidateAndRedactResponseDetailed(
                 completion.Text, contexts, redactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, tenantId, findingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
+                db, tenantId, findingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken, reviewReason);
 
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString(), promptRun.Model, promptRun.Model == StubAiProvider.ModelName));
         }).RequireAuthorization(Policies.AdminOrReviewer);
@@ -180,11 +180,11 @@ public static class AiEndpoints
             {
                 return ProviderUnavailableResult();
             }
-            var (responseText, status, finalRedactionApplied) = ValidateAndRedactResponse(
+            var (responseText, status, finalRedactionApplied, reviewReason) = ValidateAndRedactResponseDetailed(
                 completion.Text, contexts, redactionApplied);
 
             var promptRun = await PersistPromptRunAsync(
-                db, tenantId, legacyFindingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken);
+                db, tenantId, legacyFindingIds, template, completion, responseText, finalRedactionApplied, status, cancellationToken, reviewReason);
 
             return Results.Ok(new AiCompletionResponse(promptRun.Id, responseText, promptRun.Status.ToString(), promptRun.Model, promptRun.Model == StubAiProvider.ModelName));
         }).RequireAuthorization(Policies.AdminOrReviewer);
@@ -199,6 +199,7 @@ public static class AiEndpoints
             ClaimsPrincipal principal,
             string? templateId,
             string? status,
+            bool includeArchived = false,
             int skip = 0,
             int take = 50) =>
         {
@@ -223,13 +224,15 @@ public static class AiEndpoints
                 query = query.Where(p => p.Status == statusValue);
             }
 
-            var promptRuns = await query
-                .OrderByDescending(p => p.CreatedAtUtc)
+            var promptRuns = await query.OrderByDescending(p => p.CreatedAtUtc).ToListAsync();
+            var responses = await ToResponsesAsync(db, promptRuns);
+
+            // Arşivlenen projenin AI kayıtları varsayılan olarak gizlenir (proje geri aktif edilince yeniden görünür).
+            return Results.Ok(responses
+                .Where(r => includeArchived || r.ProjectArchived != true)
                 .Skip(Math.Max(skip, 0))
                 .Take(Math.Clamp(take, 1, 200))
-                .ToListAsync();
-
-            return Results.Ok(promptRuns.Select(ToResponse).ToList());
+                .ToList());
         }).RequireAuthorization(Policies.AdminOrApprover);
 
         // QODR-0155 — `FindAsync(id)` tenant'a bakmıyordu; liste endpoint'i
@@ -244,7 +247,41 @@ public static class AiEndpoints
             }
 
             var promptRun = await db.PromptRuns.FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenantId);
-            return promptRun is null ? Results.NotFound() : Results.Ok(ToResponse(promptRun));
+            return promptRun is null ? Results.NotFound() : Results.Ok((await ToResponsesAsync(db, [promptRun]))[0]);
+        }).RequireAuthorization(Policies.AdminOrApprover);
+
+        // Detay ekranı: kaydın süreci için gereken her şey (ilgili bulgular, kaynak proje/tarama, incelemeyi kapatan kişi).
+        app.MapGet("/api/ai/prompt-runs/{id:guid}/detail", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
+        {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var promptRun = await db.PromptRuns.FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenantId);
+            if (promptRun is null)
+            {
+                return Results.NotFound();
+            }
+
+            var findingIds = ParseFindingIds(promptRun.FindingIdsJson);
+            var shownIds = findingIds.Take(50).ToList();
+            var findings = (await db.Findings
+                .Where(f => shownIds.Contains(f.Id))
+                .Select(f => new { f.Id, f.RuleId, f.Title, f.Severity, f.Category, f.FilePath, f.LineStart })
+                .ToListAsync())
+                .OrderByDescending(f => f.Severity)
+                .Select(f => new PromptRunFindingItem(f.Id, f.RuleId, f.Title, f.Severity.ToString(), f.Category.ToString(), f.FilePath, f.LineStart))
+                .ToList();
+
+            string? reviewedByName = null;
+            if (promptRun.ReviewedByUserId is { } reviewerId)
+            {
+                reviewedByName = await db.Users.Where(u => u.Id == reviewerId).Select(u => u.DisplayName).FirstOrDefaultAsync();
+            }
+
+            return Results.Ok(new PromptRunDetailResponse(
+                (await ToResponsesAsync(db, [promptRun]))[0], findingIds.Count, findings, reviewedByName));
         }).RequireAuthorization(Policies.AdminOrApprover);
 
         app.MapPost("/api/ai/prompt-runs/{id:guid}/mark-review", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
@@ -261,12 +298,13 @@ public static class AiEndpoints
             }
 
             promptRun.Status = PromptRunStatus.NeedsReview;
+            promptRun.ReviewReason = "Bir yönetici bu kaydı manuel olarak incelemeye aldı.";
             promptRun.ReviewedByUserId = null;
             promptRun.ReviewedAtUtc = null;
             promptRun.ReviewNote = null;
             await db.SaveChangesAsync();
 
-            return Results.Ok(ToResponse(promptRun));
+            return Results.Ok((await ToResponsesAsync(db, [promptRun]))[0]);
         }).RequireAuthorization(Policies.AdminOrApprover);
 
         // QODR-0148 — NeedsReview tek yönlü bir bayraktı, kapatacak hiçbir
@@ -299,13 +337,68 @@ public static class AiEndpoints
             promptRun.ReviewNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
             await db.SaveChangesAsync();
 
-            return Results.Ok(ToResponse(promptRun));
+            return Results.Ok((await ToResponsesAsync(db, [promptRun]))[0]);
         }).RequireAuthorization(Policies.AdminOrApprover);
+
+        // Bir AI denetim kaydını siler (Admin). Kayıtlar zaten 90 gün sonra saklama işiyle silinir; bu uç, listeyi elle temizlemek içindir.
+        app.MapDelete("/api/ai/prompt-runs/{id:guid}", async (Guid id, QodrionDbContext db, ClaimsPrincipal principal) =>
+        {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var promptRun = await db.PromptRuns.FirstOrDefaultAsync(p => p.Id == id && p.TenantId == tenantId);
+            if (promptRun is null)
+            {
+                return Results.NotFound();
+            }
+
+            db.PromptRuns.Remove(promptRun);
+            await db.SaveChangesAsync();
+            return Results.NoContent();
+        }).RequireAuthorization(Policies.AdminOnly);
     }
 
-    private static PromptRunResponse ToResponse(PromptRun p) => new(
-        p.Id, p.TemplateId, p.TemplateVersion, p.Model, p.TokenCount, p.ContextHash, p.ResponseHash,
-        p.RedactionApplied, p.Status.ToString(), p.CreatedAtUtc, p.ReviewedByUserId, p.ReviewedAtUtc, p.ReviewNote);
+    /// <summary>
+    /// Kaydın hangi proje/taramaya ait olduğunu, ilk bulgusu üzerinden çözer (PromptRun'da proje bağı saklanmaz).
+    /// Proje silindiğinde ilgili kayıtlar da silinir; bu yüzden burada çözülemeyen kayıt yalnızca eski/yetim veridir.
+    /// </summary>
+    private static async Task<List<PromptRunResponse>> ToResponsesAsync(QodrionDbContext db, IReadOnlyList<PromptRun> runs)
+    {
+        var firstFindingIds = runs.Select(FirstFindingId).Where(id => id != Guid.Empty).Distinct().ToList();
+        var contexts = firstFindingIds.Count == 0
+            ? new Dictionary<Guid, (Guid ScanRunId, Guid ProjectId, string ProjectName, bool Archived)>()
+            : (await db.Findings
+                .Where(f => firstFindingIds.Contains(f.Id))
+                .Select(f => new { f.Id, f.ScanRunId, f.ScanRun!.ProjectId, ProjectName = f.ScanRun.Project!.Name, Archived = f.ScanRun.Project.Status == ProjectStatus.Archived })
+                .ToListAsync())
+                .ToDictionary(x => x.Id, x => (x.ScanRunId, x.ProjectId, x.ProjectName, x.Archived));
+
+        return runs.Select(p =>
+        {
+            var found = contexts.TryGetValue(FirstFindingId(p), out var c);
+            return new PromptRunResponse(
+                p.Id, p.TemplateId, p.TemplateVersion, p.Model, p.TokenCount, p.ContextHash, p.ResponseHash,
+                p.RedactionApplied, p.Status.ToString(), p.CreatedAtUtc, p.ReviewedByUserId, p.ReviewedAtUtc, p.ReviewNote,
+                p.ReviewReason, found ? c.ProjectId : null, found ? c.ProjectName : null, found ? c.ScanRunId : null, found ? c.Archived : null);
+        }).ToList();
+    }
+
+    internal static Guid FirstFindingId(PromptRun p) =>
+        ParseFindingIds(p.FindingIdsJson).FirstOrDefault();
+
+    internal static List<Guid> ParseFindingIds(string json)
+    {
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<Guid>>(json) ?? [];
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
 
     private static IResult ProviderUnavailableResult() => Results.Problem(
         title: "AI sağlayıcısına şu anda ulaşılamıyor.",

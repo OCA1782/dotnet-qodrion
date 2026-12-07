@@ -26,3 +26,13 @@ export function rememberProjectPath(projectId: string, path: string): void {
     // depolama dolu/engelli: hatırlama isteğe bağlıdır
   }
 }
+
+/** Proje silinince hatırlanan yolu da unutur. */
+export function forgetProjectPath(projectId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(KEY_PREFIX + projectId);
+  } catch {
+    // erişilemiyorsa yapılacak bir şey yok
+  }
+}

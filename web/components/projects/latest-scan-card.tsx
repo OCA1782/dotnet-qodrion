@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { ScanRunResponse } from "@/lib/api";
 import { useScanFindings, useScanFindingsHeatmap } from "@/lib/queries/use-findings";
 import { useScanRiskScore } from "@/lib/queries/use-project-scans";
+import { SEVERITY_CHIP_CLASS } from "@/lib/severity-style";
 
 const SEVERITY_ORDER = ["Critical", "High", "Medium", "Low", "Info"];
 const SEVERITY_LABEL: Record<string, string> = {
@@ -20,13 +21,7 @@ const SEVERITY_LABEL: Record<string, string> = {
   Low: "Düşük",
   Info: "Bilgi",
 };
-const SEVERITY_CLASS: Record<string, string> = {
-  Critical: "border-destructive/40 bg-destructive/10 text-destructive",
-  High: "border-orange-500/40 bg-orange-500/10 text-orange-700 dark:text-orange-400",
-  Medium: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  Low: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400",
-  Info: "border-border bg-muted text-muted-foreground",
-};
+const SEVERITY_CLASS = SEVERITY_CHIP_CLASS;
 const TERMINAL = new Set(["Completed", "PartialCompleted", "Failed", "Cancelled"]);
 
 const GATE_GUIDANCE: Record<string, string> = {

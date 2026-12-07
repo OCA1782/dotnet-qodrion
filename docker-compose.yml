@@ -48,6 +48,10 @@ services:
       RabbitMq__Username: ${RABBITMQ_DEFAULT_USER:-qodrion}
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS:-changeme}
       Jwt__Issuer: ${JWT_ISSUER:-qodrion}
+      # Rapor ve düzeltme (patch diff) dosyaları kalıcı birimde tutulur; aksi halde konteyner yeniden oluşturulunca
+      # veritabanında "Completed" görünen raporların dosyası kaybolur ("Report is not ready for download").
+      Reports__StorageRoot: /var/lib/qodrion/data/reports
+      Remediation__StorageRoot: /var/lib/qodrion/data/remediation
       Jwt__Secret: ${JWT_SECRET:?JWT_SECRET must be set in .env}
       Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-60}
       # QODR-0154 — kullanıcı, formlara ham Windows yolunu (ör.
@@ -80,6 +84,7 @@ services:
       start_period: 30s
     volumes:
       - qodrion_api_dp_keys:/var/lib/qodrion/dp-keys
+      - qodrion_api_data:/var/lib/qodrion/data
       # QODR-0151 — kullanıcı bilgisayarındaki herhangi bir projeyi
       # tarayabilmek için: path, Api'nin "path var mı?" kontrolünü
       # (ScanEndpoints.cs/ProjectEndpoints.cs) geçebilsin diye salt-okunur
@@ -151,3 +156,4 @@ volumes:
   qodrion_postgres_data:
   qodrion_rabbitmq_data:
   qodrion_api_dp_keys:
+  qodrion_api_data:

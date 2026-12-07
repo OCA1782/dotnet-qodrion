@@ -16,14 +16,18 @@ const FORMAT_OPTIONS = [
 export function GenerateReportControl({ scanId }: { scanId: string }) {
   const [format, setFormat] = useState("Markdown");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const createReport = useCreateReport(scanId);
 
   async function handleGenerate() {
     setError(null);
+    setNotice(null);
     const result = await createReport.mutateAsync(format);
     if (!result.ok) {
       setError(result.message ?? "Rapor oluşturulamadı.");
+      return;
     }
+    setNotice(`${FORMAT_OPTIONS.find((o) => o.value === format)?.label ?? format} rapor talebi alındı; aşağıdaki listede hazırlanıyor. İsterseniz başka bir talep daha verebilirsiniz.`);
   }
 
   return (
@@ -45,6 +49,11 @@ export function GenerateReportControl({ scanId }: { scanId: string }) {
           {createReport.isPending ? "Oluşturuluyor..." : "Rapor Oluştur"}
         </Button>
       </div>
+      {notice && (
+        <p role="status" className="text-xs text-success">
+          ✓ {notice}
+        </p>
+      )}
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>

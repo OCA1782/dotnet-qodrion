@@ -326,6 +326,62 @@ public class ReportEndpointsTests
     }
 
     [Fact]
+    public async Task Delete_RemovesReportAndFile_ButNotWhileInProgress()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var scanRunId = await SeedScanRunAsync(factory, tenantId);
+        var file = Path.GetTempFileName();
+
+        Guid doneId, queuedId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            var done = new Report { Id = Guid.NewGuid(), ScanRunId = scanRunId, Format = ReportFormat.Markdown, Status = ReportStatus.Completed, FilePath = file };
+            var queued = new Report { Id = Guid.NewGuid(), ScanRunId = scanRunId, Format = ReportFormat.Markdown, Status = ReportStatus.Generating };
+            db.Reports.AddRange(done, queued);
+            await db.SaveChangesAsync();
+            doneId = done.Id;
+            queuedId = queued.Id;
+        }
+
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/reports/{queuedId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/reports/{doneId}")).StatusCode);
+        Assert.False(File.Exists(file));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/reports/{doneId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/reports/{doneId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Download_CompletedButFileMissing_ExplainsAndConflicts()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var scanRunId = await SeedScanRunAsync(factory, tenantId);
+        Guid reportId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+            var report = new Report
+            {
+                Id = Guid.NewGuid(), ScanRunId = scanRunId, Format = ReportFormat.Markdown,
+                Status = ReportStatus.Completed, FilePath = Path.Combine(Path.GetTempPath(), $"yok-{Guid.NewGuid()}.md"),
+            };
+            db.Reports.Add(report);
+            await db.SaveChangesAsync();
+            reportId = report.Id;
+        }
+
+        var response = await client.GetAsync($"/api/reports/{reportId}/download");
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("bulunamadı", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task GetReport_ForUnknownId_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();

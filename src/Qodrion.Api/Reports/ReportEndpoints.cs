@@ -99,6 +99,11 @@ public static class ReportEndpoints
                 return Results.NotFound();
             }
 
+            if (report.Status == ReportStatus.Completed && (report.FilePath is null || !File.Exists(report.FilePath)))
+            {
+                return Results.Conflict(new { message = "Rapor dosyası sunucuda bulunamadı (sunucu yeniden kurulurken silinmiş olabilir). Bu raporu silip yeniden oluşturun." });
+            }
+
             if (report.Status != ReportStatus.Completed || report.FilePath is null || !File.Exists(report.FilePath))
             {
                 return Results.Conflict(new { message = $"Report is not ready for download (status: {report.Status})." });
@@ -115,6 +120,37 @@ public static class ReportEndpoints
             var bytes = await File.ReadAllBytesAsync(report.FilePath);
             return Results.File(bytes, contentType, Path.GetFileName(report.FilePath));
         }).RequireAuthorization();
+
+        // Rapor kaydını ve diskteki dosyasını siler. Üretimi süren (Queued/Generating) rapor silinemez: arka plan işçisi kaydı kullanıyor.
+        app.MapDelete("/api/reports/{reportId:guid}", async (Guid reportId, QodrionDbContext db, ClaimsPrincipal principal) =>
+        {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var report = await db.Reports.FindAsync(reportId);
+            if (report is null || await TenantOwnership.ReportTenantIdAsync(db, reportId) != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            if (report.Status is ReportStatus.Queued or ReportStatus.Generating)
+            {
+                return Results.Conflict(new { message = "Üretimi süren rapor silinemez; tamamlanmasını veya başarısız olmasını bekleyin." });
+            }
+
+            var filePath = report.FilePath;
+            db.Reports.Remove(report);
+            await db.SaveChangesAsync();
+
+            if (!string.IsNullOrWhiteSpace(filePath))
+            {
+                try { File.Delete(filePath); } catch (Exception) { /* dosya zaten yok/erişilemiyor: kayıt silindi */ }
+            }
+
+            return Results.NoContent();
+        }).RequireAuthorization(Policies.AdminOrReviewer);
 
         // QODR-0097 — daha önce tenant kontrolü yoktu.
         app.MapPost("/api/reports/{reportId:guid}/retry", async (

@@ -1,10 +1,11 @@
 import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import ProjectListPage from "@/app/(app)/page";
 import { setToken } from "@/lib/auth";
 import { project, scan } from "../helpers/fixtures";
-import { installApi, renderWithClient } from "../helpers/harness";
+import { installApi, renderWithClient, waitForCalls } from "../helpers/harness";
 
 function setup(scansByProject: Record<string, unknown[]>, role = "Admin", projects = [project({ id: "p1", name: "Yeni Proje" })]) {
   setToken("jwt");
@@ -55,5 +56,36 @@ describe("QODR-0183: proje listesi — sıradaki adım yönlendirmesi", () => {
 
     expect(await screen.findByText("Taranmamış proje yok")).toBeInTheDocument();
     expect(screen.queryByText(/Sıradaki adım: "Yeni Proje"/)).not.toBeInTheDocument();
+  });
+});
+
+describe("proje listesi — silme", () => {
+  it("Admin 'Sil' → onay penceresi → DELETE isteği gider", async () => {
+    const stub = setup({ p1: [] });
+    renderWithClient(<ProjectListPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Sil" }));
+    expect(await screen.findByText("Projeyi sil")).toBeInTheDocument();
+    expect(stub.callsTo("DELETE", "/api/projects/p1")).toHaveLength(0); // onay verilmeden silinmez
+
+    await userEvent.click(screen.getByRole("button", { name: "Evet, kalıcı olarak sil" }));
+    await waitForCalls(stub, "DELETE", "/api/projects/p1");
+  });
+
+  it("'Vazgeç' silmez", async () => {
+    const stub = setup({ p1: [] });
+    renderWithClient(<ProjectListPage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Sil" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Vazgeç" }));
+    expect(stub.callsTo("DELETE", "/api/projects/p1")).toHaveLength(0);
+  });
+
+  it("Admin olmayan (Reviewer) 'Sil'i görmez", async () => {
+    setup({ p1: [] }, "Reviewer");
+    renderWithClient(<ProjectListPage />);
+
+    expect(await screen.findByRole("link", { name: "Detay" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sil" })).not.toBeInTheDocument();
   });
 });

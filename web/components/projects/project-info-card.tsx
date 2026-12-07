@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ProjectResponse } from "@/lib/api";
+import { CriticalityBadge } from "@/components/findings/severity-badge";
 
 const TECH_FLAG_LABELS: Record<string, string> = {
   HasSolutionFile: "Solution dosyası (.sln)",
@@ -59,7 +60,9 @@ export function ProjectInfoCard({ project }: { project: ProjectResponse }) {
             {project.isGitSourced ? `Git deposu${project.gitProvider ? ` (${project.gitProvider})` : ""}` : "Yerel klasör"}
           </Row>
           <Row label="Domain">{project.domain}</Row>
-          <Row label="Kritiklik">{project.criticality}</Row>
+          <Row label="Kritiklik">
+            <CriticalityBadge criticality={project.criticality} />
+          </Row>
           <Row label="Durum">
             <Badge variant={project.status === "Archived" ? "secondary" : "outline"}>
               {project.status === "Archived" ? "Arşivlenmiş" : "Aktif"}

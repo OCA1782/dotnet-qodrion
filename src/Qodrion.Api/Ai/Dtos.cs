@@ -28,7 +28,21 @@ public record PromptRunResponse(
     DateTime CreatedAtUtc,
     Guid? ReviewedByUserId,
     DateTime? ReviewedAtUtc,
-    string? ReviewNote);
+    string? ReviewNote,
+    string? ReviewReason = null,
+    Guid? ProjectId = null,
+    string? ProjectName = null,
+    Guid? ScanRunId = null,
+    bool? ProjectArchived = null);
+
+/// <summary>AI kaydının detay ekranı: kayıt + ilgili bulgular + incelemeyi kapatan kişinin adı.</summary>
+public record PromptRunDetailResponse(
+    PromptRunResponse Run,
+    int FindingCount,
+    IReadOnlyList<PromptRunFindingItem> Findings,
+    string? ReviewedByName);
+
+public record PromptRunFindingItem(Guid Id, string RuleId, string Title, string Severity, string Category, string FilePath, int? LineStart);
 
 public record ResolvePromptRunReviewRequest([property: StringLength(2000)] string? Note);
 

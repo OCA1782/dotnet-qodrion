@@ -1,9 +1,10 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { CircleCheck, Clock3, GitCommitHorizontal, XCircle } from "lucide-react";
 
+import { recordRemediationPlanStatus } from "@/lib/workflow-progress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { BackLink } from "@/components/ui/back-link";
@@ -57,6 +58,13 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
   const plan = planQuery.data?.ok ? planQuery.data.data : null;
   const findingIds = plan?.findingIds ?? [];
   const findingsQuery = usePlanFindings(findingIds);
+
+  // İş akışı şeridi (Adım 5): plan onaylandıysa yapıldı, reddedildiyse gri "reddedildi" gösterilir.
+  const planScanId = findingsQuery.data?.find((result) => result.ok)?.data?.scanRunId;
+  const planStatus = plan?.status;
+  useEffect(() => {
+    if (planScanId && planStatus) recordRemediationPlanStatus(planScanId, planStatus);
+  }, [planScanId, planStatus]);
 
   async function handleApprove() {
     setActionError(null);

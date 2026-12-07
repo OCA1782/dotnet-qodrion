@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { createReport, listScanReports, retryReport } from "@/lib/api";
+import { createReport, deleteReport, listScanReports, retryReport } from "@/lib/api";
+import { markStepDone } from "@/lib/workflow-progress";
 
 const IN_PROGRESS_STATUSES = new Set(["Queued", "Generating"]);
 
@@ -28,7 +29,9 @@ export function useCreateReport(scanId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (format: string) => createReport(scanId, format),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      // İş akışı şeridinde Adım 6 yalnızca BU kullanıcı rapor üretince "yapıldı" olur (eski raporlar saymaz).
+      if (result.ok) markStepDone(scanId, 6);
       queryClient.invalidateQueries({ queryKey: ["scan-reports", scanId] });
     },
   });
@@ -41,5 +44,13 @@ export function useRetryReport(scanId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["scan-reports", scanId] });
     },
+  });
+}
+
+export function useDeleteReport(scanId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reportId: string) => deleteReport(reportId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["scan-reports", scanId] }),
   });
 }

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { use } from "react";
-import { ScanLine } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -11,11 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GateBadge } from "@/components/scans/gate-badge";
-import { GenerateReportControl } from "@/components/reports/generate-report-control";
+import { ScanReportsPanel } from "@/components/reports/scan-reports-panel";
 import { ModernizationRoadmapControl } from "@/components/scans/modernization-roadmap-control";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
-import { WorkflowStepper } from "@/components/workflow-stepper";
+import { WorkflowPageHeader } from "@/components/workflow-page-header";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useScanFindings } from "@/lib/queries/use-findings";
@@ -35,6 +34,27 @@ function parseFailureReason(scoreSummaryJson: string | null): string | null {
   }
 }
 
+function scanWorkflowProps(status: string, projectId: string, scanId: string, canManage: boolean) {
+  const base = { here: 3 as const, projectId, scanId };
+  if (IN_PROGRESS_STATUSES.has(status)) {
+    return {
+      ...base,
+      next: 3 as const,
+      nextLabel: "Devam ediyor",
+      message: "Tarama çalışıyor; sonuç hazır olunca bu sayfa kendiliğinden güncellenir.",
+    };
+  }
+  if (status === "Failed" || status === "Cancelled") {
+    return {
+      ...base,
+      next: 2 as const,
+      message: `Tarama ${status === "Failed" ? "başarısız oldu" : "iptal edildi"}; yeniden deneyin.`,
+      action: canManage ? { label: "Yeniden Dene →", href: `/projects/${projectId}/scan/new` } : undefined,
+    };
+  }
+  return base; // sıradaki adım ve yönlendirme, yapılanlara göre şerit tarafından hesaplanır
+}
+
 export default function ScanDetailPage({ params }: { params: Promise<{ scanId: string }> }) {
   const { scanId } = use(params);
   const scanQuery = useScan(scanId);
@@ -44,7 +64,7 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
 
   if (scanQuery.isLoading) {
     return (
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto max-w-4xl">
         <Skeleton className="h-8 w-64" />
       </div>
     );
@@ -52,7 +72,7 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
 
   if (!scanQuery.data?.ok || !scanQuery.data.data) {
     return (
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto max-w-4xl">
         <BackLink label="Geri Dön" />
         <Alert variant="destructive">
           <AlertDescription>{scanQuery.data?.message ?? "Scan bulunamadı."}</AlertDescription>
@@ -64,51 +84,15 @@ export default function ScanDetailPage({ params }: { params: Promise<{ scanId: s
   const scan = scanQuery.data.data;
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <BackLink href={`/projects/${scan.projectId}`} label="Projeye Dön" />
-      <div className="mb-8 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary/25 to-primary/5 text-primary shadow-sm">
-            <ScanLine className="size-5" />
-          </div>
-          <div>
-            <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Adım 3 · Risk skorunu oku</p>
-            <h1 className="text-2xl font-semibold tracking-tight">Scan Sonucu</h1>
-          </div>
-        </div>
-        <Badge variant={scan.status === "Failed" ? "destructive" : "secondary"}>{scan.status}</Badge>
-      </div>
-
-      {IN_PROGRESS_STATUSES.has(scan.status) && (
-        <WorkflowStepper
-          here={3}
-          next={3}
-          nextLabel="Devam ediyor"
-          projectId={scan.projectId}
-          scanId={scanId}
-          message="Tarama çalışıyor; sonuç hazır olunca bu sayfa kendiliğinden güncellenir."
-        />
-      )}
-      {(scan.status === "Failed" || scan.status === "Cancelled") && (
-        <WorkflowStepper
-          here={3}
-          next={2}
-          projectId={scan.projectId}
-          scanId={scanId}
-          message={`Tarama ${scan.status === "Failed" ? "başarısız oldu" : "iptal edildi"}; yeniden deneyin.`}
-          action={canManage ? { label: "Yeniden Dene →", href: `/projects/${scan.projectId}/scan/new` } : undefined}
-        />
-      )}
-      {SCORED_STATUSES.has(scan.status) && (
-        <WorkflowStepper
-          here={3}
-          next={4}
-          projectId={scan.projectId}
-          scanId={scanId}
-          message="Aşağıdaki risk skoruna ve Gate sonucuna bakın; sonra bu skoru oluşturan bulguları inceleyin."
-          action={{ label: "Bulguları incele →", href: `/scans/${scanId}/findings` }}
-        />
-      )}
+    <div className="mx-auto max-w-4xl">
+      <WorkflowPageHeader
+        backHref={`/projects/${scan.projectId}`}
+        backLabel="Projeye Dön"
+        title="Scan Sonucu"
+        confirmLabel={SCORED_STATUSES.has(scan.status) ? "Risk skorunu okudum" : undefined}
+        actions={<Badge variant={scan.status === "Failed" ? "destructive" : "secondary"}>{scan.status}</Badge>}
+        {...scanWorkflowProps(scan.status, scan.projectId, scanId, canManage)}
+      />
 
       <GuideBanner>
         <p>
@@ -216,7 +200,7 @@ function ReportSection({ scanId }: { scanId: string }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {canManage && <GenerateReportControl scanId={scanId} />}
+        <ScanReportsPanel scanId={scanId} canManage={canManage} />
         <Button asChild variant="outline" size="sm" className="w-fit">
           <Link href={`/scans/${scanId}/reports`}>Rapor Merkezi</Link>
         </Button>

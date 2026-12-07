@@ -252,6 +252,74 @@ public static class ProjectEndpoints
 
             return Results.Ok(ToResponse(project));
         }).RequireAuthorization(Policies.AdminOrReviewer);
+
+        // Kalıcı silme: projeyle birlikte taramaları, bulguları, raporları ve düzeltme planları da gider
+        // (veritabanı cascade). Geri alınamadığı için yalnızca Admin; geri alınabilir alternatif "Arşivle"dir.
+        group.MapDelete("/{id:guid}", async (
+            Guid id, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+        {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var project = await db.Projects.FindAsync(id);
+            if (project is null || project.TenantId != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            // Bağımlıları izlemeye al: EF silmeyi sıraya koyar (DB cascade yoksa da tutarlı); derin tablolar DB cascade ile gider.
+            var scans = await db.ScanRuns.Where(s => s.ProjectId == id).ToListAsync();
+            var snapshots = await db.RepositorySnapshots.Where(r => r.ProjectId == id).ToListAsync();
+            var scanCount = scans.Count;
+            var name = project.Name;
+
+            var scanIds = scans.Select(x => x.Id).ToList();
+            var findingIds = (await db.Findings.Where(f => scanIds.Contains(f.ScanRunId)).Select(f => f.Id).ToListAsync()).ToHashSet();
+
+            // Bulgulara dayanan ama proje/tarama FK'si olmayan kayıtlar (AI denetim kayıtları, düzeltme planları) veritabanı
+            // cascade'iyle gitmez; yetim kalmasın diye açıkça silinir. FindingIdsJson'daki herhangi bir bulgu bu projeye aitse kayıt bu projenindir.
+            static bool BelongsTo(string findingIdsJson, HashSet<Guid> ids) =>
+                Ai.AiEndpoints.ParseFindingIds(findingIdsJson).Any(ids.Contains);
+
+            var promptRuns = (await db.PromptRuns.Where(p => p.TenantId == tenantId).ToListAsync())
+                .Where(p => BelongsTo(p.FindingIdsJson, findingIds)).ToList();
+            var plans = (await db.RemediationPlans.Where(p => p.TenantId == tenantId).ToListAsync())
+                .Where(p => BelongsTo(p.FindingIdsJson, findingIds)).ToList();
+            var planIds = plans.Select(p => p.Id).ToList();
+            var patchRuns = await db.PatchRuns.Where(p => planIds.Contains(p.RemediationPlanId)).ToListAsync();
+            var approvals = await db.GovernanceApprovals
+                .Where(a => a.EntityType == GovernanceEntityType.RemediationPlan && planIds.Contains(a.EntityId)).ToListAsync();
+            var reports = await db.Reports.Where(r => scanIds.Contains(r.ScanRunId)).ToListAsync();
+
+            // Diskteki dosyalar (rapor çıktıları, patch diff'leri) veritabanı kaydı silinince kaybolmaz; kayıt silindikten sonra temizlenir.
+            var filesToDelete = reports.Select(r => r.FilePath).Concat(patchRuns.Select(p => p.DiffRef))
+                .Where(f => !string.IsNullOrWhiteSpace(f)).Cast<string>().ToList();
+
+            db.PromptRuns.RemoveRange(promptRuns);
+            db.GovernanceApprovals.RemoveRange(approvals);
+            db.PatchRuns.RemoveRange(patchRuns);
+            db.RemediationPlans.RemoveRange(plans);
+            db.ScanRuns.RemoveRange(scans);
+            db.RepositorySnapshots.RemoveRange(snapshots);
+            db.Projects.Remove(project);
+            await db.SaveChangesAsync();
+
+            foreach (var file in filesToDelete)
+            {
+                try { File.Delete(file); } catch (Exception) { /* dosya zaten yok/erişilemiyor: kayıt silindi, devam */ }
+            }
+
+            await audit.LogAsync(tenantId, "ProjectDeleted", nameof(Project), id.ToString(),
+                principal.GetUserId(), metadata: new
+                {
+                    Name = name, ScanCount = scanCount, ReportCount = reports.Count, RemediationPlanCount = plans.Count,
+                    AiRecordCount = promptRuns.Count,
+                });
+
+            return Results.NoContent();
+        }).RequireAuthorization(Policies.AdminOnly);
     }
 
     private static ProjectResponse ToResponse(Project project) => new(

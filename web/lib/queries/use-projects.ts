@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getProject, listProjects, updateProject, updateProjectStatus } from "@/lib/api";
+import { deleteProject, getProject, listProjects, updateProject, updateProjectStatus } from "@/lib/api";
+import { forgetProjectPath } from "@/lib/project-source";
 
 export function useProjects() {
   return useQuery({
@@ -36,6 +37,20 @@ export function useUpdateProject() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["project"] });
+    },
+  });
+}
+
+export function useDeleteProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteProject(id),
+    onSuccess: (result, id) => {
+      if (!result.ok) return;
+      forgetProjectPath(id);
+      queryClient.removeQueries({ queryKey: ["project", id] });
+      queryClient.removeQueries({ queryKey: ["project-scans", id] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
   });
 }

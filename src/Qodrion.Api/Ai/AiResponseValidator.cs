@@ -55,16 +55,23 @@ public static class AiResponseValidator
     public static PromptRunStatus Validate(string responseText, AiContext context) =>
         Validate(responseText, [context]);
 
-    public static PromptRunStatus Validate(string responseText, IReadOnlyList<AiContext> contexts)
+    public static PromptRunStatus Validate(string responseText, IReadOnlyList<AiContext> contexts) =>
+        ExplainNeedsReview(responseText, contexts) is null ? PromptRunStatus.Ok : PromptRunStatus.NeedsReview;
+
+    /// <summary>
+    /// Yanıt otomatik kontrolden geçemediyse nedenini (kullanıcıya gösterilecek Türkçe, tek cümle) döndürür; geçtiyse null.
+    /// İnceleyen kişinin "neden işaretlendi?" sorusunu yanıtlar.
+    /// </summary>
+    public static string? ExplainNeedsReview(string responseText, IReadOnlyList<AiContext> contexts)
     {
         if (string.IsNullOrWhiteSpace(responseText))
         {
-            return PromptRunStatus.NeedsReview;
+            return "AI yanıtı boş geldi.";
         }
 
         if (responseText.Length > MaxResponseLength)
         {
-            return PromptRunStatus.NeedsReview;
+            return $"AI yanıtı izin verilen uzunluğu aştı ({MaxResponseLength} karakter).";
         }
 
         // QODR-0072 — RuleId tek başına kırılgan bir sinyal: gerçek bir
@@ -79,21 +86,21 @@ public static class AiResponseValidator
             responseText.Contains(c.Severity, StringComparison.OrdinalIgnoreCase));
         if (!staysWithinEvidence)
         {
-            return PromptRunStatus.NeedsReview;
+            return "Yanıt, bulgu kanıtlarından (kural, kategori, önem) hiçbirine değinmiyor; konu dışı olabilir.";
         }
 
         if (HasForbiddenContent(responseText))
         {
-            return PromptRunStatus.NeedsReview;
+            return "Yanıt yasak bir ifade içeriyor (ör. otomatik birleştirme/onay ya da kritik iş alanında otomatik uygulama).";
         }
 
         // QODR-0170 — yapısal doğrulama: uydurma kural/dosya/satır atfı → "needs review".
         if (!AiGroundingValidator.IsGrounded(responseText, contexts))
         {
-            return PromptRunStatus.NeedsReview;
+            return "Yanıt, bulgularda bulunmayan bir kural/dosya/satır atfı içeriyor (kanıt dışı).";
         }
 
-        return PromptRunStatus.Ok;
+        return null;
     }
 
     private static bool HasForbiddenContent(string text)

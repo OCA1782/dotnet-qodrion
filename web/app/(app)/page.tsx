@@ -22,12 +22,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TablePagination } from "@/components/ui/table-pagination";
 import { LastScanCell } from "@/components/projects/last-scan-cell";
 import { clearToken } from "@/lib/auth";
-import { canManageProjects } from "@/lib/roles";
+import { canManageProjects, isAdmin } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
 import { useProjectScanCounts } from "@/lib/queries/use-project-scans";
-import { useProjects, useUpdateProject, useUpdateProjectStatus } from "@/lib/queries/use-projects";
+import { useDeleteProject, useProjects, useUpdateProject, useUpdateProjectStatus } from "@/lib/queries/use-projects";
 import { useTableControls } from "@/lib/use-table-controls";
 import type { ProjectResponse } from "@/lib/api";
+import { CriticalityBadge } from "@/components/findings/severity-badge";
 
 const ALL = "all";
 const CRITICALITY_OPTIONS = ["Low", "Normal", "High", "Critical"];
@@ -275,6 +276,7 @@ export default function ProjectListPage() {
                       key={project.id}
                       project={project}
                       canManage={!!canCreateProject}
+                      canDelete={isAdmin(currentUser.data?.ok ? currentUser.data.data?.role : undefined)}
                       unscanned={scanCounts.get(project.id) === 0}
                     />
                   ))
@@ -300,14 +302,18 @@ export default function ProjectListPage() {
 function ProjectRow({
   project,
   canManage,
+  canDelete,
   unscanned,
 }: {
   project: ProjectResponse;
   canManage: boolean;
+  canDelete: boolean;
   unscanned: boolean;
 }) {
   const updateStatus = useUpdateProjectStatus();
+  const deleteProject = useDeleteProject();
   const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isArchived = project.status === "Archived";
 
@@ -319,6 +325,16 @@ function ProjectRow({
     }
   }
 
+  async function handleDelete() {
+    setError(null);
+    const result = await deleteProject.mutateAsync(project.id);
+    if (!result.ok) {
+      setError(result.message ?? "Proje silinemedi.");
+      return;
+    }
+    setDeleteOpen(false);
+  }
+
   return (
     <TableRow className={isArchived ? "opacity-60" : undefined}>
       <TableCell className="font-medium">
@@ -327,7 +343,9 @@ function ProjectRow({
         </Link>
       </TableCell>
       <TableCell>{project.domain}</TableCell>
-      <TableCell>{project.criticality}</TableCell>
+      <TableCell>
+        <CriticalityBadge criticality={project.criticality} />
+      </TableCell>
       <TableCell>{project.techStackJson ? "Hazır" : "İşleniyor..."}</TableCell>
       <TableCell>
         <LastScanCell projectId={project.id} />
@@ -360,8 +378,39 @@ function ProjectRow({
               </Button>
             </>
           )}
+          {canDelete && (
+            <Button size="sm" variant="destructive" onClick={() => setDeleteOpen(true)}>
+              Sil
+            </Button>
+          )}
         </div>
-        {canManage && error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+        {(canManage || canDelete) && error && !deleteOpen && <p className="mt-1 text-xs text-destructive">{error}</p>}
+        {canDelete && (
+          <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Projeyi sil</DialogTitle>
+              </DialogHeader>
+              <p className="text-sm">
+                <strong>{project.name}</strong> projesi <strong>kalıcı olarak</strong> silinecek: tüm taramaları, bulguları,
+                raporları ve düzeltme planları da gider. Bu işlem geri alınamaz.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Verileri korumak istiyorsanız silmek yerine <em>Arşivle</em>yin; arşivlenen proje sonradan Aktif Et ile geri
+                getirilebilir.
+              </p>
+              {error && <p className="text-sm text-destructive">{error}</p>}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setDeleteOpen(false)} disabled={deleteProject.isPending}>
+                  Vazgeç
+                </Button>
+                <Button variant="destructive" onClick={handleDelete} disabled={deleteProject.isPending}>
+                  {deleteProject.isPending ? "Siliniyor..." : "Evet, kalıcı olarak sil"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
         {canManage && (
           <Dialog open={editOpen} onOpenChange={setEditOpen}>
             <DialogContent>

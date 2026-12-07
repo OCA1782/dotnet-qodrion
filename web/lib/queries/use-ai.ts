@@ -4,6 +4,8 @@ import {
   explainFinding,
   generateModernizationRoadmap,
   generateReportNarrative,
+  deletePromptRun,
+  getPromptRunDetail,
   listPromptRuns,
   flagPromptRunForReview,
   resolvePromptRunReview,
@@ -55,5 +57,21 @@ export function useResolvePromptRunReview() {
   return useMutation({
     mutationFn: ({ id, note }: { id: string; note?: string }) => resolvePromptRunReview(id, note),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["prompt-runs"] }),
+  });
+}
+
+export function useDeletePromptRun() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deletePromptRun(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["prompt-runs"] }),
+  });
+}
+
+export function usePromptRunDetail(id: string | null) {
+  return useQuery({
+    queryKey: ["prompt-runs", "detail", id],
+    queryFn: () => getPromptRunDetail(id!),
+    enabled: id !== null,
   });
 }

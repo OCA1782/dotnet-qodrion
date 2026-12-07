@@ -42,6 +42,11 @@ public static class ScanEndpoints
                 return Results.NotFound();
             }
 
+            if (project.Status == ProjectStatus.Archived)
+            {
+                return Results.BadRequest(new { message = "Arşivlenmiş projede tarama başlatılamaz; önce projeyi Aktif Et." });
+            }
+
             // QODR-0151 — Path/GitUrl birbirini dışlar: tam olarak biri verilmeli.
             var hasPath = !string.IsNullOrWhiteSpace(request.Path);
             var hasGitUrl = !string.IsNullOrWhiteSpace(request.GitUrl);

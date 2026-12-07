@@ -51,14 +51,27 @@ public static class AiCompletionPostProcessor
     public static (string ResponseText, PromptRunStatus Status, bool RedactionApplied) ValidateAndRedactResponse(
         string rawResponseText, IReadOnlyList<AiContext> contexts, bool contextRedactionApplied)
     {
+        var (text, status, redaction, _) = ValidateAndRedactResponseDetailed(rawResponseText, contexts, contextRedactionApplied);
+        return (text, status, redaction);
+    }
+
+    public static (string ResponseText, PromptRunStatus Status, bool RedactionApplied, string? ReviewReason) ValidateAndRedactResponseDetailed(
+        string rawResponseText, AiContext context, bool contextRedactionApplied) =>
+        ValidateAndRedactResponseDetailed(rawResponseText, [context], contextRedactionApplied);
+
+    /// <summary>Üçlü sürümle aynı, ayrıca NeedsReview ise nedenini (<c>ReviewReason</c>) döndürür.</summary>
+    public static (string ResponseText, PromptRunStatus Status, bool RedactionApplied, string? ReviewReason) ValidateAndRedactResponseDetailed(
+        string rawResponseText, IReadOnlyList<AiContext> contexts, bool contextRedactionApplied)
+    {
         var responseRedaction = RedactionMiddleware.Redact(rawResponseText);
-        var status = AiResponseValidator.Validate(responseRedaction.Text, contexts);
+        var reason = AiResponseValidator.ExplainNeedsReview(responseRedaction.Text, contexts);
         if (responseRedaction.RedactionApplied)
         {
-            status = PromptRunStatus.NeedsReview;
+            reason ??= "Yanıtta gizli/hassas veri tespit edilip maskelendi.";
         }
 
-        return (responseRedaction.Text, status, contextRedactionApplied || responseRedaction.RedactionApplied);
+        var status = reason is null ? PromptRunStatus.Ok : PromptRunStatus.NeedsReview;
+        return (responseRedaction.Text, status, contextRedactionApplied || responseRedaction.RedactionApplied, reason);
     }
 
     /// <summary>
@@ -79,7 +92,8 @@ public static class AiCompletionPostProcessor
         string responseText,
         bool redactionApplied,
         PromptRunStatus status,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? reviewReason = null)
     {
         var promptRun = new PromptRun
         {
@@ -94,6 +108,7 @@ public static class AiCompletionPostProcessor
             ResponseHash = ComputeHash(responseText),
             RedactionApplied = redactionApplied,
             Status = status,
+            ReviewReason = reviewReason,
         };
 
         db.PromptRuns.Add(promptRun);

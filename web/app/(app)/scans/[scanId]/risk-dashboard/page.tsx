@@ -3,7 +3,6 @@
 import { use, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,6 +12,7 @@ import { FindingDetailDialog } from "@/components/findings/finding-detail-dialog
 import { SeverityBadge } from "@/components/findings/severity-badge";
 import { GateBadge } from "@/components/scans/gate-badge";
 import { BuildTestSummary, RiskFactorGrid } from "@/components/scans/risk-factor-grid";
+import { WorkflowPageHeader } from "@/components/workflow-page-header";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
 import { isApprover } from "@/lib/roles";
@@ -22,6 +22,7 @@ import { useScan } from "@/lib/queries/use-scan";
 import { useOverrideGateBlock, useScanRiskScore } from "@/lib/queries/use-project-scans";
 import { useScanFindings, useScanFindingsHeatmap } from "@/lib/queries/use-findings";
 import type { FindingsHeatmapCell } from "@/lib/api";
+import { SEVERITY_CELL_CLASS } from "@/lib/severity-style";
 
 const CATEGORIES = [
   "Architecture",
@@ -34,30 +35,7 @@ const CATEGORIES = [
 ];
 const SEVERITIES = ["Critical", "High", "Medium", "Low"] as const;
 
-const SEVERITY_CELL_CLASSNAME: Record<(typeof SEVERITIES)[number], (count: number) => string> = {
-  Critical: (count) =>
-    count === 0
-      ? "bg-muted/30 text-muted-foreground"
-      : count <= 2
-        ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300"
-        : "bg-red-300 text-red-900 dark:bg-red-900 dark:text-red-100",
-  High: (count) =>
-    count === 0
-      ? "bg-muted/30 text-muted-foreground"
-      : count <= 2
-        ? "bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300"
-        : "bg-orange-300 text-orange-900 dark:bg-orange-900 dark:text-orange-100",
-  Medium: (count) =>
-    count === 0
-      ? "bg-muted/30 text-muted-foreground"
-      : count <= 2
-        ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-        : "bg-amber-300 text-amber-900 dark:bg-amber-900 dark:text-amber-100",
-  Low: (count) =>
-    count === 0
-      ? "bg-muted/30 text-muted-foreground"
-      : "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300",
-};
+const SEVERITY_CELL_CLASSNAME = SEVERITY_CELL_CLASS;
 
 function buildHeatmap(cells: FindingsHeatmapCell[]) {
   const grid = new Map<string, Record<string, number>>();
@@ -117,8 +95,16 @@ export default function RiskDashboardPage({ params }: { params: Promise<{ scanId
 
   return (
     <div className="mx-auto max-w-4xl">
-      <BackLink href={`/scans/${scanId}`} label="Scan Sonucuna Dön" />
-      <h1 className="mb-6 text-2xl font-semibold">Risk Dashboard</h1>
+      <WorkflowPageHeader
+        backHref={`/scans/${scanId}`}
+        backLabel="Scan Sonucuna Dön"
+        title="Risk Dashboard"
+        confirmLabel="Risk skorunu okudum"
+        here={3}
+        hereSub="Risk Dashboard"
+        projectId={scan?.projectId}
+        scanId={scanId}
+      />
 
       <GuideBanner>
         <p>

@@ -154,12 +154,12 @@ public static class ReportContentBuilder
             return new ModernizationRoadmapSection(true, null, "GenerationFailed");
         }
 
-        var (responseText, status, finalRedactionApplied) = ValidateAndRedactResponse(
+        var (responseText, status, finalRedactionApplied, reviewReason) = ValidateAndRedactResponseDetailed(
             completion.Text, contexts, redactionApplied);
 
         await PersistPromptRunAsync(
             db, tenantId.Value, legacyFindings.Select(f => f.Id).ToList(), template, completion, responseText,
-            finalRedactionApplied, status, cancellationToken);
+            finalRedactionApplied, status, cancellationToken, reviewReason);
 
         return new ModernizationRoadmapSection(true, responseText, "Generated");
     }
@@ -196,12 +196,12 @@ public static class ReportContentBuilder
             return new NarrativeSection(null, "GenerationFailed");
         }
 
-        var (responseText, status, finalRedactionApplied) = ValidateAndRedactResponse(
+        var (responseText, status, finalRedactionApplied, reviewReason) = ValidateAndRedactResponseDetailed(
             completion.Text, contexts, redactionApplied);
 
         await PersistPromptRunAsync(
             db, tenantId.Value, findings.Select(f => f.Id).ToList(), template, completion, responseText,
-            finalRedactionApplied, status, cancellationToken);
+            finalRedactionApplied, status, cancellationToken, reviewReason);
 
         return new NarrativeSection(responseText, "Generated");
     }

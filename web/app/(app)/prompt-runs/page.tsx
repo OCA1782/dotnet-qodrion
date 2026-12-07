@@ -1,11 +1,13 @@
 "use client";
 
+import { ClipboardCheck, History, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { PromptRunDetailDialog, TEMPLATE_LABELS } from "@/components/ai/prompt-run-detail-dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,8 +17,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { InfoHint } from "@/components/ui/info-hint";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
-import { useFlagPromptRunForReview, usePromptRuns, useResolvePromptRunReview } from "@/lib/queries/use-ai";
-import { isAdminOrApprover } from "@/lib/roles";
+import { usePromptRuns } from "@/lib/queries/use-ai";
+import { isAdmin, isAdminOrApprover } from "@/lib/roles";
 import type { PromptRunResponse } from "@/lib/api";
 import type { SortDirection } from "@/lib/use-table-controls";
 
@@ -58,6 +60,8 @@ export default function PromptRunsPage() {
   const currentUser = useCurrentUser();
   const [status, setStatus] = useState(ALL);
   const [templateId, setTemplateId] = useState("");
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [skip, setSkip] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const [sortKey, setSortKey] = useState<string | undefined>(undefined);
@@ -75,6 +79,7 @@ export default function PromptRunsPage() {
   const promptRunsQuery = usePromptRuns({
     status: status === ALL ? undefined : status,
     templateId: templateId.trim() || undefined,
+    includeArchived,
     skip,
     take: pageSize,
   });
@@ -112,14 +117,28 @@ export default function PromptRunsPage() {
     <div className="mx-auto max-w-6xl">
       <h1 className="mb-6 text-2xl font-semibold">AI Geçmişi</h1>
 
-      <GuideBanner>
-        <p>
-          Geçmiş AI çağrılarının (Modernization Roadmap, AI Narrative gibi) denetim kaydı. Gerçek
-          prompt/response metni bilinçli olarak <strong>hiç saklanmaz</strong> — AI&apos;a yalnızca
-          redakte edilmiş metadata (RuleId/Severity/dosya yolu gibi) gönderilir; burada yalnızca
-          hangi şablon/modelin kullanıldığı ve hash bilgileri görünür.
-        </p>
-      </GuideBanner>
+      <GuideBanner
+        items={[
+          {
+            term: "Bu ekran ne işe yarar?",
+            icon: History,
+            description:
+              "Yapılan her AI çağrısının denetim kaydıdır: ne zaman, hangi projede, hangi şablon ve modelle. Prompt ve yanıt metni saklanmaz.",
+          },
+          {
+            term: "NeedsReview ne demek?",
+            icon: ClipboardCheck,
+            description:
+              "Yanıt otomatik kontrolü geçemedi (nedeni Durum sütununda yazar) ya da elle işaretlendi. Satırdaki “Detay”a girin: süreç, ilgili bulgular ve yapmanız gerekenler orada; kontrol edip “İncelemeyi tamamla” deyin.",
+          },
+          {
+            term: "Kayıtlar ne zaman silinir?",
+            icon: Trash2,
+            description:
+              "90 gün sonra kendiliğinden, proje silinince de projeyle birlikte. Admin, Detay’dan elle de silebilir. Arşivli projelerin kayıtları gizlenir.",
+          },
+        ]}
+      />
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
@@ -162,6 +181,17 @@ export default function PromptRunsPage() {
             }}
           />
         </label>
+        <label className="flex items-center gap-2 pb-2 text-sm">
+          <input
+            type="checkbox"
+            checked={includeArchived}
+            onChange={(e) => {
+              setIncludeArchived(e.target.checked);
+              setSkip(0);
+            }}
+          />
+          Arşivlenmiş projelerin kayıtlarını da göster
+        </label>
       </div>
 
       {promptRunsQuery.isLoading && (
@@ -189,25 +219,13 @@ export default function PromptRunsPage() {
       {!promptRunsQuery.isLoading && promptRunsQuery.data?.ok && promptRuns.length > 0 && (
         <Card>
           <CardContent className="px-0">
-            <Table>
+            <Table className="min-w-0">
               <TableHeader>
                 <TableRow>
                   <SortableTableHead label="Zaman" sortKey="createdAtUtc" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
                   <SortableTableHead label="Template" sortKey="templateId" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
+                  <TableHead>Proje / Tarama</TableHead>
                   <SortableTableHead label="Model" sortKey="model" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
-                  <SortableTableHead label="Tokens" sortKey="tokenCount" activeSortKey={sortKey} sortDirection={sortDirection} onSort={toggleSort} />
-                  <SortableTableHead
-                    label={
-                      <span className="inline-flex items-center gap-1">
-                        Redaction
-                        <InfoHint text="Dış AI sağlayıcısına gönderilmeden önce serbest metin alanlarının (Title/RemediationHint) bir redaction katmanından geçip geçmediğini gösterir — savunma derinliği amacıyla, zaten yalnızca metadata gönderilse bile ikinci bir kontrol katmanıdır." />
-                      </span>
-                    }
-                    sortKey="redactionApplied"
-                    activeSortKey={sortKey}
-                    sortDirection={sortDirection}
-                    onSort={toggleSort}
-                  />
                   <SortableTableHead
                     label={
                       <span className="inline-flex items-center gap-1">
@@ -225,13 +243,19 @@ export default function PromptRunsPage() {
               </TableHeader>
               <TableBody>
                 {promptRuns.map((promptRun) => (
-                  <PromptRunRow key={promptRun.id} promptRun={promptRun} />
+                  <PromptRunRow key={promptRun.id} promptRun={promptRun} onOpen={() => setOpenId(promptRun.id)} />
                 ))}
               </TableBody>
             </Table>
           </CardContent>
         </Card>
       )}
+
+      <PromptRunDetailDialog
+        run={promptRuns.find((r) => r.id === openId) ?? null}
+        canDelete={isAdmin(role)}
+        onClose={() => setOpenId(null)}
+      />
 
       <ServerPageControls
         skip={skip}
@@ -244,94 +268,39 @@ export default function PromptRunsPage() {
   );
 }
 
-function PromptRunRow({ promptRun }: { promptRun: PromptRunResponse }) {
-  // QODR-0091 — `mark-review` status'u NeedsReview'e AYARLAR (Admin/
-  // Approver'ın bir kaydı manuel olarak "gözden geçirilmesi gerekiyor"
-  // diye işaretlemesi için); bu yüzden yalnızca hâlâ `Ok` durumundaki
-  // satırlarda gösterilir.
-  // QODR-0148 — NeedsReview önceden tek yönlü bir bayraktı, kapatacak
-  // hiçbir aksiyon yoktu. `resolve-review` bunu kapatıp Reviewed'e
-  // taşıyan tek aksiyondur (yalnızca NeedsReview'den mümkündür).
-  const flagForReview = useFlagPromptRunForReview();
-  const resolveReview = useResolvePromptRunReview();
-  const [error, setError] = useState<string | null>(null);
-  const [showResolveForm, setShowResolveForm] = useState(false);
-  const [note, setNote] = useState("");
-
-  async function handleFlagForReview() {
-    setError(null);
-    const result = await flagForReview.mutateAsync(promptRun.id);
-    if (!result.ok) {
-      setError(result.message ?? "İşaretlenemedi.");
-    }
-  }
-
-  async function handleResolveReview() {
-    setError(null);
-    const result = await resolveReview.mutateAsync({ id: promptRun.id, note });
-    if (!result.ok) {
-      setError(result.message ?? "İnceleme kapatılamadı.");
-      return;
-    }
-    setShowResolveForm(false);
-    setNote("");
-  }
-
+function PromptRunRow({ promptRun, onOpen }: { promptRun: PromptRunResponse; onOpen: () => void }) {
   return (
-    <TableRow>
-      <TableCell className="text-sm whitespace-nowrap">
-        {new Date(promptRun.createdAtUtc).toLocaleString("tr-TR")}
-      </TableCell>
+    <TableRow className="cursor-pointer" onClick={onOpen}>
+      <TableCell className="text-sm whitespace-nowrap">{new Date(promptRun.createdAtUtc).toLocaleString("tr-TR")}</TableCell>
       <TableCell className="font-medium">
-        {promptRun.templateId} <span className="text-xs text-muted-foreground">(v{promptRun.templateVersion})</span>
+        {TEMPLATE_LABELS[promptRun.templateId] ?? promptRun.templateId}
+        <span className="block text-xs font-normal text-muted-foreground">
+          {promptRun.templateId} · v{promptRun.templateVersion}
+        </span>
+      </TableCell>
+      <TableCell className="text-sm">
+        {!promptRun.projectId ? (
+          <span className="text-xs text-muted-foreground">Proje silinmiş</span>
+        ) : (
+          <span className="font-medium">
+            {promptRun.projectName}
+            {promptRun.projectArchived && <Badge variant="secondary" className="ml-1.5">Arşivli</Badge>}
+          </span>
+        )}
       </TableCell>
       <TableCell className="text-xs">{promptRun.model}</TableCell>
-      <TableCell className="text-xs text-muted-foreground">{promptRun.tokenCount}</TableCell>
-      <TableCell>
-        <Badge variant={promptRun.redactionApplied ? "secondary" : "outline"}>
-          {promptRun.redactionApplied ? "Evet" : "Hayır"}
-        </Badge>
-      </TableCell>
       <TableCell>
         <Badge variant={STATUS_BADGE_VARIANT[promptRun.status] ?? "outline"}>{promptRun.status}</Badge>
-        {promptRun.status === "Reviewed" && promptRun.reviewedAtUtc && (
-          <p
-            className="mt-1 max-w-48 truncate text-xs text-muted-foreground"
-            title={promptRun.reviewNote ?? undefined}
-          >
-            İncelendi: {new Date(promptRun.reviewedAtUtc).toLocaleString("tr-TR")}
-            {promptRun.reviewNote ? ` — ${promptRun.reviewNote}` : ""}
+        {promptRun.status === "NeedsReview" && (
+          <p className="mt-1 max-w-64 text-xs text-muted-foreground">
+            {promptRun.reviewReason ?? "Neden kaydedilmemiş (eski kayıt)."}
           </p>
         )}
-        {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
       </TableCell>
       <TableCell className="text-right">
-        {promptRun.status === "Ok" && (
-          <Button size="sm" variant="outline" onClick={handleFlagForReview} disabled={flagForReview.isPending}>
-            İncelemeye Al
-          </Button>
-        )}
-        {promptRun.status === "NeedsReview" && !showResolveForm && (
-          <Button size="sm" variant="outline" onClick={() => setShowResolveForm(true)}>
-            İncelemeyi Tamamla
-          </Button>
-        )}
-        {promptRun.status === "NeedsReview" && showResolveForm && (
-          <div className="flex items-center justify-end gap-1.5">
-            <Input
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Not (opsiyonel)"
-              className="h-8 w-40 text-xs"
-            />
-            <Button size="sm" variant="outline" onClick={() => setShowResolveForm(false)}>
-              Vazgeç
-            </Button>
-            <Button size="sm" onClick={handleResolveReview} disabled={resolveReview.isPending}>
-              {resolveReview.isPending ? "Kapatılıyor..." : "Onayla"}
-            </Button>
-          </div>
-        )}
+        <Button size="sm" variant={promptRun.status === "NeedsReview" ? "default" : "outline"} onClick={onOpen}>
+          Detay
+        </Button>
       </TableCell>
     </TableRow>
   );

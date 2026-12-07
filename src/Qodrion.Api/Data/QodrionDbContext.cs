@@ -263,6 +263,7 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options, ICurre
             entity.Property(p => p.ResponseHash).IsRequired().HasMaxLength(128);
             entity.Property(p => p.Status).HasConversion<string>();
             entity.Property(p => p.ReviewNote).HasMaxLength(1000);
+            entity.Property(p => p.ReviewReason).HasMaxLength(500);
             entity
                 .HasOne(p => p.Tenant)
                 .WithMany()

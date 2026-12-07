@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Qodrion.Api.Ai;
 using Qodrion.Api.Audit;
 using Qodrion.Api.Auth;
 using Qodrion.Api.Data;
@@ -312,6 +314,153 @@ public class ProjectEndpointsTests
             var updateResponse = await client.PatchAsJsonAsync($"/api/projects/{otherProject!.Id}",
                 new UpdateProjectRequest("Hijacked Name", "Other", "Low", null));
             Assert.Equal(HttpStatusCode.NotFound, updateResponse.StatusCode);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+    [Fact]
+    public async Task DeleteProject_AdminDeletesWithScans_OthersCannot()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-test-");
+        try
+        {
+            var created = await (await client.PostAsJsonAsync("/api/projects",
+                new CreateProjectRequest("To Delete", tempDir.FullName, "Other", "Low", null)))
+                .Content.ReadFromJsonAsync<ProjectResponse>();
+
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+                db.ScanRuns.Add(new ScanRun { Id = Guid.NewGuid(), ProjectId = created!.Id });
+                await db.SaveChangesAsync();
+            }
+
+            // başka kiracının admini silemez (404, bilgi sızdırmaz)
+            var otherToken = await SeedOtherTenantAdminAndLoginAsync(factory, "other-admin-delete");
+            var otherClient = factory.CreateClient();
+            otherClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", otherToken);
+            Assert.Equal(HttpStatusCode.NotFound, (await otherClient.DeleteAsync($"/api/projects/{created!.Id}")).StatusCode);
+
+            // Viewer silemez
+            await client.PostAsJsonAsync("/api/users", new CreateUserRequest("Viewer Del", "viewerdel", "Str0ngP@ssw0rd!", "Viewer"));
+            var viewerToken = (await (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("viewerdel", "Str0ngP@ssw0rd!")))
+                .Content.ReadFromJsonAsync<LoginResponse>())!.Token;
+            var viewerClient = factory.CreateClient();
+            viewerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", viewerToken);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewerClient.DeleteAsync($"/api/projects/{created.Id}")).StatusCode);
+
+            // Admin siler: 204, proje ve taramaları gider, audit kaydı düşer, ikinci silme 404
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/projects/{created.Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/projects/{created.Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/projects/{created.Id}")).StatusCode);
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+                Assert.False(db.ScanRuns.Any(s => s.ProjectId == created.Id));
+            }
+
+            var logs = await (await client.GetAsync("/api/audit-logs?action=ProjectDeleted"))
+                .Content.ReadFromJsonAsync<List<AuditLogResponse>>();
+            Assert.Single(logs!);
+        }
+        finally
+        {
+            tempDir.Delete();
+        }
+    }
+
+    [Fact]
+    public async Task DeleteProject_RemovesItsAiRecords_AndListShowsSourceOrOrphan()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var tempDir = Directory.CreateTempSubdirectory("qodrion-test-");
+        try
+        {
+            var created = (await (await client.PostAsJsonAsync("/api/projects",
+                new CreateProjectRequest("AI Source", tempDir.FullName, "Other", "Low", null)))
+                .Content.ReadFromJsonAsync<ProjectResponse>())!;
+
+            Guid linkedRunId, orphanRunId, planId;
+            var reportFile = Path.Combine(tempDir.FullName, "report.md");
+            await File.WriteAllTextAsync(reportFile, "x");
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+                var tenantId = db.Projects.IgnoreQueryFilters().Single(p => p.Id == created.Id).TenantId;
+                var scan = new ScanRun { Id = Guid.NewGuid(), ProjectId = created.Id, Status = ScanStatus.Completed };
+                var finding = new Finding
+                {
+                    Id = Guid.NewGuid(), ScanRunId = scan.Id, RuleId = "QD-X", Title = "t",
+                    Category = FindingCategory.Security, Severity = FindingSeverity.High, Confidence = FindingConfidence.High,
+                    FilePath = "a.cs", EvidenceType = "regex-match", AnalyzerName = "a", AnalyzerVersion = "1",
+                };
+                db.ScanRuns.Add(scan);
+                db.Findings.Add(finding);
+                PromptRun Run(Guid findingId, string reason) => new()
+                {
+                    Id = Guid.NewGuid(), TenantId = tenantId, FindingIdsJson = $"[\"{findingId}\"]",
+                    TemplateId = "GenerateReportNarrative", TemplateVersion = "1", Model = "stub",
+                    ContextHash = "c", ResponseHash = "r", Status = PromptRunStatus.NeedsReview, ReviewReason = reason,
+                };
+                var linked = Run(finding.Id, "neden");
+                var orphan = Run(Guid.NewGuid(), "yetim");
+                db.PromptRuns.AddRange(linked, orphan);
+                var plan = new RemediationPlan { Id = Guid.NewGuid(), TenantId = tenantId, FindingIdsJson = $"[\"{finding.Id}\"]" };
+                db.RemediationPlans.Add(plan);
+                db.GovernanceApprovals.Add(new GovernanceApproval
+                {
+                    Id = Guid.NewGuid(), TenantId = tenantId, EntityType = GovernanceEntityType.RemediationPlan, EntityId = plan.Id,
+                });
+                db.Reports.Add(new Report { Id = Guid.NewGuid(), ScanRunId = scan.Id, FilePath = reportFile });
+                planId = plan.Id;
+                await db.SaveChangesAsync();
+                linkedRunId = linked.Id;
+                orphanRunId = orphan.Id;
+            }
+
+            var runs = (await (await client.GetAsync("/api/ai/prompt-runs")).Content.ReadFromJsonAsync<List<PromptRunResponse>>())!;
+            var linkedDto = runs.Single(r => r.Id == linkedRunId);
+            Assert.Equal("AI Source", linkedDto.ProjectName);
+            Assert.Equal("neden", linkedDto.ReviewReason);
+            Assert.Null(runs.Single(r => r.Id == orphanRunId).ProjectId);
+
+            var detail = (await (await client.GetAsync($"/api/ai/prompt-runs/{linkedRunId}/detail")).Content.ReadFromJsonAsync<PromptRunDetailResponse>())!;
+            Assert.Equal(1, detail.FindingCount);
+            Assert.Equal("QD-X", detail.Findings.Single().RuleId);
+            Assert.Equal("AI Source", detail.Run.ProjectName);
+
+            // arşivlenen projenin AI kayıtları varsayılan listeden gizlenir, "includeArchived" ile görünür
+            Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync($"/api/projects/{created.Id}/status", new UpdateProjectStatusRequest("Archived"))).StatusCode);
+            runs = (await (await client.GetAsync("/api/ai/prompt-runs")).Content.ReadFromJsonAsync<List<PromptRunResponse>>())!;
+            Assert.DoesNotContain(runs, r => r.Id == linkedRunId);
+            runs = (await (await client.GetAsync("/api/ai/prompt-runs?includeArchived=true")).Content.ReadFromJsonAsync<List<PromptRunResponse>>())!;
+            Assert.True(runs.Single(r => r.Id == linkedRunId).ProjectArchived);
+            Assert.Equal(HttpStatusCode.OK, (await client.PatchAsJsonAsync($"/api/projects/{created.Id}/status", new UpdateProjectStatusRequest("Active"))).StatusCode);
+
+            // bir AI kaydı tek başına silinebilir (Admin)
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/ai/prompt-runs/{orphanRunId}")).StatusCode);
+
+            // proje silinince AI kaydı, düzeltme planı, onaylar ve rapor dosyası da gider
+            Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/projects/{created.Id}")).StatusCode);
+            runs = (await (await client.GetAsync("/api/ai/prompt-runs?includeArchived=true")).Content.ReadFromJsonAsync<List<PromptRunResponse>>())!;
+            Assert.Empty(runs);
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<QodrionDbContext>();
+                Assert.False(db.RemediationPlans.IgnoreQueryFilters().Any(p => p.Id == planId));
+                Assert.False(db.GovernanceApprovals.IgnoreQueryFilters().Any(a => a.EntityId == planId));
+                Assert.False(db.Reports.IgnoreQueryFilters().Any());
+            }
+            Assert.False(File.Exists(reportFile));
         }
         finally
         {
