@@ -42,15 +42,35 @@ function formatDuration(start: string | null, end: string | null): string | null
   return seconds < 60 ? `${seconds} sn` : `${Math.floor(seconds / 60)} dk ${seconds % 60} sn`;
 }
 
-/** Projenin son taramasının özeti: durum, risk skoru/gate kararı, önem dağılımı, öne çıkan bulgular, sonraki adım. */
-export function LatestScanCard({ scan }: { scan: ScanRunResponse }) {
-  const scored = scan.status === "Completed" || scan.status === "PartialCompleted";
+const SCORED = new Set(["Completed", "PartialCompleted"]);
+
+/**
+ * Listelenen bulguların ORTAK klasör önekini atar (ör. "/host-projects/…/P02_X/appsettings.json:6" →
+ * "appsettings.json:6"); konteyner yolu gürültüsünü azaltır. En az dosya adı kalır; ortak önek yoksa değişmez.
+ */
+export function relativizePaths(paths: string[]): string[] {
+  const split = paths.map((p) => p.replace(/\\/g, "/").split("/"));
+  if (split.length === 0) return paths;
+  let common = 0;
+  const maxCommon = Math.min(...split.map((s) => s.length - 1)); // son parça (dosya adı) hep kalır
+  while (common < maxCommon && split.every((s) => s[common] === split[0][common])) {
+    common++;
+  }
+  return split.map((s) => s.slice(common).join("/"));
+}
+
+/** Projenin son taramasının özeti: durum, risk skoru/gate kararı, önceki taramaya göre değişim, dağılım, öne çıkan bulgular. */
+export function LatestScanCard({ scan, previousScan }: { scan: ScanRunResponse; previousScan?: ScanRunResponse }) {
+  const scored = SCORED.has(scan.status);
   const riskQuery = useScanRiskScore(scan.id, scored);
+  const previousRiskQuery = useScanRiskScore(previousScan?.id, !!previousScan && SCORED.has(previousScan.status));
   const heatmapQuery = useScanFindingsHeatmap(scan.id);
 
   const counts = new Map<string, number>();
+  const categories = new Map<string, number>();
   for (const cell of heatmapQuery.data?.ok ? (heatmapQuery.data.data ?? []) : []) {
     counts.set(cell.severity, (counts.get(cell.severity) ?? 0) + cell.count);
+    categories.set(cell.category, (categories.get(cell.category) ?? 0) + cell.count);
   }
   const total = [...counts.values()].reduce((a, b) => a + b, 0);
   const topSeverity = SEVERITY_ORDER.find((s) => (counts.get(s) ?? 0) > 0);
@@ -59,6 +79,9 @@ export function LatestScanCard({ scan }: { scan: ScanRunResponse }) {
     topSeverity && topFindingsQuery.data?.ok ? (topFindingsQuery.data.data ?? []) : [];
 
   const risk = riskQuery.data?.ok ? riskQuery.data.data : null;
+  const previousRisk = previousRiskQuery.data?.ok ? previousRiskQuery.data.data : null;
+  const delta = risk && previousRisk ? risk.overallScore - previousRisk.overallScore : null;
+  const shownPaths = relativizePaths(topFindings.map((f) => f.filePath));
   const duration = formatDuration(scan.startedAtUtc, scan.finishedAtUtc);
 
   return (
@@ -98,8 +121,22 @@ export function LatestScanCard({ scan }: { scan: ScanRunResponse }) {
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-4 rounded-lg border bg-muted/20 p-4">
               <div className="text-4xl font-bold tabular-nums">{risk.overallScore}</div>
-              <div className="text-sm text-muted-foreground">
-                Genel risk skoru (0-100). {GATE_GUIDANCE[risk.gateResult] ?? ""}
+              <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+                <span>Genel risk skoru (0-100). {GATE_GUIDANCE[risk.gateResult] ?? ""}</span>
+                {delta !== null && previousRisk && (
+                  <span
+                    className={
+                      delta > 0
+                        ? "font-medium text-destructive"
+                        : delta < 0
+                          ? "font-medium text-success"
+                          : "font-medium text-foreground"
+                    }
+                  >
+                    Önceki taramaya göre: {previousRisk.overallScore} → {risk.overallScore}{" "}
+                    {delta > 0 ? `(+${delta}, kötüleşti)` : delta < 0 ? `(${delta}, iyileşti)` : "(değişmedi)"}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -136,6 +173,15 @@ export function LatestScanCard({ scan }: { scan: ScanRunResponse }) {
                 ))}
               </div>
             )}
+            {categories.size > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Kategoriler:{" "}
+                {[...categories.entries()]
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([name, count]) => `${name} ${count}`)
+                  .join(" · ")}
+              </p>
+            )}
           </div>
         )}
 
@@ -143,16 +189,22 @@ export function LatestScanCard({ scan }: { scan: ScanRunResponse }) {
           <div className="flex flex-col gap-1.5">
             <p className="text-sm font-medium">En önemli bulgular ({SEVERITY_LABEL[topSeverity!]})</p>
             <ul className="flex flex-col divide-y rounded-md border">
-              {topFindings.map((f) => (
+              {topFindings.map((f, index) => (
                 <li key={f.id} className="flex flex-col gap-0.5 px-3 py-2 text-sm">
                   <span className="font-medium">{f.title}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {f.ruleId} · {f.filePath}
+                  <span className="text-xs text-muted-foreground" title={f.filePath}>
+                    {f.ruleId} · {shownPaths[index]}
                     {f.lineStart ? `:${f.lineStart}` : ""}
                   </span>
                 </li>
               ))}
             </ul>
+            {total > topFindings.length && (
+              <p className="text-xs text-muted-foreground">
+                İlk {topFindings.length} bulgu gösteriliyor; hepsi için &quot;Tüm bulgular&quot;a gidin. Dosya yolları ortak
+                klasör öneki çıkarılarak kısaltıldı (tamamı için üzerine gelin).
+              </p>
+            )}
           </div>
         )}
 

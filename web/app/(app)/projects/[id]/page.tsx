@@ -67,13 +67,14 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         )}
       </div>
 
+      {/* Sıra: 1) proje bilgileri 2) son tarama sonucu (taranmamışsa sıradaki adım) 3) scan geçmişi */}
+      <ProjectInfoCard project={project} />
+
       {!scansQuery.isLoading && scansQuery.data?.ok && scans.length === 0 && (
         <NextStepsCard projectId={id} techStackReady={!!project.techStackJson} canStartScan={!!canStartScan} />
       )}
 
-      {scans.length > 0 && <LatestScanCard key={scans[0].id} scan={scans[0]} />}
-
-      <ProjectInfoCard project={project} />
+      {scans.length > 0 && <LatestScanCard key={scans[0].id} scan={scans[0]} previousScan={scans[1]} />}
 
       <GuideBanner>
         <p>
