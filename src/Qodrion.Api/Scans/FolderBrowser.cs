@@ -118,7 +118,13 @@ public static class FolderBrowser
     {
         var root = hostRoot.Replace('\\', '/').TrimEnd('/');
         var full = relative.Length == 0 ? root : $"{root}/{relative.Trim('/')}";
-        return DriveRoot.IsMatch(root) ? full.Replace('/', '\\') : full;
+        if (!DriveRoot.IsMatch(root))
+        {
+            return full;
+        }
+
+        // "D:" tek başına sürücüye göreli bir yoldur; sürücü kökü her zaman "D:\" olarak gösterilir.
+        return full.Length == 2 ? full + "\\" : full.Replace('/', '\\');
     }
 
     private static bool LooksLikeProject(DirectoryInfo dir)

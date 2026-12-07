@@ -106,6 +106,20 @@ public class FolderBrowserTests : IDisposable
     }
 
     [Fact]
+    public void DriveRoot_IsShownWithTrailingBackslash_AlsoAsParent()
+    {
+        var drive = new ScanRoot("D:/", "/host-projects");
+
+        var root = FolderBrowser.Browse([drive], null, _ => _mount.FullName);
+        Assert.Equal(@"D:\", root.Listing!.Current);
+        Assert.Equal(@"D:\Alpha", root.Listing.Directories[0].Path);
+
+        var sub = FolderBrowser.Browse([drive], @"D:\beta", _ => _mount.FullName);
+        Assert.Equal(@"D:\", sub.Listing!.Parent);
+        Assert.Equal(@"D:\beta\Inner", sub.Listing.Directories[0].Path);
+    }
+
+    [Fact]
     public void Options_Roots_SkipsEmpty_AndNumbersMountPoints()
     {
         var options = new ScanPathOptions { HostRoot = "D:/A", HostRoot3 = "F:/C" };
