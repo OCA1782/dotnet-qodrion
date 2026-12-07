@@ -4,23 +4,26 @@ namespace Qodrion.Api.Scans;
 
 public sealed record FolderEntry(string Name, string Path, bool LooksLikeProject);
 
+/// <param name="IsRootList">
+/// Birden çok tarama kökü varken en üst düzey: <paramref name="Directories"/> köklerin kendisidir ve
+/// <paramref name="Current"/> boştur (bu düzeyde klasör seçilemez).
+/// </param>
 public sealed record FolderListing(
-    string Root,
     string Current,
     string? Parent,
     IReadOnlyList<FolderEntry> Directories,
-    bool Truncated);
+    bool Truncated,
+    bool IsRootList = false);
 
 /// <summary>
 /// Web formundaki "Gözat" penceresi için: tarayıcı güvenlik nedeniyle gerçek klasör yolunu
-/// veremez, bu yüzden Api, salt-okunur mount edilmiş tarama kökü (QODRION_SCAN_ROOT →
-/// /host-projects) altındaki alt klasörleri listeler ve kullanıcıya HOST yolunu geri verir.
-/// Kök dışına çıkış <see cref="HostPathResolver"/> ile engellenir (`..`, kardeş önek vb.).
+/// veremez, bu yüzden Api, salt-okunur mount edilmiş tarama kökleri (QODRION_SCAN_ROOT, _2.._4)
+/// altındaki alt klasörleri listeler ve kullanıcıya HOST yolunu geri verir. Kök dışına çıkış
+/// <see cref="HostPathResolver"/> ile engellenir (`..`, kardeş önek vb.); yalnızca tanımlı kökler gezilebilir.
 /// </summary>
 public static class FolderBrowser
 {
     public const int MaxEntries = 500;
-    private const string DefaultMountRoot = "/host-projects";
 
     private static readonly HashSet<string> HiddenNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -29,27 +32,39 @@ public static class FolderBrowser
 
     private static readonly Regex DriveRoot = new(@"^[A-Za-z]:", RegexOptions.Compiled);
 
+    /// <param name="toPhysical">Testler için: container mount noktasını gerçek bir klasöre eşler.</param>
     public static (bool Ok, FolderListing? Listing, string? Error) Browse(
-        string? hostRoot, string? requestedPath, string mountRoot = DefaultMountRoot)
+        IReadOnlyList<ScanRoot> roots, string? requestedPath, Func<ScanRoot, string>? toPhysical = null)
     {
-        if (string.IsNullOrWhiteSpace(hostRoot))
+        if (roots.Count == 0)
         {
             return (false, null, "Klasör gezgini için QODRION_SCAN_ROOT yapılandırılmalıdır.");
         }
 
-        var rootDisplay = ToDisplay(hostRoot, hostRoot);
-        var target = string.IsNullOrWhiteSpace(requestedPath) ? hostRoot : requestedPath;
-        var (ok, resolved, error) = HostPathResolver.Resolve(hostRoot, target);
-        if (!ok || resolved is null)
+        toPhysical ??= r => r.MountPoint;
+
+        if (string.IsNullOrWhiteSpace(requestedPath))
+        {
+            if (roots.Count > 1)
+            {
+                var entries = roots
+                    .Select(r => new FolderEntry(Display(r.HostRoot, string.Empty), Display(r.HostRoot, string.Empty), LooksLikeProject(new DirectoryInfo(toPhysical(r)))))
+                    .ToList();
+                return (true, new FolderListing(string.Empty, null, entries, false, IsRootList: true), null);
+            }
+
+            requestedPath = roots[0].HostRoot;
+        }
+
+        var (ok, root, relative, error) = HostPathResolver.Match(roots, requestedPath);
+        if (!ok || root is null)
         {
             return (false, null, error);
         }
 
-        // Çözümlenen yol container tarafında /host-projects... biçimindedir; testlerde mountRoot değiştirilebilir.
-        var relative = resolved.StartsWith(DefaultMountRoot, StringComparison.Ordinal)
-            ? resolved[DefaultMountRoot.Length..].Trim('/')
-            : string.Empty;
-        var physical = relative.Length == 0 ? mountRoot : Path.Combine(mountRoot, relative.Replace('/', Path.DirectorySeparatorChar));
+        var physical = relative!.Length == 0
+            ? toPhysical(root)
+            : Path.Combine(toPhysical(root), relative.Replace('/', Path.DirectorySeparatorChar));
 
         if (!Directory.Exists(physical))
         {
@@ -74,7 +89,7 @@ public static class FolderBrowser
                 }
 
                 var childRelative = relative.Length == 0 ? dir.Name : $"{relative}/{dir.Name}";
-                directories.Add(new FolderEntry(dir.Name, ToDisplay(hostRoot, childRelative, relative: true), LooksLikeProject(dir)));
+                directories.Add(new FolderEntry(dir.Name, Display(root.HostRoot, childRelative), LooksLikeProject(dir)));
             }
         }
         catch (UnauthorizedAccessException)
@@ -82,21 +97,27 @@ public static class FolderBrowser
             return (false, null, "Klasöre erişim izni yok.");
         }
 
-        var current = relative.Length == 0 ? rootDisplay : ToDisplay(hostRoot, relative, relative: true);
-        string? parent = null;
+        var current = Display(root.HostRoot, relative);
+        string? parent;
         if (relative.Length > 0)
         {
             var idx = relative.LastIndexOf('/');
-            parent = idx < 0 ? rootDisplay : ToDisplay(hostRoot, relative[..idx], relative: true);
+            parent = Display(root.HostRoot, idx < 0 ? string.Empty : relative[..idx]);
+        }
+        else
+        {
+            // Kök düzeyi: birden çok kök varsa köklerin listesine dön, tek kökte daha yukarı çıkılamaz.
+            parent = roots.Count > 1 ? string.Empty : null;
         }
 
-        return (true, new FolderListing(rootDisplay, current, parent, directories, truncated), null);
+        return (true, new FolderListing(current, parent, directories, truncated), null);
     }
 
-    private static string ToDisplay(string hostRoot, string value, bool relative = false)
+    /// <summary>Host kökü + göreli yol → kullanıcıya gösterilen host yolu (Windows sürücü yolu ise ters eğik çizgiyle).</summary>
+    private static string Display(string hostRoot, string relative)
     {
         var root = hostRoot.Replace('\\', '/').TrimEnd('/');
-        var full = relative ? $"{root}/{value.Trim('/')}" : root;
+        var full = relative.Length == 0 ? root : $"{root}/{relative.Trim('/')}";
         return DriveRoot.IsMatch(root) ? full.Replace('/', '\\') : full;
     }
 

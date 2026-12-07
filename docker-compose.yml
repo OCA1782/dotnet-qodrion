@@ -56,6 +56,10 @@ services:
       # (bkz. HostPathResolver). Boş kalırsa (QODRION_SCAN_ROOT set değilse)
       # path çeviri yapılmadan olduğu gibi kullanılır.
       Scan__HostRoot: ${QODRION_SCAN_ROOT:-}
+      # QODR-0182 — ek tarama kökleri (opsiyonel): QODRION_SCAN_ROOT_2..4 → /host-projects-2..4 (salt-okunur).
+      Scan__HostRoot2: ${QODRION_SCAN_ROOT_2:-}
+      Scan__HostRoot3: ${QODRION_SCAN_ROOT_3:-}
+      Scan__HostRoot4: ${QODRION_SCAN_ROOT_4:-}
       # QODR-0158 — DataProtection anahtarları kalıcı volume'da; aksi halde
       # konteyner yeniden oluşturulunca şifreli Git PAT/AI API anahtarları
       # çözülemez hale gelir.
@@ -83,6 +87,10 @@ services:
       # analizör/dry-run akışı buraya yazmaz (bkz. QODR-0151 doğrulaması),
       # bu yüzden :ro ile ek bir güvence katmanı oluşturulur.
       - ${QODRION_SCAN_ROOT:-./}:/host-projects:ro
+      # QODR-0182 — ek kökler (boşsa varsayılan "./" yalnızca bağlanır; uygulama kökü yapılandırılmadıkça kullanmaz)
+      - ${QODRION_SCAN_ROOT_2:-./}:/host-projects-2:ro
+      - ${QODRION_SCAN_ROOT_3:-./}:/host-projects-3:ro
+      - ${QODRION_SCAN_ROOT_4:-./}:/host-projects-4:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -116,6 +124,10 @@ services:
       # QODR-0151 — asıl tarama (dosya okuma) burada gerçekleşir; Api'deki
       # mount yalnızca "path var mı?" kontrolü için gerekliydi.
       - ${QODRION_SCAN_ROOT:-./}:/host-projects:ro
+      # QODR-0182 — ek kökler (boşsa varsayılan "./" yalnızca bağlanır; uygulama kökü yapılandırılmadıkça kullanmaz)
+      - ${QODRION_SCAN_ROOT_2:-./}:/host-projects-2:ro
+      - ${QODRION_SCAN_ROOT_3:-./}:/host-projects-3:ro
+      - ${QODRION_SCAN_ROOT_4:-./}:/host-projects-4:ro
     depends_on:
       postgres:
         condition: service_healthy

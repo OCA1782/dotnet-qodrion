@@ -21,38 +21,61 @@ namespace Qodrion.Api.Scans;
 /// </summary>
 public static class HostPathResolver
 {
-    private const string ContainerMountRoot = "/host-projects";
-    private static readonly IReadOnlyList<string> ContainerMountSegments = ResolveSegments(ContainerMountRoot);
+    private const string ContainerMountRoot = ScanPathOptions.PrimaryMountPoint;
 
-    public static (bool Ok, string? ResolvedPath, string? Error) Resolve(string? hostRoot, string rawPath)
+    /// <summary>Tek kökle çözümleme (geriye dönük uyumlu).</summary>
+    public static (bool Ok, string? ResolvedPath, string? Error) Resolve(string? hostRoot, string rawPath) =>
+        ResolveInRoots(string.IsNullOrWhiteSpace(hostRoot) ? [] : [new ScanRoot(hostRoot, ContainerMountRoot)], rawPath);
+
+    /// <summary>Birden çok tarama köküyle çözümleme: ilk eşleşen kök kullanılır.</summary>
+    public static (bool Ok, string? ResolvedPath, string? Error) ResolveInRoots(IReadOnlyList<ScanRoot> roots, string rawPath)
     {
-        var inputSegments = ResolveSegments(NormalizeSlashes(rawPath));
-
-        // Zaten container-native bir yol verilmişse (ileri düzey kullanım):
-        // `..` çözümlendikten SONRA hâlâ mount kökü altındaysa olduğu gibi kullan.
-        if (SegmentsStartWith(inputSegments, ContainerMountSegments, StringComparison.Ordinal))
-        {
-            return (true, "/" + string.Join('/', inputSegments), null);
-        }
-
-        if (string.IsNullOrWhiteSpace(hostRoot))
+        if (roots.Count == 0)
         {
             // QODRION_SCAN_ROOT yapılandırılmamış (ör. testler) — yolu olduğu gibi kullan.
             return (true, rawPath, null);
         }
 
-        var rootSegments = ResolveSegments(NormalizeSlashes(hostRoot));
-        if (!SegmentsStartWith(inputSegments, rootSegments, StringComparison.OrdinalIgnoreCase))
+        var (ok, root, relative, error) = Match(roots, rawPath);
+        if (!ok || root is null)
         {
-            return (false, null,
-                $"Path, QODRION_SCAN_ROOT ('{hostRoot}') altında olmalıdır. Girilen: '{rawPath}'.");
+            return (false, null, error);
         }
 
-        var relativeSegments = inputSegments.Skip(rootSegments.Count).ToArray();
-        var resolved = relativeSegments.Length == 0
-            ? ContainerMountRoot
-            : $"{ContainerMountRoot}/{string.Join('/', relativeSegments)}";
+        var resolved = relative!.Length == 0 ? root.MountPoint : $"{root.MountPoint}/{relative}";
         return (true, resolved, null);
+    }
+
+    /// <summary>
+    /// Yolu hangi tarama köküne ait olduğuna göre eşler: (kök, köke göre göreli '/'-ayraçlı yol).
+    /// Zaten container-native bir yol (ör. "/host-projects-2/x") verilmişse `..` çözümlendikten SONRA
+    /// hâlâ bir mount noktası altındaysa kabul edilir.
+    /// </summary>
+    public static (bool Ok, ScanRoot? Root, string? Relative, string? Error) Match(IReadOnlyList<ScanRoot> roots, string rawPath)
+    {
+        var inputSegments = ResolveSegments(NormalizeSlashes(rawPath));
+
+        foreach (var root in roots)
+        {
+            var mountSegments = ResolveSegments(root.MountPoint);
+            if (SegmentsStartWith(inputSegments, mountSegments, StringComparison.Ordinal))
+            {
+                return (true, root, string.Join('/', inputSegments.Skip(mountSegments.Count)), null);
+            }
+        }
+
+        foreach (var root in roots)
+        {
+            var rootSegments = ResolveSegments(NormalizeSlashes(root.HostRoot));
+            if (SegmentsStartWith(inputSegments, rootSegments, StringComparison.OrdinalIgnoreCase))
+            {
+                return (true, root, string.Join('/', inputSegments.Skip(rootSegments.Count)), null);
+            }
+        }
+
+        var listed = string.Join(", ", roots.Select(r => $"'{r.HostRoot}'"));
+        return (false, null, null,
+            $"Path, tanımlı tarama köklerinden (QODRION_SCAN_ROOT: {listed}) birinin altında olmalıdır. Girilen: '{rawPath}'.");
     }
 
     private static string NormalizeSlashes(string path) => path.Replace('\\', '/');

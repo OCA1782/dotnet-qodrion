@@ -153,11 +153,14 @@ export function listProjects() {
 
 export type FolderEntry = { name: string; path: string; looksLikeProject: boolean };
 export type FolderListing = {
-  root: string;
+  /** Boşsa (isRootList) bu düzeyde klasör seçilemez. */
   current: string;
+  /** null: üst düzey; "" : tarama kökleri listesine dön. */
   parent: string | null;
   directories: FolderEntry[];
   truncated: boolean;
+  /** Birden çok tarama kökü varken en üst düzey: girdiler köklerin kendisidir. */
+  isRootList: boolean;
 };
 
 /** Tarama kökü (QODRION_SCAN_ROOT) altındaki alt klasörleri listeler; `path` boşsa kök. */

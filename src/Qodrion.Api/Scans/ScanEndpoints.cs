@@ -84,7 +84,7 @@ public static class ScanEndpoints
             {
                 // QODR-0154 — kullanıcı ham host (Windows) yolunu yazar; Api bunu
                 // QODRION_SCAN_ROOT mount'una göre container-side yola çevirir.
-                var (pathOk, resolved, pathError) = HostPathResolver.Resolve(scanPathOptions.Value.HostRoot, request.Path!);
+                var (pathOk, resolved, pathError) = HostPathResolver.ResolveInRoots(scanPathOptions.Value.Roots(), request.Path!);
                 if (!pathOk)
                 {
                     return Results.BadRequest(new { message = pathError });

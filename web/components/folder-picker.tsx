@@ -54,11 +54,11 @@ export function FolderPicker({ open, onOpenChange, initialPath, onSelect }: Prop
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Klasör seç</DialogTitle>
           <DialogDescription>
-            Yalnızca tarama kökü altındaki klasörler gösterilir. Bir klasöre girmek için üzerine tıklayın,
+            Yalnızca tanımlı tarama kökleri altındaki klasörler gösterilir (ek kök için .env: QODRION_SCAN_ROOT_2..4). Bir klasöre girmek için üzerine tıklayın,
             taranacak klasörde &quot;Bu klasörü seç&quot;e basın.
           </DialogDescription>
         </DialogHeader>
@@ -70,20 +70,23 @@ export function FolderPicker({ open, onOpenChange, initialPath, onSelect }: Prop
         )}
 
         {listing && (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 disabled={loading || listing.parent === null}
-                onClick={() => listing.parent !== null && void load(listing.parent)}
+                onClick={() => listing.parent !== null && void load(listing.parent || undefined)}
                 aria-label="Üst klasör"
               >
                 <ArrowUpIcon className="size-4" />
               </Button>
-              <code className="bg-muted min-w-0 flex-1 truncate rounded px-2 py-1 text-xs" title={listing.current}>
-                {listing.current}
+              <code
+                className="bg-muted block min-w-0 flex-1 truncate rounded px-2 py-1 text-xs"
+                title={listing.current}
+              >
+                {listing.isRootList ? "Tarama kökleri" : listing.current}
               </code>
             </div>
 
@@ -126,7 +129,7 @@ export function FolderPicker({ open, onOpenChange, initialPath, onSelect }: Prop
           </Button>
           <Button
             type="button"
-            disabled={!listing}
+            disabled={!listing || listing.isRootList}
             onClick={() => {
               if (!listing) return;
               onSelect(listing.current);
