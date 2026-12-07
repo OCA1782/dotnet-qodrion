@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createProject } from "@/lib/api";
+import { rememberProjectPath } from "@/lib/project-source";
 import { getToken } from "@/lib/auth";
 import { useGitCredentials } from "@/lib/queries/use-git-credentials";
 
@@ -97,6 +98,11 @@ export default function NewProjectPage() {
     if (!result.ok) {
       setError(result.message ?? "Proje oluşturulamadı.");
       return;
+    }
+
+    if (sourceMode === "local" && result.data?.id) {
+      // Sunucu yolu açık metin tutmaz; "Yeni Scan" formunu önceden doldurmak için bu tarayıcıda hatırlanır.
+      rememberProjectPath(result.data.id, path);
     }
 
     // Kullanıcıyı listeye değil yeni projenin sayfasına götür: orada "sıradaki adım: taramayı başlat" yönlendirmesi var.

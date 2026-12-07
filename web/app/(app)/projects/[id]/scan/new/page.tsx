@@ -15,7 +15,9 @@ import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getRememberedProjectPath, rememberProjectPath } from "@/lib/project-source";
 import { useGitCredentials } from "@/lib/queries/use-git-credentials";
+import { useProject } from "@/lib/queries/use-projects";
 import type { ScanMode } from "@/lib/api";
 import { useAvailableAnalyzers, useStartScan } from "@/lib/queries/use-scan";
 
@@ -25,8 +27,13 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const router = useRouter();
   const gitCredentialsQuery = useGitCredentials();
-  const [sourceMode, setSourceMode] = useState<"local" | "git">("local");
-  const [path, setPath] = useState("");
+  // Proje Git kaynaklıysa Git sekmesi, değilse yerel klasör sekmesi açılır (kullanıcı değiştirebilir).
+  const projectQuery = useProject(id);
+  const [modeOverride, setModeOverride] = useState<"local" | "git" | null>(null);
+  const sourceMode = modeOverride ?? (projectQuery.data?.data?.isGitSourced ? "git" : "local");
+  // Yerel yol sunucuda açık metin tutulmaz (yalnızca hash); bu tarayıcıda son kullanılan yol hatırlanır.
+  const [rememberedPath] = useState(() => getRememberedProjectPath(id));
+  const [path, setPath] = useState(rememberedPath);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [gitUrl, setGitUrl] = useState("");
   const [gitRef, setGitRef] = useState("");
@@ -74,6 +81,10 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
       return;
     }
 
+    if (sourceMode === "local") {
+      rememberProjectPath(id, path);
+    }
+
     router.push(`/scans/${result.data.id}`);
   }
 
@@ -90,7 +101,7 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <Tabs value={sourceMode} onValueChange={(v) => setSourceMode(v as "local" | "git")}>
+            <Tabs value={sourceMode} onValueChange={(v) => setModeOverride(v as "local" | "git")}>
               <TabsList>
                 <TabsTrigger value="local">Local Klasör</TabsTrigger>
                 <TabsTrigger value="git">Git Repo</TabsTrigger>
@@ -113,6 +124,13 @@ export default function NewScanPage({ params }: { params: Promise<{ id: string }
                     </Button>
                   </div>
                   <FolderPicker open={pickerOpen} onOpenChange={setPickerOpen} initialPath={path} onSelect={setPath} />
+                  <p className="text-xs text-muted-foreground">
+                    {rememberedPath && path === rememberedPath
+                      ? "Bu projenin son kullanılan klasörü getirildi; farklı bir klasör için Gözat'ı kullanabilir veya yolu değiştirebilirsiniz."
+                      : rememberedPath
+                        ? "Yol değiştirildi; tarama başarıyla başlarsa bu projenin yolu olarak hatırlanır."
+                        : "Bu tarayıcıda bu proje için kayıtlı yol yok. Bir kez seçtiğinizde sonraki taramalarda otomatik gelir."}
+                  </p>
                 </div>
               </TabsContent>
 
