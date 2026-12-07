@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getScanRiskScore, listProjectScans, overrideGateBlock } from "@/lib/api";
 
@@ -7,6 +7,28 @@ export function useProjectScans(projectId: string) {
     queryKey: ["project-scans", projectId],
     queryFn: () => listProjectScans(projectId),
   });
+}
+
+/**
+ * Proje listesindeki "henüz hiç taranmamış" projeleri bulmak için: her proje için scan geçmişini çeker
+ * (`LastScanCell` ile AYNI sorgu anahtarı → ek istek yok, önbellek paylaşılır). Yüklenmemiş projeler
+ * `scanCounts`'a girmez; yani "taranmadı" yalnızca KESİN olarak 0 scan dönmüşse söylenir.
+ */
+export function useProjectScanCounts(projectIds: string[]) {
+  const results = useQueries({
+    queries: projectIds.map((id) => ({
+      queryKey: ["project-scans", id],
+      queryFn: () => listProjectScans(id),
+    })),
+  });
+
+  const scanCounts = new Map<string, number>();
+  results.forEach((result, index) => {
+    if (result.data?.ok && result.data.data) {
+      scanCounts.set(projectIds[index], result.data.data.length);
+    }
+  });
+  return scanCounts;
 }
 
 /**

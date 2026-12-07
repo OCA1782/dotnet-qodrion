@@ -22,7 +22,12 @@ export function LastScanCell({ projectId }: { projectId: string }) {
 
   const latestScan = scansQuery.data.data[0];
   if (!latestScan) {
-    return <span className="text-sm text-muted-foreground">Henüz taranmadı</span>;
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm text-sky-700 dark:text-sky-400">
+        <span aria-hidden className="size-1.5 rounded-full bg-sky-500" />
+        Henüz taranmadı — tarama bekliyor
+      </span>
+    );
   }
 
   return <ScanStatusBadge scanId={latestScan.id} status={latestScan.status} />;

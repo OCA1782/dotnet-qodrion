@@ -68,7 +68,11 @@ test("arayüzden proje oluşturulur, listede görünür; tarama bulguları proje
   await page.getByRole("checkbox").click();
   await page.getByRole("button", { name: "Projeyi Oluştur" }).click();
 
-  await expect(page).toHaveURL(/\/$/);
+  // Proje oluşturulunca yeni projenin sayfasına gidilir ve "sıradaki adım" yönlendirmesi görünür.
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: PROJECT_NAME })).toBeVisible();
+  await expect(page.getByText("Sıradaki adım: taramayı başlatın")).toBeVisible();
+  await page.goto("/");
   await expect(page.getByText(PROJECT_NAME)).toBeVisible();
 
   // Tarama, API üzerinden başlatılır (tarayıcı yalnızca sonucu gösterir).

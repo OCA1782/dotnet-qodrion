@@ -99,7 +99,8 @@ export default function NewProjectPage() {
       return;
     }
 
-    router.push("/");
+    // Kullanıcıyı listeye değil yeni projenin sayfasına götür: orada "sıradaki adım: taramayı başlat" yönlendirmesi var.
+    router.push(result.data?.id ? `/projects/${result.data.id}` : "/");
   }
 
   return (

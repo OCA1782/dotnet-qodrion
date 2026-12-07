@@ -3,7 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-type Tone = "default" | "primary" | "success" | "warning" | "destructive";
+type Tone = "default" | "primary" | "success" | "warning" | "destructive" | "info";
 
 const SOFT_TONE_CLASSES: Record<Tone, string> = {
   default: "bg-gradient-to-br from-muted to-muted/60 text-muted-foreground",
@@ -11,6 +11,7 @@ const SOFT_TONE_CLASSES: Record<Tone, string> = {
   success: "bg-gradient-to-br from-success/25 to-success/5 text-success",
   warning: "bg-gradient-to-br from-amber-500/25 to-amber-500/5 text-amber-600 dark:text-amber-400",
   destructive: "bg-gradient-to-br from-destructive/20 to-destructive/5 text-destructive",
+  info: "bg-gradient-to-br from-sky-500/25 to-sky-500/5 text-sky-600 dark:text-sky-400",
 };
 
 const VIVID_TONE_CLASSES: Record<Tone, string> = {
@@ -19,6 +20,7 @@ const VIVID_TONE_CLASSES: Record<Tone, string> = {
   success: "bg-gradient-to-br from-success to-emerald-700",
   warning: "bg-gradient-to-br from-amber-500 to-orange-600",
   destructive: "bg-gradient-to-br from-destructive to-rose-700",
+  info: "bg-gradient-to-br from-sky-500 to-blue-700",
 };
 
 /**
@@ -36,6 +38,7 @@ export function StatTile({
   tone = "default",
   variant = "soft",
   className,
+  hint,
 }: {
   label: string;
   value: React.ReactNode;
@@ -43,6 +46,8 @@ export function StatTile({
   tone?: Tone;
   variant?: "soft" | "vivid";
   className?: string;
+  /** Etiketin altında küçük açıklama (ör. "sıradaki adım: ilk taramayı başlatın"). */
+  hint?: string;
 }) {
   if (variant === "vivid") {
     return (
@@ -66,6 +71,7 @@ export function StatTile({
         </div>
         <p className="relative mt-3 text-3xl font-bold tracking-tight">{value}</p>
         <p className="relative text-xs font-medium text-white/80">{label}</p>
+        {hint && <p className="relative mt-1 text-[11px] leading-tight text-white/90">{hint}</p>}
       </div>
     );
   }
@@ -78,6 +84,7 @@ export function StatTile({
       <div className="min-w-0">
         <p className="text-2xl font-semibold tracking-tight">{value}</p>
         <p className="truncate text-xs text-muted-foreground">{label}</p>
+        {hint && <p className="text-[11px] leading-tight text-muted-foreground">{hint}</p>}
       </div>
     </Card>
   );

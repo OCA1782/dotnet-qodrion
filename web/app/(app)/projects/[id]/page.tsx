@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { GuideBanner } from "@/components/ui/guide-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { NextStepsCard } from "@/components/projects/next-steps-card";
 import { ScanStatusBadge } from "@/components/scans/scan-status-badge";
 import { InfoHint } from "@/components/ui/info-hint";
 import { canManageProjects } from "@/lib/roles";
@@ -64,6 +65,10 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         )}
       </div>
 
+      {!scansQuery.isLoading && scansQuery.data?.ok && scans.length === 0 && (
+        <NextStepsCard projectId={id} techStackReady={!!project.techStackJson} canStartScan={!!canStartScan} />
+      )}
+
       <GuideBanner>
         <p>
           <strong>Yeni Scan Başlat</strong>, bu proje için kaynak kodu analiz edip bulgu/risk skoru
@@ -85,7 +90,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
           )}
 
           {!scansQuery.isLoading && scans.length === 0 && (
-            <p className="px-6 text-sm text-muted-foreground">Henüz taranmadı.</p>
+            <p className="px-6 text-sm text-muted-foreground">Henüz taranmadı — yukarıdaki &quot;Taramayı Başlat&quot; ile ilk taramayı çalıştırın.</p>
           )}
 
           {!scansQuery.isLoading && scans.length > 0 && (

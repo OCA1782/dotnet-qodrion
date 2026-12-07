@@ -6,6 +6,8 @@ export function useProjects() {
   return useQuery({
     queryKey: ["projects"],
     queryFn: listProjects,
+    refetchInterval: (query) =>
+      query.state.data?.ok && query.state.data.data?.some((p) => !p.techStackJson) ? 3000 : false,
   });
 }
 
@@ -13,6 +15,8 @@ export function useProject(id: string) {
   return useQuery({
     queryKey: ["project", id],
     queryFn: () => getProject(id),
+    // Teknoloji analizi arka planda biter; hazır olana kadar sayfa kendiliğinden güncellensin.
+    refetchInterval: (query) => (query.state.data?.ok && !query.state.data.data?.techStackJson ? 3000 : false),
   });
 }
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, FolderGit2, Loader2 } from "lucide-react";
+import { CheckCircle2, FolderGit2, Loader2, ScanSearch } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ import { LastScanCell } from "@/components/projects/last-scan-cell";
 import { clearToken } from "@/lib/auth";
 import { canManageProjects } from "@/lib/roles";
 import { useCurrentUser } from "@/lib/queries/use-current-user";
+import { useProjectScanCounts } from "@/lib/queries/use-project-scans";
 import { useProjects, useUpdateProject, useUpdateProjectStatus } from "@/lib/queries/use-projects";
 import { useTableControls } from "@/lib/use-table-controls";
 import type { ProjectResponse } from "@/lib/api";
@@ -78,6 +79,12 @@ export default function ProjectListPage() {
   const readyCount = projects.filter((p) => p.techStackJson).length;
   const processingCount = projects.length - readyCount;
 
+  // "Sıradaki adım" yönlendirmesi: aktif, tech stack'i hazır ve KESİN olarak hiç taranmamış projeler.
+  const scanCounts = useProjectScanCounts(projects.map((p) => p.id));
+  const awaitingScan = projects.filter(
+    (p) => p.status !== "Archived" && p.techStackJson && scanCounts.get(p.id) === 0,
+  );
+
   return (
     <div className="mx-auto max-w-5xl">
       <div className="mb-8 flex items-center justify-between gap-4">
@@ -98,11 +105,57 @@ export default function ProjectListPage() {
       </div>
 
       {projects.length > 0 && (
-        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatTile label="Toplam Proje" value={projects.length} icon={FolderGit2} tone="primary" variant="vivid" />
-          <StatTile label="Hazır" value={readyCount} icon={CheckCircle2} tone="success" variant="vivid" />
-          <StatTile label="İşleniyor" value={processingCount} icon={Loader2} tone="warning" variant="vivid" />
+          <StatTile
+            label="Hazır"
+            value={readyCount}
+            icon={CheckCircle2}
+            tone="success"
+            variant="vivid"
+            hint="Teknoloji analizi bitti, taranabilir"
+          />
+          <StatTile
+            label="İşleniyor"
+            value={processingCount}
+            icon={Loader2}
+            tone="warning"
+            variant="vivid"
+            hint="Teknoloji analizi sürüyor"
+          />
+          <StatTile
+            label="Tarama Bekliyor"
+            value={awaitingScan.length}
+            icon={ScanSearch}
+            tone="info"
+            variant="vivid"
+            hint={awaitingScan.length > 0 ? "Sıradaki adım: ilk taramayı başlatın" : "Taranmamış proje yok"}
+          />
         </div>
+      )}
+
+      {awaitingScan.length > 0 && (
+        <Card className="mb-6 border-sky-500/40 bg-sky-500/[0.05]">
+          <CardContent className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <ScanSearch className="mt-0.5 size-5 shrink-0 text-sky-600" />
+              <div>
+                <p className="font-medium">
+                  Sıradaki adım: {awaitingScan.length === 1 ? `"${awaitingScan[0].name}" projesini` : `${awaitingScan.length} projeyi`} taratın
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {awaitingScan.length === 1 ? "Bu proje" : "Bu projeler"} henüz hiç taranmadı; bulgular, risk skoru ve rapor
+                  ilk taramadan sonra oluşur. Taramayı başlatmak için satırdaki <strong>Tarama Başlat</strong> düğmesini kullanın.
+                </p>
+              </div>
+            </div>
+            {canCreateProject && awaitingScan.length === 1 && (
+              <Button asChild>
+                <Link href={`/projects/${awaitingScan[0].id}/scan/new`}>Taramayı Başlat →</Link>
+              </Button>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       <GuideBanner>
@@ -191,7 +244,7 @@ export default function ProjectListPage() {
                     label={
                       <span className="inline-flex items-center gap-1">
                         Tech Stack
-                        <InfoHint text="Proje eklendiğinde arka planda otomatik çalışan bir 'fingerprint' taraması, .csproj/web.config gibi dosyalara bakarak teknoloji yığınını tespit eder. 'İşleniyor...' birkaç saniye sürebilir." />
+                        <InfoHint text="Proje eklendiğinde arka planda otomatik çalışan bir 'fingerprint' taraması, .csproj/web.config gibi dosyalara bakarak teknoloji yığınını tespit eder. 'İşleniyor...' birkaç saniye sürebilir. 'Hazır', projenin tanındığı ve taramaya hazır olduğu anlamına gelir — bulgular ancak 'Tarama Başlat' ile ilk tarama yapıldıktan sonra oluşur." />
                       </span>
                     }
                     sortKey="techStack"
@@ -206,19 +259,24 @@ export default function ProjectListPage() {
                     </span>
                   </TableHead>
                   <SortableTableHead label="Durum" sortKey="status" activeSortKey={table.sortKey} sortDirection={table.sortDirection} onSort={table.toggleSort} />
-                  {canCreateProject && <TableHead className="text-right">İşlemler</TableHead>}
+                  <TableHead className="text-right">İşlemler</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {table.rows.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={canCreateProject ? 7 : 6} className="text-center text-sm text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center text-sm text-muted-foreground">
                       Filtreyle eşleşen proje yok.
                     </TableCell>
                   </TableRow>
                 ) : (
                   table.rows.map((project) => (
-                    <ProjectRow key={project.id} project={project} canManage={!!canCreateProject} />
+                    <ProjectRow
+                      key={project.id}
+                      project={project}
+                      canManage={!!canCreateProject}
+                      unscanned={scanCounts.get(project.id) === 0}
+                    />
                   ))
                 )}
               </TableBody>
@@ -239,7 +297,15 @@ export default function ProjectListPage() {
   );
 }
 
-function ProjectRow({ project, canManage }: { project: ProjectResponse; canManage: boolean }) {
+function ProjectRow({
+  project,
+  canManage,
+  unscanned,
+}: {
+  project: ProjectResponse;
+  canManage: boolean;
+  unscanned: boolean;
+}) {
   const updateStatus = useUpdateProjectStatus();
   const [editOpen, setEditOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -269,34 +335,41 @@ function ProjectRow({ project, canManage }: { project: ProjectResponse; canManag
       <TableCell>
         <Badge variant={isArchived ? "secondary" : "outline"}>{isArchived ? "Arşivlenmiş" : "Aktif"}</Badge>
       </TableCell>
-      {canManage && (
-        <TableCell className="text-right">
-          <div className="flex items-center justify-end gap-2">
-            <Button asChild size="sm" variant="outline" disabled={isArchived}>
-              <Link
-                href={`/projects/${project.id}/scan/new`}
-                aria-disabled={isArchived}
-                tabIndex={isArchived ? -1 : undefined}
-                className={isArchived ? "pointer-events-none" : undefined}
-              >
-                Yeniden Başlat
-              </Link>
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
-              Düzenle
-            </Button>
-            <Button size="sm" variant="outline" onClick={handleStatusToggle} disabled={updateStatus.isPending}>
-              {isArchived ? "Aktif Et" : "Arşivle"}
-            </Button>
-          </div>
-          {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+      <TableCell className="text-right">
+        <div className="flex items-center justify-end gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/projects/${project.id}`}>Detay</Link>
+          </Button>
+          {canManage && (
+            <>
+              <Button asChild size="sm" variant={unscanned && !isArchived ? "default" : "outline"} disabled={isArchived}>
+                <Link
+                  href={`/projects/${project.id}/scan/new`}
+                  aria-disabled={isArchived}
+                  tabIndex={isArchived ? -1 : undefined}
+                  className={isArchived ? "pointer-events-none" : undefined}
+                >
+                  Tarama Başlat
+                </Link>
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
+                Düzenle
+              </Button>
+              <Button size="sm" variant="outline" onClick={handleStatusToggle} disabled={updateStatus.isPending}>
+                {isArchived ? "Aktif Et" : "Arşivle"}
+              </Button>
+            </>
+          )}
+        </div>
+        {canManage && error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+        {canManage && (
           <Dialog open={editOpen} onOpenChange={setEditOpen}>
             <DialogContent>
               <EditProjectForm project={project} onSuccess={() => setEditOpen(false)} />
             </DialogContent>
           </Dialog>
-        </TableCell>
-      )}
+        )}
+      </TableCell>
     </TableRow>
   );
 }

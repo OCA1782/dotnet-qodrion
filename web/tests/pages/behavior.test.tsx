@@ -40,7 +40,8 @@ describe("New project form (davranış)", () => {
       criticality: "Normal",
       ignoreRules: ["bin", "obj", ".git", "node_modules", "dist"],
     });
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/"));
+    // Kullanıcı listeye değil, "sıradaki adım: taramayı başlat" yönlendirmesi olan yeni proje sayfasına gider.
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/projects/${IDS.project}`));
   });
 
   it("sends the git source (trimmed ref, no credential) when the Git tab is used", async () => {
