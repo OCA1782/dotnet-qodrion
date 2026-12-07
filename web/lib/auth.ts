@@ -23,6 +23,24 @@ export function setToken(token: string, rememberMe = false): void {
   }
 }
 
+/** Token "Beni hatırla" ile (localStorage) mı saklanıyor? Oturum uzatılırken aynı depolama korunur. */
+export function isTokenRemembered(): boolean {
+  return typeof window !== "undefined" && window.localStorage.getItem(TOKEN_KEY) !== null;
+}
+
+/** JWT `exp` (ms, epoch); çözülemezse null. İmza doğrulanmaz — yalnızca arayüz zamanlaması içindir. */
+export function getTokenExpiryMs(token: string | null): number | null {
+  if (!token) return null;
+  try {
+    const payload = token.split(".")[1];
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const exp = (JSON.parse(json) as { exp?: unknown }).exp;
+    return typeof exp === "number" ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
 export function clearToken(): void {
   window.localStorage.removeItem(TOKEN_KEY);
   window.sessionStorage.removeItem(TOKEN_KEY);

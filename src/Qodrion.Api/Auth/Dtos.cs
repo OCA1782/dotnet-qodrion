@@ -5,6 +5,8 @@ public record FirstAdminSetupRequest([property: StringLength(200)] string Tenant
 
 public record LoginRequest([property: StringLength(100)] string Username, [property: StringLength(200)] string Password, bool RememberMe = false);
 
+public record RefreshRequest(bool RememberMe = false);
+
 public record LoginResponse(string Token, string Username, string Role);
 
 public record SetupStatusResponse(bool SetupRequired);

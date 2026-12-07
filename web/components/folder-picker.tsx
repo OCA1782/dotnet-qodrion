@@ -34,7 +34,11 @@ export function FolderPicker({ open, onOpenChange, initialPath, onSelect }: Prop
       setListing(result.data);
       return true;
     }
-    setError(result.message ?? "Klasörler listelenemedi.");
+    if (result.status === 401) {
+      setError("Oturumunuzun süresi dolmuş. Lütfen yeniden giriş yapın (sayfayı yenileyince giriş ekranına yönlendirilirsiniz).");
+    } else {
+      setError(result.message ?? `Klasörler listelenemedi (HTTP ${result.status}).`);
+    }
     return false;
   }, []);
 

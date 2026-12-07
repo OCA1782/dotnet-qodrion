@@ -152,6 +152,41 @@ public class AuthEndpointsTests
     }
 
     [Fact]
+    public async Task Refresh_WithValidToken_ReturnsNewWorkingToken_AndRememberMeIsLonger()
+    {
+        // QODR-0181 — oturum uzatma
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+        await client.PostAsJsonAsync("/api/setup/first-admin",
+            new FirstAdminSetupRequest("Qodrion Local", "Admin User", "admin", "Str0ngP@ssw0rd!"));
+        var login = await (await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "Str0ngP@ssw0rd!")))
+            .Content.ReadFromJsonAsync<LoginResponse>();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", login!.Token);
+
+        var normal = await (await client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest()))
+            .Content.ReadFromJsonAsync<LoginResponse>();
+        var remembered = await (await client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(true)))
+            .Content.ReadFromJsonAsync<LoginResponse>();
+
+        Assert.Equal("admin", normal!.Username);
+        var handler = new JwtSecurityTokenHandler();
+        Assert.True(handler.ReadJwtToken(remembered!.Token).ValidTo - handler.ReadJwtToken(normal.Token).ValidTo > TimeSpan.FromDays(1));
+
+        client.DefaultRequestHeaders.Authorization = new("Bearer", normal.Token);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_WithoutToken_ReturnsUnauthorized()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest());
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Me_WithoutToken_ReturnsUnauthorized()
     {
         using var factory = new CustomWebApplicationFactory();

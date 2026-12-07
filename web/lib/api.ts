@@ -134,6 +134,15 @@ export function login(username: string, password: string, rememberMe = false) {
   );
 }
 
+/** QODR-0181 — süresi dolmamış token ile yeni token alır (oturum uzatma). */
+export function refreshSession(rememberMe: boolean) {
+  return apiFetch<LoginResponse>(
+    "/api/auth/refresh",
+    { method: "POST", body: JSON.stringify({ rememberMe }) },
+    loginResponseSchema,
+  );
+}
+
 export function getMe() {
   return apiFetch<MeResponse>("/api/me", {}, meResponseSchema);
 }

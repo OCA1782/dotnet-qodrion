@@ -84,6 +84,22 @@ public static class AuthEndpoints
             return Results.Ok(new LoginResponse(token, user.Username, user.Role.ToString()));
         }).RequireRateLimiting("login").Produces<LoginResponse>();
 
+        // QODR-0181 — oturum süresi dolmadan kullanıcı "oturumu uzat"ı seçtiğinde yeni token: GEÇERLİ token
+        // şart (süresi dolmuş token yenilenemez), kullanıcı hâlâ var ve Active olmalı.
+        group.MapPost("/auth/refresh", async (RefreshRequest request, ClaimsPrincipal principal, QodrionDbContext db,
+            JwtTokenService tokenService) =>
+        {
+            var userId = principal.GetUserId();
+            var user = userId is null ? null : await db.Users.FindAsync(userId);
+            if (user is null || user.Status != UserStatus.Active)
+            {
+                return Results.Unauthorized();
+            }
+
+            var token = tokenService.CreateToken(user, request.RememberMe);
+            return Results.Ok(new LoginResponse(token, user.Username, user.Role.ToString()));
+        }).RequireAuthorization().Produces<LoginResponse>();
+
         group.MapPost("/auth/logout", () => Results.Ok(new { message = "Logged out." }))
             .RequireAuthorization();
 

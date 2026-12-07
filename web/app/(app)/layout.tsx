@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
+import { SessionExpiryGuard } from "@/components/session-expiry-guard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clearToken, getToken } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -98,6 +99,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
+      <SessionExpiryGuard />
       <aside className="relative flex w-64 shrink-0 flex-col overflow-hidden bg-gradient-to-b from-sidebar via-sidebar to-[oklch(0.1_0.025_265)] px-4 py-6 text-sidebar-foreground">
         <div
           aria-hidden
