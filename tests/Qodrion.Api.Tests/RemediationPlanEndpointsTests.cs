@@ -373,6 +373,77 @@ public class RemediationPlanEndpointsTests
     }
 
     [Fact]
+    public async Task MarkApplied_RecordsDeveloperCommit_AndAuditLog_ButOnlyOnceAndOnlyWhenApproved()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
+        var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
+            new CreateRemediationPlanRequest([findingId], null));
+        var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        // Onaylanmadan uygulandı bildirilemez.
+        var early = await client.PostAsJsonAsync($"/api/remediation-plans/{plan!.Id}/mark-applied",
+            new MarkRemediationAppliedRequest("a1b2c3d", null, null));
+        Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
+        await client.PostAsync($"/api/remediation-plans/{plan.Id}/approve", null);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        // Commit referansı zorunlu.
+        var blank = await client.PostAsJsonAsync($"/api/remediation-plans/{plan.Id}/mark-applied",
+            new MarkRemediationAppliedRequest("  ", null, null));
+        Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);
+
+        var response = await client.PostAsJsonAsync($"/api/remediation-plans/{plan.Id}/mark-applied",
+            new MarkRemediationAppliedRequest(" a1b2c3d ", "fix/sql", "Elle uygulandı"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var applied = await response.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+        Assert.Equal("a1b2c3d", applied!.AppliedCommitRef);
+        Assert.Equal("fix/sql", applied.AppliedBranch);
+        Assert.Equal("Elle uygulandı", applied.AppliedNote);
+        Assert.NotNull(applied.AppliedAtUtc);
+        Assert.NotNull(applied.AppliedByUserId);
+
+        // Kayıt kalıcıdır (GET'te de görünür) ve ikinci bildirim reddedilir.
+        var fetched = await client.GetFromJsonAsync<RemediationPlanResponse>($"/api/remediation-plans/{plan.Id}");
+        Assert.Equal("a1b2c3d", fetched!.AppliedCommitRef);
+        var again = await client.PostAsJsonAsync($"/api/remediation-plans/{plan.Id}/mark-applied",
+            new MarkRemediationAppliedRequest("other", null, null));
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+
+        var logs = await client.GetFromJsonAsync<List<AuditLogResponse>>("/api/audit-logs?action=RemediationAppliedByDeveloper");
+        Assert.Single(logs!);
+        Assert.Equal(plan.Id.ToString(), logs![0].EntityId);
+    }
+
+    [Fact]
+    public async Task MarkApplied_ByApprover_ReturnsForbidden()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken, tenantId) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var findingId = await SeedEligibleFindingAsync(factory, tenantId);
+        var createResponse = await client.PostAsJsonAsync("/api/remediation-plans",
+            new CreateRemediationPlanRequest([findingId], null));
+        var plan = await createResponse.Content.ReadFromJsonAsync<RemediationPlanResponse>();
+
+        var approverToken = await CreateUserAndLoginAsync(client, adminToken, "approver1", "Approver");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverToken);
+        await client.PostAsync($"/api/remediation-plans/{plan!.Id}/approve", null);
+
+        var response = await client.PostAsJsonAsync($"/api/remediation-plans/{plan.Id}/mark-applied",
+            new MarkRemediationAppliedRequest("a1b2c3d", null, null));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GetPlan_ForUnknownId_ReturnsNotFound()
     {
         using var factory = new CustomWebApplicationFactory();

@@ -9,7 +9,12 @@ import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useAiProviderConfig, useRemoveAiProviderConfig, useUpdateAiProviderConfig } from "@/lib/queries/use-ai-provider-config";
+import {
+  useAiProviderConfig,
+  useRemoveAiProviderConfig,
+  useTestAiProviderConfig,
+  useUpdateAiProviderConfig,
+} from "@/lib/queries/use-ai-provider-config";
 
 const PROVIDER_OPTIONS = ["Anthropic", "OpenAI"];
 
@@ -30,6 +35,8 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
   const [model, setModel] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const testMutation = useTestAiProviderConfig();
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   if (query.isLoading) {
     return <Skeleton className="h-48 w-full" />;
@@ -61,6 +68,27 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
     }
     setApiKey("");
     setSaved(true);
+  }
+
+  async function handleTest() {
+    setError(null);
+    setSaved(false);
+    setTestResult(null);
+
+    const result = await testMutation.mutateAsync({
+      provider,
+      apiKey: apiKey.trim() || undefined,
+      model: model.trim() || undefined,
+    });
+    if (!result.ok || !result.data) {
+      setTestResult({ ok: false, message: result.message ?? "Bağlantı testi yapılamadı." });
+      return;
+    }
+    const data = result.data;
+    setTestResult({
+      ok: data.ok,
+      message: data.ok ? `${data.message} (${data.provider} / ${data.model}, ${data.latencyMs} ms)` : data.message,
+    });
   }
 
   async function handleRemove() {
@@ -119,6 +147,8 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder="ör. claude-sonnet-5 / gpt-5"
+                  autoComplete="off"
+                  name="ai-model"
                   className="h-9 w-56"
                 />
               </label>
@@ -129,9 +159,14 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
                   placeholder={config.hasApiKey ? "Değiştirmek için yeni key girin" : "sk-..."}
+                  autoComplete="new-password"
+                  name="ai-api-key"
                   className="h-9 w-56"
                 />
               </label>
+              <Button size="sm" variant="outline" onClick={handleTest} disabled={testMutation.isPending}>
+                {testMutation.isPending ? "Test ediliyor..." : "Bağlantıyı Test Et"}
+              </Button>
               <Button size="sm" onClick={handleSave} disabled={updateMutation.isPending}>
                 Kaydet
               </Button>
@@ -148,6 +183,11 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {testResult && (
+          <Alert variant={testResult.ok ? "default" : "destructive"} role="status">
+            <AlertDescription>{testResult.message}</AlertDescription>
           </Alert>
         )}
         {saved && <p className="text-xs text-emerald-600 dark:text-emerald-400">AI sağlayıcı ayarları güncellendi.</p>}

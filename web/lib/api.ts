@@ -517,6 +517,22 @@ export function updateAiProviderConfig(input: { provider: string; apiKey: string
   });
 }
 
+export type TestAiProviderResponse = {
+  ok: boolean;
+  message: string;
+  provider: string | null;
+  model: string | null;
+  latencyMs: number;
+};
+
+/** Bağlantı testi: apiKey boşsa kayıtlı yapılandırma kullanılır. Anahtar yanıtta dönmez. */
+export function testAiProviderConfig(input: { provider?: string; apiKey?: string; model?: string }) {
+  return apiFetch<TestAiProviderResponse>("/api/settings/ai-provider/test", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export function removeAiProviderConfig() {
   return apiFetch<void>("/api/settings/ai-provider", { method: "DELETE" });
 }
@@ -770,7 +786,20 @@ export type RemediationPlanResponse = {
   // QODR-0116 — "N-of-M" onay: approvedCount, requiredApprovalCount'a ulaşınca plan Approved'a geçer.
   approvedCount: number;
   requiredApprovalCount: number;
+  // Araç commit/push yapmaz; geliştirici uyguladığını bildirir (commit/dal/not) ve audit log'a işlenir.
+  appliedByUserId?: string | null;
+  appliedAtUtc?: string | null;
+  appliedCommitRef?: string | null;
+  appliedBranch?: string | null;
+  appliedNote?: string | null;
 };
+
+export function markRemediationPlanApplied(id: string, input: { commitRef: string; branch?: string; note?: string }) {
+  return apiFetch<RemediationPlanResponse>(`/api/remediation-plans/${id}/mark-applied`, {
+    method: "POST",
+    body: JSON.stringify({ commitRef: input.commitRef, branch: input.branch ?? null, note: input.note ?? null }),
+  });
+}
 
 export function createRemediationPlan(findingIds: string[], strategy?: string, requiredApprovalCount?: number) {
   return apiFetch<RemediationPlanResponse>("/api/remediation-plans", {

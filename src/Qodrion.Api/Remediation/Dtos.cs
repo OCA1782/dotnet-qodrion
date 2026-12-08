@@ -20,7 +20,18 @@ public record RemediationPlanResponse(
     DateTime? ApprovedAtUtc,
     DateTime CreatedAtUtc,
     int ApprovedCount,
-    int RequiredApprovalCount);
+    int RequiredApprovalCount,
+    Guid? AppliedByUserId = null,
+    DateTime? AppliedAtUtc = null,
+    string? AppliedCommitRef = null,
+    string? AppliedBranch = null,
+    string? AppliedNote = null);
+
+/// <summary>Geliştiricinin değişikliği kendi deposuna uyguladığının bildirimi; `CommitRef` zorunludur.</summary>
+public record MarkRemediationAppliedRequest(
+    [property: StringLength(200)] string CommitRef,
+    [property: StringLength(200)] string? Branch,
+    [property: StringLength(1000)] string? Note);
 
 /// <summary>
 /// `Path`, gerçek proje kök dizinidir — yalnızca istekte taşınır, DB'ye

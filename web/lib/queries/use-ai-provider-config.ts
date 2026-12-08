@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getAiProviderConfig, removeAiProviderConfig, updateAiProviderConfig } from "@/lib/api";
+import { getAiProviderConfig, removeAiProviderConfig, testAiProviderConfig, updateAiProviderConfig } from "@/lib/api";
+
+export function useTestAiProviderConfig() {
+  return useMutation({
+    mutationFn: (input: { provider?: string; apiKey?: string; model?: string }) => testAiProviderConfig(input),
+  });
+}
 
 export function useAiProviderConfig() {
   return useQuery({

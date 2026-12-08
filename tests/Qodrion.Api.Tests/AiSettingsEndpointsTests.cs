@@ -58,6 +58,60 @@ public class AiSettingsEndpointsTests
     }
 
     [Fact]
+    public async Task TestAiProvider_WithoutKeyOrSavedConfig_ExplainsWithoutCallingAnyProvider()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var response = await client.PostAsJsonAsync("/api/settings/ai-provider/test",
+            new TestTenantAiConfigRequest("OpenAI", null, "gpt-5"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<TestTenantAiConfigResponse>();
+        Assert.False(result!.Ok);
+        Assert.Contains("API key", result.Message);
+    }
+
+    [Fact]
+    public async Task TestAiProvider_WithUnsupportedProviderOrMissingModel_ReturnsNotOk_AndNeverEchoesKey()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+
+        var unsupported = await client.PostAsJsonAsync("/api/settings/ai-provider/test",
+            new TestTenantAiConfigRequest("Foo", "sk-secret-123", "m"));
+        var unsupportedBody = await unsupported.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, unsupported.StatusCode);
+        Assert.Contains("\"ok\":false", unsupportedBody);
+        Assert.DoesNotContain("sk-secret-123", unsupportedBody);
+
+        var noModel = await client.PostAsJsonAsync("/api/settings/ai-provider/test",
+            new TestTenantAiConfigRequest("OpenAI", "sk-secret-123", " "));
+        var noModelBody = await noModel.Content.ReadAsStringAsync();
+        Assert.Contains("\"ok\":false", noModelBody);
+        Assert.DoesNotContain("sk-secret-123", noModelBody);
+    }
+
+    [Fact]
+    public async Task TestAiProvider_RequiresAdmin()
+    {
+        using var factory = new CustomWebApplicationFactory();
+        var (client, adminToken) = await CreateClientWithAdminAsync(factory);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        await client.PostAsJsonAsync("/api/users", new CreateUserRequest("reviewer1", "reviewer1", "Str0ngP@ssw0rd!", "Reviewer"));
+
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("reviewer1", "Str0ngP@ssw0rd!"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
+
+        var response = await client.PostAsJsonAsync("/api/settings/ai-provider/test",
+            new TestTenantAiConfigRequest("OpenAI", "sk-x", "gpt-5"));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GetAiProvider_WithNoConfig_ReturnsHasApiKeyFalse()
     {
         using var factory = new CustomWebApplicationFactory();

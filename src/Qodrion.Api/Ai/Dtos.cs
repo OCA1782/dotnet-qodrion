@@ -49,4 +49,9 @@ public record ResolvePromptRunReviewRequest([property: StringLength(2000)] strin
 /// <summary>QODR-0109 — `HasApiKey` var, key'in kendisi asla döndürülmez.</summary>
 public record TenantAiConfigResponse(string? Provider, string? Model, bool HasApiKey, DateTime? UpdatedAtUtc);
 
+public record TestTenantAiConfigRequest(
+    [property: StringLength(100)] string? Provider, [property: StringLength(4000)] string? ApiKey, [property: StringLength(200)] string? Model);
+
+public record TestTenantAiConfigResponse(bool Ok, string Message, string? Provider, string? Model, long LatencyMs);
+
 public record UpdateTenantAiConfigRequest([property: StringLength(100)] string Provider, [property: StringLength(4000)] string ApiKey, [property: StringLength(200)] string Model);

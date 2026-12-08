@@ -25,5 +25,15 @@ public class RemediationPlan
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Araç kodu commit/push ETMEZ; değişikliği geliştirici kendi deposunda uygular. Bu alanlar, geliştiricinin
+    /// "uyguladım" bildirimini (commit/dal/not) ve zamanını kayıt altına alır. Bulguyu Fixed yapan, sonraki tarama doğrulamasıdır.
+    /// </summary>
+    public Guid? AppliedByUserId { get; set; }
+    public DateTime? AppliedAtUtc { get; set; }
+    public string? AppliedCommitRef { get; set; }
+    public string? AppliedBranch { get; set; }
+    public string? AppliedNote { get; set; }
+
     public ICollection<PatchRun> PatchRuns { get; set; } = new List<PatchRun>();
 }

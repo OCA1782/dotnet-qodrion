@@ -281,6 +281,9 @@ public class QodrionDbContext(DbContextOptions<QodrionDbContext> options, ICurre
             entity.Property(p => p.Status).HasConversion<string>();
             entity.Property(p => p.RejectionReason).HasMaxLength(1000);
             entity.Property(p => p.RequiredApprovalCount).HasDefaultValue(1);
+            entity.Property(p => p.AppliedCommitRef).HasMaxLength(200);
+            entity.Property(p => p.AppliedBranch).HasMaxLength(200);
+            entity.Property(p => p.AppliedNote).HasMaxLength(1000);
             entity
                 .HasOne(p => p.Tenant)
                 .WithMany()

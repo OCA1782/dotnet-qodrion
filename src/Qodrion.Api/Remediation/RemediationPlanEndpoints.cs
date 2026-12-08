@@ -185,6 +185,51 @@ public static class RemediationPlanEndpoints
             return Results.Ok(await ToResponseAsync(plan, db));
         }).RequireAuthorization(Policies.ApproverOnly);
 
+        // Araç commit/push yapmaz: değişikliği geliştirici kendi deposunda uygular. Bu uç, uygulandığını (commit/dal/not)
+        // kim ve ne zaman bildirdiğiyle audit log'a işler. Bulguları Fixed yapmaz; onu sonraki tarama doğrular.
+        app.MapPost("/api/remediation-plans/{id:guid}/mark-applied", async (
+            Guid id, MarkRemediationAppliedRequest request, QodrionDbContext db, IAuditLogger audit, ClaimsPrincipal principal) =>
+        {
+            if (principal.GetTenantId() is not { } tenantId)
+            {
+                return Results.Unauthorized();
+            }
+
+            var plan = await db.RemediationPlans.FindAsync(id);
+            if (plan is null || plan.TenantId != tenantId)
+            {
+                return Results.NotFound();
+            }
+
+            if (plan.Status != RemediationPlanStatus.Approved)
+            {
+                return Results.Conflict(new { message = $"Plan is not approved (status: {plan.Status})." });
+            }
+
+            if (plan.AppliedAtUtc is not null)
+            {
+                return Results.Conflict(new { message = "Bu plan için uygulama zaten bildirilmiş." });
+            }
+
+            if (string.IsNullOrWhiteSpace(request.CommitRef))
+            {
+                return Results.BadRequest(new { message = "Commit/değişiklik referansı zorunludur." });
+            }
+
+            var actorId = principal.GetUserId();
+            plan.AppliedByUserId = actorId;
+            plan.AppliedAtUtc = DateTime.UtcNow;
+            plan.AppliedCommitRef = request.CommitRef.Trim();
+            plan.AppliedBranch = string.IsNullOrWhiteSpace(request.Branch) ? null : request.Branch.Trim();
+            plan.AppliedNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+            await db.SaveChangesAsync();
+
+            await audit.LogAsync(plan.TenantId, "RemediationAppliedByDeveloper", nameof(RemediationPlan), plan.Id.ToString(), actorId,
+                metadata: new { plan.AppliedCommitRef, plan.AppliedBranch, plan.AppliedNote, FindingCount = (JsonSerializer.Deserialize<List<Guid>>(plan.FindingIdsJson) ?? []).Count });
+
+            return Results.Ok(await ToResponseAsync(plan, db));
+        }).RequireAuthorization(Policies.AdminOrReviewer);
+
         // QODR-0097 — daha önce tenant kontrolü yoktu.
         app.MapPost("/api/remediation-plans/{id:guid}/dry-run", async (
             Guid id, TriggerDryRunRequest request, QodrionDbContext db, IAuditLogger audit,
@@ -241,6 +286,11 @@ public static class RemediationPlanEndpoints
             plan.ApprovedAtUtc,
             plan.CreatedAtUtc,
             approvedCount,
-            plan.RequiredApprovalCount);
+            plan.RequiredApprovalCount,
+            plan.AppliedByUserId,
+            plan.AppliedAtUtc,
+            plan.AppliedCommitRef,
+            plan.AppliedBranch,
+            plan.AppliedNote);
     }
 }

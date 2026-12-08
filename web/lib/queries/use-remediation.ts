@@ -7,6 +7,7 @@ import {
   getPatchRun,
   getRemediationPlan,
   getRemediationValidationResult,
+  markRemediationPlanApplied,
   rejectRemediationPlan,
   showRollbackGuidance,
   triggerDryRun,
@@ -48,6 +49,14 @@ export function useRejectRemediationPlan(planId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (reason: string) => rejectRemediationPlan(planId, reason),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["remediation-plan", planId] }),
+  });
+}
+
+export function useMarkRemediationApplied(planId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { commitRef: string; branch?: string; note?: string }) => markRemediationPlanApplied(planId, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["remediation-plan", planId] }),
   });
 }

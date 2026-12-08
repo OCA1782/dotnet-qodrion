@@ -25,6 +25,7 @@ import {
   useRollbackGuidance,
   usePlanFindings,
   useRejectRemediationPlan,
+  useMarkRemediationApplied,
   useRemediationPlan,
   useTriggerDryRun,
 } from "@/lib/queries/use-remediation";
@@ -46,6 +47,10 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
   const [actionError, setActionError] = useState<string | null>(null);
   const [dryRunPath, setDryRunPath] = useState("");
   const [activePatchRunId, setActivePatchRunId] = useState<string | null>(null);
+  const markApplied = useMarkRemediationApplied(id);
+  const [commitRef, setCommitRef] = useState("");
+  const [appliedBranch, setAppliedBranch] = useState("");
+  const [appliedNote, setAppliedNote] = useState("");
 
   const patchRunId = activePatchRunId ?? (latestValidation.data?.ok ? (latestValidation.data.data?.id ?? null) : null);
 
@@ -87,6 +92,27 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
     }
     setRejecting(false);
     setRejectReason("");
+  }
+
+  async function handleMarkApplied(e: FormEvent) {
+    e.preventDefault();
+    setActionError(null);
+    if (!commitRef.trim()) {
+      setActionError("Commit/değişiklik referansı zorunludur.");
+      return;
+    }
+    const result = await markApplied.mutateAsync({
+      commitRef: commitRef.trim(),
+      branch: appliedBranch.trim() || undefined,
+      note: appliedNote.trim() || undefined,
+    });
+    if (!result.ok) {
+      setActionError(result.message ?? "Uygulama kaydı oluşturulamadı.");
+      return;
+    }
+    setCommitRef("");
+    setAppliedBranch("");
+    setAppliedNote("");
   }
 
   async function handleTriggerDryRun(e: FormEvent) {
@@ -256,6 +282,64 @@ export default function RemediationPlanDetailPage({ params }: { params: Promise<
       )}
 
       {patchRunId && <PatchRunViewer patchRunId={patchRunId} />}
+
+      {plan.status === "Approved" && plan.appliedAtUtc && (
+        <Card className="mt-4" aria-label="Uygulama kaydı">
+          <CardHeader>
+            <CardTitle>Geliştirici uyguladı</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-1 text-sm">
+            <p>
+              <span className="text-muted-foreground">Commit/referans:</span>{" "}
+              <span className="font-mono">{plan.appliedCommitRef}</span>
+            </p>
+            {plan.appliedBranch && (
+              <p>
+                <span className="text-muted-foreground">Dal:</span> <span className="font-mono">{plan.appliedBranch}</span>
+              </p>
+            )}
+            {plan.appliedNote && (
+              <p>
+                <span className="text-muted-foreground">Not:</span> {plan.appliedNote}
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Bildirim zamanı: {new Date(plan.appliedAtUtc).toLocaleString("tr-TR")}. Kayıt denetim günlüğüne işlendi.
+              Bulguların &quot;Fixed&quot; olması için projeyi yeniden tarayın; doğrulamayı tarama yapar.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {plan.status === "Approved" && !plan.appliedAtUtc && canManage && (
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle className="inline-flex items-center gap-1">
+              Uygulandığını Bildir
+              <InfoHint text="Araç hiçbir değişikliği commit/push etmez; bunu geliştirici kendi deposunda yapar. Uyguladıktan sonra commit referansını (hash/PR) buraya girin: kim, ne zaman, hangi commit ile bildirdi denetim günlüğüne yazılır. Bulgular bu adımla otomatik kapanmaz; yeniden tarama doğrular." />
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleMarkApplied} className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-sm">
+                Commit hash veya PR bağlantısı
+                <Input value={commitRef} onChange={(e) => setCommitRef(e.target.value)} placeholder="ör. a1b2c3d" required />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Dal (opsiyonel)
+                <Input value={appliedBranch} onChange={(e) => setAppliedBranch(e.target.value)} placeholder="ör. fix/qodrion-sql-injection" />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Not (opsiyonel)
+                <Input value={appliedNote} onChange={(e) => setAppliedNote(e.target.value)} />
+              </label>
+              <Button type="submit" size="sm" className="w-fit" disabled={markApplied.isPending}>
+                {markApplied.isPending ? "Kaydediliyor..." : "Uyguladım, kaydet"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
