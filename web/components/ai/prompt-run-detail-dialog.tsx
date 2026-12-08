@@ -94,9 +94,11 @@ export function PromptRunDetailDialog({
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const detail = detailQuery.data?.ok ? detailQuery.data.data : null;
+  // Beklenmeyen/eksik yanıt gövdesi (ör. proxy veya hata sayfası) pencereyi çökertmesin: biçim doğrulanmazsa detay yok sayılır.
+  const rawDetail = detailQuery.data?.ok ? detailQuery.data.data : null;
+  const detail = rawDetail?.run && Array.isArray(rawDetail.findings) ? rawDetail : null;
   // Liste yenilenince güncel kayıt (durum) gelir; detay sorgusu ek bilgi (bulgular, inceleyen) içindir.
-  const current = run ? (detail && detail.run.id === run.id ? { ...detail.run, ...run } : run) : null;
+  const current = run ? (detail?.run && detail.run.id === run.id ? { ...detail.run, ...run } : run) : null;
 
   function close() {
     setNote("");
