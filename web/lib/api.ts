@@ -533,6 +533,26 @@ export function testAiProviderConfig(input: { provider?: string; apiKey?: string
   });
 }
 
+/** `tier`: Economy | Balanced | Performance | Premium | Unknown. Etiket/yorum model adı ailesine göre GENEL bir değerlendirmedir. */
+export type AiModelOption = {
+  id: string;
+  displayName: string | null;
+  tier: string;
+  tierLabel: string;
+  comment: string;
+  recommended: boolean;
+};
+
+export type ListAiModelsResponse = { ok: boolean; message: string; models: AiModelOption[] };
+
+/** "Hesabınızdaki modeller": apiKey boşsa (aynı sağlayıcı için) kayıtlı anahtar kullanılır. */
+export function listAiProviderModels(input: { provider: string; apiKey?: string }) {
+  return apiFetch<ListAiModelsResponse>("/api/settings/ai-provider/models", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export function removeAiProviderConfig() {
   return apiFetch<void>("/api/settings/ai-provider", { method: "DELETE" });
 }

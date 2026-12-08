@@ -9,8 +9,11 @@ import { InfoHint } from "@/components/ui/info-hint";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AiModelPicker } from "@/components/settings/ai-model-picker";
+import type { AiModelOption } from "@/lib/api";
 import {
   useAiProviderConfig,
+  useListAiProviderModels,
   useRemoveAiProviderConfig,
   useTestAiProviderConfig,
   useUpdateAiProviderConfig,
@@ -37,6 +40,9 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
   const [saved, setSaved] = useState(false);
   const testMutation = useTestAiProviderConfig();
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const listModelsMutation = useListAiProviderModels();
+  const [models, setModels] = useState<AiModelOption[] | null>(null);
+  const [modelsMessage, setModelsMessage] = useState<{ ok: boolean; message: string } | null>(null);
 
   if (query.isLoading) {
     return <Skeleton className="h-48 w-full" />;
@@ -68,6 +74,28 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
     }
     setApiKey("");
     setSaved(true);
+  }
+
+  async function handleListModels() {
+    setError(null);
+    setSaved(false);
+    setModels(null);
+    setModelsMessage(null);
+
+    const result = await listModelsMutation.mutateAsync({ provider, apiKey: apiKey.trim() || undefined });
+    if (!result.ok || !result.data) {
+      setModelsMessage({ ok: false, message: result.message ?? "Model listesi alınamadı." });
+      return;
+    }
+    setModelsMessage({ ok: result.data.ok, message: result.data.message });
+    setModels(result.data.ok ? result.data.models : null);
+  }
+
+  function handleProviderChange(value: string) {
+    setProvider(value);
+    // Başka sağlayıcının modelleri yeni seçimde yanıltıcı olur.
+    setModels(null);
+    setModelsMessage(null);
   }
 
   async function handleTest() {
@@ -125,7 +153,7 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1 text-sm">
                 Sağlayıcı
-                <Select value={provider} onValueChange={setProvider}>
+                <Select value={provider} onValueChange={handleProviderChange}>
                   <SelectTrigger className="w-40">
                     <SelectValue />
                   </SelectTrigger>
@@ -164,6 +192,9 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
                   className="h-9 w-56"
                 />
               </label>
+              <Button size="sm" variant="outline" onClick={handleListModels} disabled={listModelsMutation.isPending}>
+                {listModelsMutation.isPending ? "Listeleniyor..." : "Modelleri Listele"}
+              </Button>
               <Button size="sm" variant="outline" onClick={handleTest} disabled={testMutation.isPending}>
                 {testMutation.isPending ? "Test ediliyor..." : "Bağlantıyı Test Et"}
               </Button>
@@ -177,6 +208,16 @@ export function AiProviderSection({ isAdmin }: { isAdmin: boolean }) {
               )}
             </div>
           </div>
+        )}
+
+        {isAdmin && modelsMessage && !modelsMessage.ok && (
+          <Alert variant="destructive">
+            <AlertDescription>{modelsMessage.message}</AlertDescription>
+          </Alert>
+        )}
+        {isAdmin && models && models.length > 0 && <AiModelPicker models={models} selected={model} onSelect={setModel} />}
+        {isAdmin && modelsMessage?.ok && models && models.length === 0 && (
+          <p className="text-sm text-muted-foreground">{modelsMessage.message}</p>
         )}
 
         {!isAdmin && <p className="text-xs text-muted-foreground">Bu değerleri yalnızca Admin düzenleyebilir.</p>}

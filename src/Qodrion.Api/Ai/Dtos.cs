@@ -54,4 +54,11 @@ public record TestTenantAiConfigRequest(
 
 public record TestTenantAiConfigResponse(bool Ok, string Message, string? Provider, string? Model, long LatencyMs);
 
+public record ListAiModelsRequest([property: StringLength(100)] string? Provider, [property: StringLength(4000)] string? ApiKey);
+
+/// <summary>`Tier`: Economy | Balanced | Performance | Premium | Unknown. Etiket/yorum model adı ailesine göre genel bir değerlendirmedir.</summary>
+public record AiModelOptionResponse(string Id, string? DisplayName, string Tier, string TierLabel, string Comment, bool Recommended);
+
+public record ListAiModelsResponse(bool Ok, string Message, IReadOnlyList<AiModelOptionResponse> Models);
+
 public record UpdateTenantAiConfigRequest([property: StringLength(100)] string Provider, [property: StringLength(4000)] string ApiKey, [property: StringLength(200)] string Model);
